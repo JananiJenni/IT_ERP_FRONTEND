@@ -220,21 +220,39 @@ export const ProjectDashboardPage: React.FC = () => {
 
       <Row gutter={[14, 14]}>
         {[
-          { label: 'Total Projects', val: projKpis.total, color: '#2f5bea', icon: <FolderKanban size={18} /> },
-          { label: 'Active Projects', val: projKpis.active, color: '#0891b2', icon: <Activity size={18} /> },
-          { label: 'Completed Projects', val: projKpis.completed, color: '#16a34a', icon: <CheckCircle2 size={18} /> },
-          { label: 'On Hold Projects', val: projKpis.onHold, color: '#d97706', icon: <PauseCircle size={18} /> },
-          { label: 'Upcoming Projects', val: projKpis.upcoming, color: '#4f46e5', icon: <Clock size={18} /> },
-          { label: 'Overdue Projects', val: projKpis.overdue, color: '#dc2626', icon: <AlertTriangle size={18} /> },
+          { label: 'Total Projects', val: projKpis.total, color: '#4F46E5', bg: 'linear-gradient(135deg, #EEF2FF 0%, #E0E7FF 100%)', iconBg: '#6366F1', icon: <FolderKanban size={18} color="#FFFFFF" /> },
+          { label: 'Active Projects', val: projKpis.active, color: '#0891B2', bg: 'linear-gradient(135deg, #ECFEFF 0%, #CFFAFE 100%)', iconBg: '#06B6D4', icon: <Activity size={18} color="#FFFFFF" /> },
+          { label: 'Completed Projects', val: projKpis.completed, color: '#059669', bg: 'linear-gradient(135deg, #ECFDF5 0%, #D1FAE5 100%)', iconBg: '#10B981', icon: <CheckCircle2 size={18} color="#FFFFFF" /> },
+          { label: 'On Hold Projects', val: projKpis.onHold, color: '#D97706', bg: 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)', iconBg: '#F59E0B', icon: <PauseCircle size={18} color="#FFFFFF" /> },
+          { label: 'Upcoming Projects', val: projKpis.upcoming, color: '#7C3AED', bg: 'linear-gradient(135deg, #F5F3FF 0%, #EDE9FE 100%)', iconBg: '#8B5CF6', icon: <Clock size={18} color="#FFFFFF" /> },
+          { label: 'Overdue Projects', val: projKpis.overdue, color: '#E11D48', bg: 'linear-gradient(135deg, #FFF1F2 0%, #FFE4E6 100%)', iconBg: '#F43F5E', icon: <AlertTriangle size={18} color="#FFFFFF" /> },
         ].map((k) => (
           <Col xs={24} sm={12} md={8} lg={4} key={k.label}>
-            <Card variant='borderless' className="reports-kpi-card">
-              <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+            <Card
+              variant='borderless'
+              style={{ borderRadius: 16, background: k.bg, boxShadow: '0 4px 14px rgba(15, 23, 42, 0.04)', height: '100%' }}
+              styles={{ body: { padding: '16px 14px', background: k.bg, borderRadius: 16 } }}
+            >
+              <Space style={{ width: '100%', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>{k.label}</Text>
-                  <Title level={3} style={{ margin: '4px 0 0', color: k.color }}>{k.val}</Title>
+                  <Text style={{ fontSize: 12, fontWeight: 700, color: '#475569' }}>{k.label}</Text>
+                  <Title level={3} style={{ margin: '4px 0 0', color: '#0F172A', fontWeight: 800 }}>{k.val}</Title>
                 </div>
-                <div className="reports-kpi-card__icon" style={{ color: k.color }}>{k.icon}</div>
+                <div
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 12,
+                    background: k.iconBg,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxShadow: '0 4px 10px rgba(15, 23, 42, 0.14)',
+                    flexShrink: 0,
+                  }}
+                >
+                  {k.icon}
+                </div>
               </Space>
             </Card>
           </Col>

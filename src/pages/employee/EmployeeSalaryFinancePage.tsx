@@ -703,24 +703,184 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
         ]}
         width={640}
       >
-        {payslipModal && (
-          <Descriptions bordered column={2} size="small">
-            <Descriptions.Item label="Employee">{user?.name || 'Divya Menon'}</Descriptions.Item>
-            <Descriptions.Item label="Pay Period">{payslipModal.month}</Descriptions.Item>
-            <Descriptions.Item label="Basic Salary">{formatINR(payslipModal.basicSalary)}</Descriptions.Item>
-            <Descriptions.Item label="PF Deduction">{formatINR(payslipModal.pfDeduction)}</Descriptions.Item>
-            <Descriptions.Item label="HRA">{formatINR(payslipModal.hra)}</Descriptions.Item>
-            <Descriptions.Item label="Professional Tax">{formatINR(payslipModal.professionalTax)}</Descriptions.Item>
-            <Descriptions.Item label="Other Allowances">{formatINR(payslipModal.otherAllowances)}</Descriptions.Item>
-            <Descriptions.Item label="TDS">{formatINR(payslipModal.tds)}</Descriptions.Item>
-            <Descriptions.Item label="Advance Recovery">{formatINR(payslipModal.advanceRecovery)}</Descriptions.Item>
-            <Descriptions.Item label="Leave / LOP Deduction">{formatINR(payslipModal.leaveLopDeduction)}</Descriptions.Item>
-            <Descriptions.Item label="Gross Salary">{formatINR(calcGross(payslipModal))}</Descriptions.Item>
-            <Descriptions.Item label="Net Take-Home">
-              <Text strong style={{ color: '#16a34a' }}>{formatINR(calcNet(payslipModal))}</Text>
-            </Descriptions.Item>
-          </Descriptions>
-        )}
+        {payslipModal && (() => {
+          const gross = calcGross(payslipModal);
+          const net = calcNet(payslipModal);
+          const totalDed =
+            payslipModal.pfDeduction +
+            payslipModal.professionalTax +
+            payslipModal.tds +
+            payslipModal.advanceRecovery +
+            payslipModal.leaveLopDeduction;
+          const empName = user?.name || 'Employee';
+          const empId = (user as any)?.employeeCode || 'EMP-001';
+          const lineItems = [
+            { desc: 'Basic Salary', type: 'Earning', amt: payslipModal.basicSalary, isDed: false },
+            { desc: 'House Rent Allowance (HRA)', type: 'Earning', amt: payslipModal.hra, isDed: false },
+            { desc: 'Other Allowances', type: 'Earning', amt: payslipModal.otherAllowances, isDed: false },
+            { desc: 'Provident Fund (PF)', type: 'Deduction', amt: payslipModal.pfDeduction, isDed: true },
+            ...(payslipModal.professionalTax > 0 ? [{ desc: 'Professional Tax', type: 'Deduction', amt: payslipModal.professionalTax, isDed: true }] : []),
+            ...(payslipModal.tds > 0 ? [{ desc: 'Income Tax (TDS)', type: 'Deduction', amt: payslipModal.tds, isDed: true }] : []),
+            ...(payslipModal.advanceRecovery > 0 ? [{ desc: 'Advance Recovery', type: 'Deduction', amt: payslipModal.advanceRecovery, isDed: true }] : []),
+            ...(payslipModal.leaveLopDeduction > 0 ? [{ desc: 'Leave / LOP Deduction', type: 'Deduction', amt: payslipModal.leaveLopDeduction, isDed: true }] : []),
+          ];
+
+          return (
+            <div style={{ background: '#F8FAFC', borderRadius: 14, overflow: 'hidden', border: '1px solid #E2E8F0' }}>
+              <div
+                style={{
+                  background: 'linear-gradient(135deg, #2B4284 0%, #3B5298 100%)',
+                  color: '#FFFFFF',
+                  padding: '22px 24px 44px',
+                  borderBottomLeftRadius: 28,
+                  borderBottomRightRadius: 28,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
+                  <div>
+                    <div style={{ fontSize: 18, fontWeight: 800, letterSpacing: '0.6px' }}>IT ERP SOLUTIONS</div>
+                    <div style={{ fontSize: 10.5, opacity: 0.8, letterSpacing: '0.8px' }}>SOFTWARE & IT SERVICES</div>
+                  </div>
+                  <div style={{ textAlign: 'right', fontSize: 11.5, opacity: 0.9 }}>
+                    <div style={{ fontWeight: 700, marginBottom: 2 }}>CONTACT</div>
+                    <div>42 Commercial Axis, Mount Road, Chennai</div>
+                    <div>hr@iterpsolutions.com</div>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 18, flexWrap: 'wrap', gap: 12 }}>
+                  <div>
+                    <div style={{ fontSize: 11, opacity: 0.78 }}>Payslip to</div>
+                    <div style={{ fontSize: 15, fontWeight: 800 }}>{empName} ({empId})</div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 24, fontSize: 12 }}>
+                    <div>
+                      <div style={{ opacity: 0.78, fontSize: 11 }}>Pay Period</div>
+                      <div style={{ fontWeight: 700 }}>{payslipModal.month}</div>
+                    </div>
+                    <div>
+                      <div style={{ opacity: 0.78, fontSize: 11 }}>Status</div>
+                      <div style={{ fontWeight: 700 }}>{payslipModal.status || 'Processed'}</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ padding: '0 20px', marginTop: -24 }}>
+                <div
+                  style={{
+                    background: '#FFFFFF',
+                    borderRadius: 12,
+                    padding: '12px 16px',
+                    boxShadow: '0 6px 18px rgba(15, 23, 42, 0.08)',
+                    display: 'grid',
+                    gridTemplateColumns: '44px 1fr 90px 110px',
+                    fontSize: 11.5,
+                    fontWeight: 800,
+                    color: '#334155',
+                    letterSpacing: '0.4px',
+                  }}
+                >
+                  <span>NO.</span>
+                  <span>COMPONENT DESCRIPTION</span>
+                  <span>TYPE</span>
+                  <span style={{ textAlign: 'right' }}>AMOUNT</span>
+                </div>
+              </div>
+
+              <div style={{ padding: '12px 36px 8px' }}>
+                {lineItems.map((item, idx) => (
+                  <div
+                    key={item.desc}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '44px 1fr 90px 110px',
+                      padding: '7px 0',
+                      fontSize: 12.5,
+                      borderBottom: '1px solid #EEF2F6',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <span style={{ color: '#64748B', fontWeight: 600 }}>{idx + 1}.</span>
+                    <span style={{ color: '#0F172A', fontWeight: 600 }}>{item.desc}</span>
+                    <span>
+                      <Tag color={item.isDed ? 'red' : 'blue'} style={{ margin: 0, fontSize: 10.5, borderRadius: 6 }}>
+                        {item.type}
+                      </Tag>
+                    </span>
+                    <span style={{ textAlign: 'right', fontWeight: 700, color: item.isDed ? '#EF4444' : '#0F172A' }}>
+                      {item.isDed ? `-${formatINR(item.amt)}` : formatINR(item.amt)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <div style={{ padding: '14px 24px 18px' }}>
+                <Row gutter={16} align="bottom">
+                  <Col xs={24} sm={13}>
+                    <div style={{ border: '1px solid #CBD5E1', borderRadius: 12, padding: '12px 14px', background: '#FFFFFF', fontSize: 11.5 }}>
+                      <div style={{ fontWeight: 800, color: '#1E293B', marginBottom: 6 }}>PAYMENT METHOD</div>
+                      <div style={{ color: '#475569' }}>Mode: <strong>NEFT Bank Transfer</strong></div>
+                      <div style={{ color: '#475569' }}>Account Name: <strong>{empName}</strong></div>
+                      <div style={{ fontWeight: 800, color: '#1E293B', marginTop: 10, marginBottom: 4 }}>NOTES & REMARKS</div>
+                      <div style={{ color: '#64748B' }}>
+                        Salary credited as per approved monthly payroll cycle and company policy.
+                      </div>
+                    </div>
+                  </Col>
+                  <Col xs={24} sm={11}>
+                    <div style={{ paddingLeft: 6 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 6 }}>
+                        <span style={{ color: '#64748B' }}>Gross Earnings</span>
+                        <strong>{formatINR(gross)}</strong>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 10 }}>
+                        <span style={{ color: '#64748B' }}>Total Deductions</span>
+                        <strong style={{ color: '#EF4444' }}>-{formatINR(totalDed)}</strong>
+                      </div>
+                      <div
+                        style={{
+                          background: 'linear-gradient(135deg, #2B4284 0%, #3B5298 100%)',
+                          color: '#FFFFFF',
+                          borderRadius: 10,
+                          padding: '10px 14px',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          fontWeight: 800,
+                          fontSize: 14,
+                        }}
+                      >
+                        <span>Net Payable</span>
+                        <span>{formatINR(net)}</span>
+                      </div>
+                      <div style={{ textAlign: 'center', marginTop: 18, borderTop: '1px solid #CBD5E1', paddingTop: 4, fontSize: 11, color: '#64748B' }}>
+                        Authorised Signatory
+                      </div>
+                    </div>
+                  </Col>
+                </Row>
+              </div>
+
+              <div style={{ padding: '0 24px' }}>
+                <div
+                  style={{
+                    background: 'linear-gradient(135deg, #2B4284 0%, #3B5298 100%)',
+                    color: '#FFFFFF',
+                    textAlign: 'center',
+                    padding: '8px 16px',
+                    borderTopLeftRadius: 16,
+                    borderTopRightRadius: 16,
+                    fontSize: 11,
+                    fontWeight: 600,
+                  }}
+                >
+                  Thank you for your contribution • IT ERP Solutions Pvt. Ltd.
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </Modal>
 
       <Modal open={claimModalOpen} title="Submit Expense Claim" onCancel={() => setClaimModalOpen(false)} onOk={() => void handleSubmitClaim()} destroyOnHidden>
