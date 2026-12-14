@@ -11,6 +11,7 @@ import { PayrollManagementPage } from '../pages/hr/PayrollManagementPage';
 import { HrRecruitmentPage } from '../pages/hr/HrRecruitmentPage';
 import { ExpenseManagementPage } from '../pages/hr/ExpenseManagementPage';
 import { PerformanceManagementPage } from '../pages/hr/PerformanceManagementPage';
+import { EmployeeExitManagementPage } from '../pages/hr/EmployeeExitManagementPage';
 import { TaskManagementPage } from '../pages/hr/TaskManagementPage';
 import { LeaveManagementPage } from '../pages/hr/LeaveManagementPage';
 import { DepartmentsPage } from '../pages/hr/DepartmentsPage';
@@ -124,6 +125,7 @@ export const AppRoutes: React.FC = () => {
           <Route path="recruitment" element={<HrRecruitmentPage />} />
           <Route path="expenses" element={<ExpenseManagementPage />} />
           <Route path="performance" element={<PerformanceManagementPage />} />
+          <Route path="exit-management" element={<EmployeeExitManagementPage />} />
           <Route path="tasks" element={<TaskRouteView />} />
           <Route path="leaves" element={<LeaveRouteView />} />
           <Route path="departments" element={<DepartmentsPage />} />

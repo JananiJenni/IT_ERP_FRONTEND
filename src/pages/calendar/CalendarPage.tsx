@@ -601,7 +601,7 @@ export const CalendarPage: React.FC = () => {
           <Button className="calendar-today-button" onClick={() => setSelectedDate(dayjs())}>Today</Button>
           <div className="calendar-current-date">
             <Title level={4}>{view === 'Day' ? selectedDate.format('D MMMM YYYY') : selectedDate.format('MMMM YYYY')}</Title>
-            <DatePicker bordered={false} value={selectedDate} onChange={(date) => date && setSelectedDate(date)} aria-label="Choose date" />
+            <DatePicker variant='borderless' value={selectedDate} onChange={(date) => date && setSelectedDate(date)} aria-label="Choose date" />
           </div>
         </div>
         <div className="calendar-view-switch">

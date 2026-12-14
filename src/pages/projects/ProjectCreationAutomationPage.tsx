@@ -224,7 +224,7 @@ export const ProjectCreationAutomationPage: React.FC = () => {
             <Button onClick={() => navigate('/app/projects')}>Back to Project &amp; Operations</Button>
           </Space>
         </div>
-        <Card bordered={false} className="reports-panel-card" title="Approved Project Overview">
+        <Card variant='borderless' className="reports-panel-card" title="Approved Project Overview">
           <Descriptions bordered column={2} size="small">
             <Descriptions.Item label="Project ID">{approvedProject.id}</Descriptions.Item>
             <Descriptions.Item label="Status"><Tag color="blue">{approvedProject.status}</Tag></Descriptions.Item>
@@ -262,7 +262,7 @@ export const ProjectCreationAutomationPage: React.FC = () => {
       />
 
       {!planGenerated && (
-      <Card title="1. Basic Project Details & Requirements" bordered={false} className="reports-panel-card">
+      <Card title="1. Basic Project Details & Requirements" variant='borderless' className="reports-panel-card">
         <Form form={form} layout="vertical" initialValues={{ projectType: 'Fixed Bid', category: 'Web Development', priority: 'High', manager: 'Arun Kumar', value: 1500000 }}>
           <Row gutter={16}>
             <Col xs={24} md={6}><Form.Item label="Project ID"><Input value={projectId} disabled /></Form.Item></Col>
@@ -336,7 +336,7 @@ export const ProjectCreationAutomationPage: React.FC = () => {
       {planGenerated && (
         <Card
           title={`Generated Project Plan — ${form.getFieldValue('name') || projectId}`}
-          bordered={false}
+          variant='borderless'
           className="reports-panel-card"
           extra={
             <Space>

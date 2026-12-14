@@ -582,16 +582,7 @@ export const PayrollManagementPage: React.FC = () => {
           >
             Payslip
           </Button>
-          {r.entryType === 'Manual Entry' && (
-            <Tooltip title="Edit Manual Salary Details">
-              <Button
-                size="small"
-                type="text"
-                icon={<Edit size={13} color="#4F46E5" />}
-                onClick={() => handleOpenManualEntry(r)}
-              />
-            </Tooltip>
-          )}
+          <Button size='small' icon={<Edit size={13} />} onClick={() => handleOpenManualEntry(r)} style={{ borderRadius: 6, fontWeight: 650 }}>Manual Salary</Button>
         </Space>
       ),
     },
@@ -613,7 +604,30 @@ export const PayrollManagementPage: React.FC = () => {
             </Button>
             <Button
               icon={<Download size={15} />}
-              onClick={() => message.success('Bank transfer disbursement sheet exported successfully')}
+              onClick={() => {
+                const approvedRows = payrollList.filter((p) => p.status === 'Processed' || p.status === 'Disbursed');
+                if (!approvedRows.length) {
+                  message.warning('No Approved/Processed payroll records available for bank transfer. Approve batches first.');
+                  return;
+                }
+                const headers = ['Employee ID', 'Employee Name', 'Department', 'Month', 'Payment Mode', 'Net Payable (INR)', 'Transfer Status'];
+                const csvLines = [
+                  headers.join(','),
+                  ...approvedRows.map((r) =>
+                    [r.empId, r.name, r.department, r.month, 'NEFT', r.netPayable, 'Pending']
+                      .map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`)
+                      .join(','),
+                  ),
+                ];
+                const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `bank-transfer-${(approvedRows[0]?.month || 'payroll').replace(/\s+/g, '-')}.csv`;
+                a.click();
+                URL.revokeObjectURL(url);
+                message.success(`Generated bank transfer file for ${approvedRows.length} approved employee(s).`);
+              }}
               style={{ borderRadius: 8 }}
             >
               Bank Transfer File
@@ -643,11 +657,11 @@ export const PayrollManagementPage: React.FC = () => {
               type="primary"
               icon={<Calculator size={15} />}
               style={{
-                backgroundColor: '#6E56CF',
-                borderColor: '#6E56CF',
+                backgroundColor: '#2f5bea',
+                borderColor: '#2f5bea',
                 borderRadius: 8,
                 fontWeight: 750,
-                boxShadow: '0 4px 14px rgba(110, 86, 207, 0.25)',
+                boxShadow: '0 4px 14px rgba(47, 91, 234, 0.25)',
               }}
               onClick={() => setIsProcessModal(true)}
             >
@@ -659,50 +673,106 @@ export const PayrollManagementPage: React.FC = () => {
 
       {/* KPI Cards */}
       <Row gutter={[16, 16]} style={{ marginBottom: 20 }}>
-        <Col xs={12} sm={6}>
-          <Card bordered={false} style={{ borderRadius: 14, boxShadow: '0 2px 10px rgba(0,0,0,0.03)', border: '1px solid #EEF2F6' }}>
-            <Statistic
-              title={<span style={{ fontSize: 13, color: '#64748B', fontWeight: 600 }}>Total Net Payroll</span>}
-              value={`₹${totalPayrollAmt.toLocaleString()}`}
-              prefix={<CreditCard size={18} color="#6E56CF" style={{ marginRight: 6 }} />}
-              valueStyle={{ color: '#0F172A', fontWeight: 800 }}
-            />
-          </Card>
-        </Col>
-        <Col xs={12} sm={6}>
-          <Card bordered={false} style={{ borderRadius: 14, boxShadow: '0 2px 10px rgba(0,0,0,0.03)', border: '1px solid #EEF2F6' }}>
-            <Statistic
-              title={<span style={{ fontSize: 13, color: '#64748B', fontWeight: 600 }}>Disbursed Accounts</span>}
-              value={`${disbursedCount} Accounts`}
-              prefix={<CheckCircle size={18} color="#10B981" style={{ marginRight: 6 }} />}
-              valueStyle={{ color: '#10B981', fontWeight: 800 }}
-            />
-          </Card>
-        </Col>
-        <Col xs={12} sm={6}>
-          <Card bordered={false} style={{ borderRadius: 14, boxShadow: '0 2px 10px rgba(0,0,0,0.03)', border: '1px solid #EEF2F6' }}>
-            <Statistic
-              title={<span style={{ fontSize: 13, color: '#64748B', fontWeight: 600 }}>Awaiting Approval</span>}
-              value={`${pendingCount} Accounts`}
-              prefix={<Clock size={18} color="#F59E0B" style={{ marginRight: 6 }} />}
-              valueStyle={{ color: '#F59E0B', fontWeight: 800 }}
-            />
-          </Card>
-        </Col>
-        <Col xs={12} sm={6}>
-          <Card bordered={false} style={{ borderRadius: 14, boxShadow: '0 2px 10px rgba(0,0,0,0.03)', border: '1px solid #EEF2F6' }}>
-            <Statistic
-              title={<span style={{ fontSize: 13, color: '#64748B', fontWeight: 600 }}>Statutory PF / Tax / ESI</span>}
-              value={`₹${totalStatutory.toLocaleString()}`}
-              valueStyle={{ color: '#EF4444', fontWeight: 800 }}
-            />
-          </Card>
-        </Col>
+        {[
+          {
+            title: 'Total Net Payroll',
+            val: `₹${totalPayrollAmt.toLocaleString()}`,
+            sub: 'Current cycle payable',
+            bg: 'linear-gradient(135deg, #EFF6FF 0%, #DBEAFE 100%)',
+            border: '#BFDBFE',
+            iconBg: '#2563EB',
+            valColor: '#0F172A',
+            icon: CreditCard,
+          },
+          {
+            title: 'Disbursed Accounts',
+            val: `${disbursedCount} Accounts`,
+            sub: 'Completed payouts',
+            bg: 'linear-gradient(135deg, #ECFDF5 0%, #D1FAE5 100%)',
+            border: '#A7F3D0',
+            iconBg: '#10B981',
+            valColor: '#065F46',
+            icon: CheckCircle,
+          },
+          {
+            title: 'Awaiting Approval',
+            val: `${pendingCount} Accounts`,
+            sub: 'Pending batch sign-off',
+            bg: 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)',
+            border: '#FDE68A',
+            iconBg: '#F59E0B',
+            valColor: '#92400E',
+            icon: Clock,
+          },
+          {
+            title: 'Statutory PF / Tax / ESI',
+            val: `₹${totalStatutory.toLocaleString()}`,
+            sub: 'Total statutory deductions',
+            bg: 'linear-gradient(135deg, #F5F3FF 0%, #EDE9FE 100%)',
+            border: '#DDD6FE',
+            iconBg: '#7C3AED',
+            valColor: '#4C1D95',
+            icon: Calculator,
+          },
+        ].map((k) => {
+          const IconComp = k.icon;
+          return (
+            <Col xs={24} sm={12} lg={6} key={k.title}>
+              <Card
+                variant="borderless"
+                style={{
+                  borderRadius: 14,
+                  background: k.bg,
+                  border: `1px solid ${k.border}`,
+                  boxShadow: '0 4px 14px rgba(15, 23, 42, 0.04)',
+                  position: 'relative',
+                  overflow: 'hidden',
+                }}
+                styles={{ body: { padding: '16px 18px' } }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                  <div
+                    style={{
+                      width: 44,
+                      height: 44,
+                      borderRadius: 12,
+                      background: k.iconBg,
+                      color: '#FFFFFF',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                      boxShadow: '0 4px 12px rgba(15, 23, 42, 0.12)',
+                    }}
+                  >
+                    <IconComp size={20} />
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 12.5, fontWeight: 600, color: '#334155' }}>{k.title}</div>
+                    <div style={{ fontSize: 22, fontWeight: 800, color: k.valColor, lineHeight: 1.2, marginTop: 2 }}>{k.val}</div>
+                    <div style={{ fontSize: 11.5, fontWeight: 600, color: '#64748B', marginTop: 2 }}>{k.sub}</div>
+                  </div>
+                </div>
+                <IconComp
+                  size={52}
+                  style={{
+                    position: 'absolute',
+                    right: 10,
+                    bottom: -8,
+                    opacity: 0.09,
+                    color: k.iconBg,
+                    pointerEvents: 'none',
+                  }}
+                />
+              </Card>
+            </Col>
+          );
+        })}
       </Row>
 
       {/* Main Payroll Tabs Card */}
       <Card
-        bordered={false}
+        variant='borderless'
         style={{
           borderRadius: 16,
           boxShadow: '0 4px 20px rgba(0,0,0,0.04)',
@@ -1214,36 +1284,38 @@ export const PayrollManagementPage: React.FC = () => {
             key="print"
             type="primary"
             icon={<Printer size={14} />}
-            style={{ backgroundColor: '#6E56CF', borderColor: '#6E56CF' }}
+            style={{ backgroundColor: '#2563EB', borderColor: '#1D4ED8', fontWeight: 700, borderRadius: 8 }}
             onClick={() => message.success('Payslip PDF downloaded successfully!')}
           >
             Print / Download PDF
           </Button>,
         ]}
-        width={620}
+        width={650}
       >
         {selectedPayslip && (
           <div style={{ padding: '10px 0' }}>
             <div
               style={{
                 textAlign: 'center',
-                padding: '18px 20px',
+                padding: '20px 22px',
                 borderRadius: 16,
-                background: 'linear-gradient(135deg, #5B21B6 0%, #7C3AED 100%)',
+                background: 'linear-gradient(135deg, #0F295C 0%, #1D4ED8 100%)',
                 color: '#FFFFFF',
                 marginBottom: 14,
-                boxShadow: '0 8px 20px rgba(91, 33, 182, 0.2)',
+                boxShadow: '0 10px 24px rgba(15, 41, 92, 0.22)',
               }}
             >
-              <h3 style={{ margin: 0, color: '#FFFFFF', fontWeight: 800, letterSpacing: '0.5px' }}>ABC TRADERS LTD</h3>
-              <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.82)', marginTop: 2 }}>
-                42 Commercial Axis, Mount Road, Chennai - 600002
+              <h3 style={{ margin: 0, color: '#FFFFFF', fontWeight: 800, letterSpacing: '0.6px', fontSize: 18 }}>
+                IT ERP SOLUTIONS PVT. LTD.
+              </h3>
+              <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.82)', marginTop: 3 }}>
+                Software & IT Services • 42 Commercial Axis, Mount Road, Chennai - 600002
               </div>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 10 }}>
-                <span style={{ fontWeight: 700, fontSize: 12, background: 'rgba(255,255,255,0.18)', padding: '3px 12px', borderRadius: 20 }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 12 }}>
+                <span style={{ fontWeight: 700, fontSize: 12, background: 'rgba(255,255,255,0.18)', padding: '4px 14px', borderRadius: 20 }}>
                   PAYSLIP FOR {selectedPayslip.month.toUpperCase()}
                 </span>
-                <Tag color={selectedPayslip.entryType === 'Manual Entry' ? 'purple' : 'cyan'} style={{ margin: 0, fontWeight: 700, borderRadius: 20 }}>
+                <Tag color={selectedPayslip.entryType === 'Manual Entry' ? 'blue' : 'cyan'} style={{ margin: 0, fontWeight: 700, borderRadius: 20 }}>
                   {selectedPayslip.entryType}
                 </Tag>
               </div>

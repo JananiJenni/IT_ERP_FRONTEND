@@ -379,7 +379,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
       </div>
 
       {section === 'enquiries' && (
-        <Card bordered={false} className="reports-panel-card">
+        <Card variant='borderless' className="reports-panel-card">
           <Table
             rowKey="id"
             dataSource={enquiries.filter((e) => (statusFilter === 'all' || e.status === statusFilter) && (!search || e.title.toLowerCase().includes(search.toLowerCase()) || e.clientName.toLowerCase().includes(search.toLowerCase())))}
@@ -418,7 +418,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
       )}
 
       {section === 'followups' && (
-        <Card bordered={false} className="reports-panel-card">
+        <Card variant='borderless' className="reports-panel-card">
           {followUps.length ? (
             <Table
               rowKey="id"
@@ -440,7 +440,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
       )}
 
       {section === 'invoices' && (
-        <Card bordered={false} className="reports-panel-card">
+        <Card variant='borderless' className="reports-panel-card">
           <Table
             rowKey="invoiceId"
             dataSource={invoices}
@@ -461,7 +461,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
       )}
 
       {section === 'archived' && (
-        <Card bordered={false} className="reports-panel-card">
+        <Card variant='borderless' className="reports-panel-card">
           {archivedProjects.length ? (
             <Table
               rowKey="projectId"
@@ -485,12 +485,12 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
       {section === 'reports' && (
         <Space direction="vertical" size="large" style={{ width: '100%' }}>
           <Row gutter={[14, 14]}>
-            <Col xs={24} sm={12} lg={6}><Card bordered={false} className="reports-kpi-card"><Text type="secondary">Total Clients</Text><Title level={3}>{clients.length}</Title></Card></Col>
-            <Col xs={24} sm={12} lg={6}><Card bordered={false} className="reports-kpi-card"><Text type="secondary">Total Enquiries</Text><Title level={3}>{enquiries.length}</Title></Card></Col>
-            <Col xs={24} sm={12} lg={6}><Card bordered={false} className="reports-kpi-card"><Text type="secondary">Active Projects</Text><Title level={3}>{projects.length}</Title></Card></Col>
-            <Col xs={24} sm={12} lg={6}><Card bordered={false} className="reports-kpi-card"><Text type="secondary">Payments Recorded</Text><Title level={3} style={{ color: '#16a34a' }}>{formatINR(payments.reduce((s, p) => s + p.amountReceived, 0))}</Title></Card></Col>
+            <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Total Clients</Text><Title level={3}>{clients.length}</Title></Card></Col>
+            <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Total Enquiries</Text><Title level={3}>{enquiries.length}</Title></Card></Col>
+            <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Active Projects</Text><Title level={3}>{projects.length}</Title></Card></Col>
+            <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Payments Recorded</Text><Title level={3} style={{ color: '#16a34a' }}>{formatINR(payments.reduce((s, p) => s + p.amountReceived, 0))}</Title></Card></Col>
           </Row>
-          <Card title="Client-wise Revenue & Project Summary" bordered={false} className="reports-panel-card">
+          <Card title="Client-wise Revenue & Project Summary" variant='borderless' className="reports-panel-card">
             <Table
               rowKey="projectId"
               dataSource={projects}
@@ -516,7 +516,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
           else if (section === 'followups') void handleAddFollowUp();
           else if (section === 'invoices') void handleAddInvoice();
         }}
-        destroyOnClose
+        destroyOnHidden
       >
         <Form form={form} layout="vertical">
           {section === 'enquiries' && (

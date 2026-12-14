@@ -890,6 +890,37 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
   }, [leaves, currentEmpId, currentEmpEmail]);
 
   // --------------------------------------------------------------------------
+  const handleOtPunchIn = () => {
+    if (!myAttendance.checkOut || myAttendance.checkOut === '--:--') {
+      message.warning('Complete regular Punch Out before starting Overtime (OT).');
+      return;
+    }
+    if ((myAttendance as any).otCheckIn) {
+      message.info('OT Punch In already recorded for today.');
+      return;
+    }
+    const nowTimeStr = dayjs().format('hh:mm A');
+    setRecords((prev) =>
+      prev.map((r) => (r.key === myAttendance.key ? ({ ...r, otCheckIn: nowTimeStr, otStartMs: Date.now(), otStatus: 'Pending' } as any) : r)),
+    );
+    message.success(`OT Punch In recorded at ${nowTimeStr}`);
+  };
+
+  const handleOtPunchOut = () => {
+    const startMs = (myAttendance as any).otStartMs;
+    if (!startMs || (myAttendance as any).otCheckOut) {
+      message.warning('No active OT session to punch out.');
+      return;
+    }
+    const nowTimeStr = dayjs().format('hh:mm A');
+    const otMins = Math.max(1, Math.round((Date.now() - startMs) / 60000));
+    const otLabel = `${Math.floor(otMins / 60)}h ${otMins % 60}m`;
+    setRecords((prev) =>
+      prev.map((r) => (r.key === myAttendance.key ? ({ ...r, otCheckOut: nowTimeStr, overtime: otLabel, otStatus: 'Pending' } as any) : r)),
+    );
+    message.success(`OT Punch Out recorded at ${nowTimeStr} (${otLabel})`);
+  };
+
   // EMPLOYEE SELF-SERVICE ACTIONS: PUNCH IN, PUNCH OUT, LUNCH, TEA BREAK
   // (Changes instantly sync to HR Table and Employee Table)
   // --------------------------------------------------------------------------
@@ -1164,8 +1195,8 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
       message.warning(`<Ø}ßþ Lunch Break started at ${nowTimeStr} (Standard 1 Hour / 60 Mins default). Running timer active!`);
     } else {
       // END LUNCH BREAK: If customMins provided, use that; otherwise calculate from elapsed stopwatch (default 60 mins if under 1 min or explicit)
-      const elapsedMins = customMins !== undefined 
-        ? customMins 
+      const elapsedMins = customMins !== undefined
+        ? customMins
         : (breakElapsedSeconds < 60 ? 60 : Math.round(breakElapsedSeconds / 60));
 
       setActiveBreakType(null);
@@ -1220,8 +1251,8 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
       message.warning(`& Quick Tea Break started at ${nowTimeStr} (Standard 15 Mins default). Running timer active!`);
     } else {
       // END TEA BREAK
-      const elapsedMins = customMins !== undefined 
-        ? customMins 
+      const elapsedMins = customMins !== undefined
+        ? customMins
         : (breakElapsedSeconds < 60 ? 15 : Math.round(breakElapsedSeconds / 60));
 
       setActiveBreakType(null);
@@ -1669,6 +1700,29 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
       },
     },
     {
+      title: 'OT Punch In',
+      key: 'otCheckIn',
+      width: 110,
+      render: (_: any, r: any) => <span style={{ fontWeight: 600, color: '#2f5bea' }}>{r.otCheckIn || '—'}</span>,
+    },
+    {
+      title: 'OT Punch Out',
+      key: 'otCheckOut',
+      width: 115,
+      render: (_: any, r: any) => <span style={{ fontWeight: 600, color: '#dc2626' }}>{r.otCheckOut || '—'}</span>,
+    },
+    {
+      title: 'OT Status',
+      key: 'otStatus',
+      width: 115,
+      render: (_: any, r: any) =>
+        r.otStatus ? (
+          <Tag color={r.otStatus === 'Approved' ? 'green' : r.otStatus === 'Rejected' ? 'red' : 'orange'}>{r.otStatus}</Tag>
+        ) : (
+          <span>—</span>
+        ),
+    },
+    {
       title: 'Overtime (OT)',
       dataIndex: 'overtime',
       key: 'overtime',
@@ -1733,6 +1787,15 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
 
   // Employee's own attendance table columns
   const employeeAttendanceColumns: ColumnsType<AttendanceRecord> = [
+    {
+      title: 'Employee ID',
+      dataIndex: 'employeeCode',
+      key: 'employeeCode',
+      width: 120,
+      render: (code: string) => (
+        <span style={{ fontWeight: 700, color: '#1E3A8A' }}>{code || currentEmpId || '--'}</span>
+      ),
+    },
     {
       title: 'Date',
       dataIndex: 'date',
@@ -1831,28 +1894,68 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
       },
     },
     {
+      title: 'OT Punch In',
+      key: 'otCheckIn',
+      width: 110,
+      render: (_: any, r: any) => <span style={{ fontWeight: 600, color: '#2f5bea' }}>{r.otCheckIn || '—'}</span>,
+    },
+    {
+      title: 'OT Punch Out',
+      key: 'otCheckOut',
+      width: 115,
+      render: (_: any, r: any) => <span style={{ fontWeight: 600, color: '#dc2626' }}>{r.otCheckOut || '—'}</span>,
+    },
+    {
       title: 'Overtime (OT)',
       dataIndex: 'overtime',
       key: 'overtime',
-      width: 125,
-      render: (ot: string) => {
+      width: 165,
+      render: (ot: string, r: any) => {
         const otNum = parseFloat(ot) || 0;
         const hasOt = otNum > 0;
         return (
-          <Tag
-            color={hasOt ? 'purple' : 'default'}
-            style={{
-              fontWeight: 800,
-              fontSize: 11.5,
-              borderRadius: 6,
-              backgroundColor: hasOt ? '#F5F3FF' : '#F8FAFC',
-              borderColor: hasOt ? '#C4B5FD' : '#E2E8F0',
-              color: hasOt ? '#6E56CF' : '#64748B',
-            }}
-          >
-            {hasOt ? `+${ot}` : '0.0 hrs'}
-          </Tag>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'nowrap' }}>
+            <Tag
+              color={hasOt ? 'purple' : 'default'}
+              style={{
+                margin: 0,
+                fontWeight: 800,
+                fontSize: 11.5,
+                borderRadius: 6,
+                backgroundColor: hasOt ? '#F5F3FF' : '#F8FAFC',
+                borderColor: hasOt ? '#C4B5FD' : '#E2E8F0',
+                color: hasOt ? '#6E56CF' : '#64748B',
+              }}
+            >
+              {hasOt ? `+${ot}` : '0.0 hrs'}
+            </Tag>
+            {r.otStatus && (
+              <Tag
+                color={r.otStatus === 'Approved' ? 'green' : r.otStatus === 'Rejected' ? 'red' : 'orange'}
+                style={{ margin: 0, fontSize: 10.5, fontWeight: 700, borderRadius: 6 }}
+              >
+                {r.otStatus}
+              </Tag>
+            )}
+          </div>
         );
+      },
+    },
+    {
+      title: 'Overall Hours (Net + OT)',
+      key: 'overallHours',
+      width: 165,
+      render: (_: any, r: AttendanceRecord) => {
+        const toHours = (val?: string) => {
+          if (!val) return 0;
+          const hm = val.match(/(\d+)h\s*(\d+)m/i);
+          if (hm) return Number(hm[1]) + Number(hm[2]) / 60;
+          return parseFloat(val) || 0;
+        };
+        const total = toHours(r.netHours) + toHours(r.overtime);
+        const hrs = Math.floor(total);
+        const mins = Math.round((total - hrs) * 60);
+        return <Tag color="blue" style={{ fontWeight: 800, whiteSpace: 'nowrap' }}>{`${hrs}h ${mins}m`}</Tag>;
       },
     },
     {
@@ -1936,31 +2039,31 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           {/* Quick View Toggle (HR Master View only) */}
           {viewRole === 'hr' && (
-          <div
-            style={{
-              background: '#F1F5F9',
-              padding: '3px 4px',
-              borderRadius: 10,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 4,
-            }}
-          >
-            <Button
-              type="primary"
-              size="small"
-              onClick={() => setViewRole('hr')}
+            <div
               style={{
-                borderRadius: 7,
-                fontWeight: 700,
-                fontSize: 12,
-                backgroundColor: '#6E56CF',
-                borderColor: '#6E56CF',
+                background: '#F1F5F9',
+                padding: '3px 4px',
+                borderRadius: 10,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
               }}
             >
-              HR Master View
-            </Button>
-          </div>
+              <Button
+                type="primary"
+                size="small"
+                onClick={() => setViewRole('hr')}
+                style={{
+                  borderRadius: 7,
+                  fontWeight: 700,
+                  fontSize: 12,
+                  backgroundColor: '#6E56CF',
+                  borderColor: '#6E56CF',
+                }}
+              >
+                HR Master View
+              </Button>
+            </div>
           )}
 
           {viewRole === 'hr' ? (
@@ -2038,6 +2141,43 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                 }}
               >
                 Request Permission
+              </Button>
+              <Button
+                type="primary"
+                icon={<Clock size={14} />}
+                disabled={!myAttendance.checkOut || myAttendance.checkOut === '--:--' || Boolean((myAttendance as any).otCheckIn)}
+                onClick={handleOtPunchIn}
+                style={{
+                  borderRadius: 8,
+                  fontWeight: 700,
+                  fontSize: 12.5,
+                  color: '#FFFFFF',
+                  opacity: (!myAttendance.checkOut || myAttendance.checkOut === '--:--' || Boolean((myAttendance as any).otCheckIn)) ? 0.55 : 1,
+                  background: 'linear-gradient(135deg, #2f5bea 0%, #1d4ed8 100%)',
+                  border: 'none',
+                  boxShadow: '0 4px 12px rgba(47, 91, 234, 0.25)',
+                }}
+              >
+                OT Punch In
+              </Button>
+              <Button
+                danger
+                type="primary"
+                icon={<Clock size={14} />}
+                disabled={!(myAttendance as any).otStartMs || Boolean((myAttendance as any).otCheckOut)}
+                onClick={handleOtPunchOut}
+                style={{
+                  borderRadius: 8,
+                  fontWeight: 700,
+                  fontSize: 12.5,
+                  color: '#FFFFFF',
+                  opacity: (!(myAttendance as any).otStartMs || Boolean((myAttendance as any).otCheckOut)) ? 0.55 : 1,
+                  background: 'linear-gradient(135deg, #dc2626 0%, #ef4444 100%)',
+                  border: 'none',
+                  boxShadow: '0 4px 12px rgba(220, 38, 38, 0.22)',
+                }}
+              >
+                OT Punch Out
               </Button>
               {/* Apply Leave Request moved to My Leave Management */}
             </Space>
@@ -2783,7 +2923,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
           {/* 3. LOWER SECTION: MY ASSIGNED TASKS (VIA GMAIL) & MY LEAVE REQUESTS */}
           {/* My Leave Requests moved to My Leave Management */}
 
-                  </div>
+        </div>
       )}
 
       {/* ==================================================================== */}
@@ -2920,7 +3060,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
       {/* ==================================================================== */}
       {/* MODAL 3: EMPLOYEE APPLY LEAVE REQUEST                                */}
       {/* ==================================================================== */}
-            {/* FINGERPRINT REGISTRATION MODAL (FIRST-TIME BIOMETRIC SETUP) */}
+      {/* FINGERPRINT REGISTRATION MODAL (FIRST-TIME BIOMETRIC SETUP) */}
       <Modal
         title="Employee Biometric Fingerprint Registration"
         open={isFingerprintModalOpen}
@@ -3096,7 +3236,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
         </Form>
       </Modal>
 
-<Modal
+      <Modal
         title={
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#0F172A', fontWeight: 800 }}>
             <Calendar size={16} color="#6E56CF" />
@@ -3252,7 +3392,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
 
       {/* ==================================================================== */}
       {/* MODAL 5: EMPLOYEE UPDATE TASK PROGRESS & UPLOAD PROOF FILE           */}
-      
+
 
       {/* ==================================================================== */}
       {/* MODAL 7: DEDICATED FULL ATTENDANCE PUNCH SCREEN                      */}

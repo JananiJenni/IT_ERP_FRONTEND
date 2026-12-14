@@ -6,6 +6,7 @@ import { Users, Briefcase, IndianRupee, CheckSquare, Calendar, ArrowRight, Activ
 import { ResponsiveContainer, PieChart, Pie, Cell, AreaChart, Area, XAxis, Tooltip } from 'recharts';
 import { useNavigate } from 'react-router-dom';
 import { clientStore } from '../clients/clientStore';
+import { AdminMonitoringPanel } from './AdminMonitoringPanel';
 
 const { Title, Text } = Typography;
 
@@ -238,6 +239,7 @@ export const OverallDashboardPage: React.FC = () => {
           </Card>
         </Col>
       </Row>
+      <AdminMonitoringPanel />
     </div>
   );
 };

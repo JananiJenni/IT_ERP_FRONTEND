@@ -1310,7 +1310,7 @@ export const TaskManagementPage: React.FC = () => {
 
       {/* 3. MAIN TABLE CARD WITH TABS & FILTERS */}
       <Card
-        bordered={false}
+        variant='borderless'
         style={{ borderRadius: 16, border: '1px solid #E2E8F0', boxShadow: '0 2px 8px rgba(0,0,0,0.02)' }}
         bodyStyle={{ padding: 20 }}
       >
@@ -1382,7 +1382,7 @@ export const TaskManagementPage: React.FC = () => {
       {/* 3.5. DEDICATED TASK QUERY & DOUBT RESOLUTION DESK (INTERACTIVE CHAT) */}
       {/* ==================================================================== */}
       <Card
-        bordered={false}
+        variant='borderless'
         style={{
           marginTop: 20,
           borderRadius: 16,
@@ -1730,7 +1730,7 @@ export const TaskManagementPage: React.FC = () => {
         onCancel={() => setIsCreateModalOpen(false)}
         footer={null}
         width={720}
-        destroyOnClose
+        destroyOnHidden
       >
         <Alert
           type="info"

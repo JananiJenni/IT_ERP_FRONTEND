@@ -391,7 +391,7 @@ export const RolesPermissionsPage: React.FC = () => {
 
       <Row gutter={[14, 14]}>
         <Col xs={24} sm={12} lg={6}>
-          <Card bordered={false} className="reports-kpi-card">
+          <Card variant='borderless' className="reports-kpi-card">
             <Space style={{ width: '100%', justifyContent: 'space-between' }}>
               <div>
                 <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Total Roles</Text>
@@ -402,7 +402,7 @@ export const RolesPermissionsPage: React.FC = () => {
           </Card>
         </Col>
         <Col xs={24} sm={12} lg={6}>
-          <Card bordered={false} className="reports-kpi-card">
+          <Card variant='borderless' className="reports-kpi-card">
             <Space style={{ width: '100%', justifyContent: 'space-between' }}>
               <div>
                 <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Active Roles</Text>
@@ -413,7 +413,7 @@ export const RolesPermissionsPage: React.FC = () => {
           </Card>
         </Col>
         <Col xs={24} sm={12} lg={6}>
-          <Card bordered={false} className="reports-kpi-card">
+          <Card variant='borderless' className="reports-kpi-card">
             <Space style={{ width: '100%', justifyContent: 'space-between' }}>
               <div>
                 <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Total Permissions</Text>
@@ -424,7 +424,7 @@ export const RolesPermissionsPage: React.FC = () => {
           </Card>
         </Col>
         <Col xs={24} sm={12} lg={6}>
-          <Card bordered={false} className="reports-kpi-card">
+          <Card variant='borderless' className="reports-kpi-card">
             <Space style={{ width: '100%', justifyContent: 'space-between' }}>
               <div>
                 <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Total Assigned Users</Text>
@@ -459,7 +459,7 @@ export const RolesPermissionsPage: React.FC = () => {
         </Space>
       </div>
 
-      <Card bordered={false} className="reports-panel-card">
+      <Card variant='borderless' className="reports-panel-card">
         {filteredRoles.length || loading ? (
           <Table
             rowKey="id"

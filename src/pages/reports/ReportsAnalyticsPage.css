@@ -65,10 +65,19 @@
   font-size: 14px;
 }
 
+.reports-hero__actions {
+  position: relative;
+  z-index: 5;
+  pointer-events: auto;
+}
+
 .reports-hero__actions .ant-btn {
   height: 38px;
   border-radius: 10px;
   font-weight: 600;
+  border: 1px solid transparent;
+  transform: none !important;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
 }
 
 .reports-hero__actions .ant-btn-default {

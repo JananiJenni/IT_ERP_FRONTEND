@@ -112,6 +112,28 @@ export const EmployeeManagementPage: React.FC = () => {
       return INITIAL_EMPLOYEES;
     }
   });
+  const [transferEmp, setTransferEmp] = useState<EmployeeItem | null>(null);
+  const [transferModalOpen, setTransferModalOpen] = useState(false);
+  const [transferForm] = Form.useForm();
+  const [transferHistory, setTransferHistory] = useState<Array<{
+    id: string;
+    empId: string;
+    empName: string;
+    oldDept: string;
+    newDept: string;
+    newTeam: string;
+    newManager: string;
+    effectiveDate: string;
+    reason: string;
+    transferredBy: string;
+  }>>(() => {
+    try {
+      const raw = localStorage.getItem('tech_erp_team_transfers_v1');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
 
   // Master Tasks State from LocalStorage
   const [tasks] = useState<UniversalTaskItem[]>(() => {
@@ -611,6 +633,23 @@ export const EmployeeManagementPage: React.FC = () => {
               <span>Details</span>
             </Button>
           </Tooltip>
+          <Tooltip title="Change Team / Transfer Employee">
+            <Button
+              size="small"
+              style={{ borderRadius: 8, fontWeight: 700, color: '#2f5bea', borderColor: '#bfdbfe', backgroundColor: '#eff6ff' }}
+              onClick={() => {
+                setTransferEmp(record);
+                transferForm.resetFields();
+                transferForm.setFieldsValue({
+                  empDisplay: `${record.id} · ${record.name}`,
+                  currentDept: record.department,
+                });
+                setTransferModalOpen(true);
+              }}
+            >
+              Transfer
+            </Button>
+          </Tooltip>
           <Tooltip title="Post Manual Salary Entry for this Employee">
             <Button
               size="small"
@@ -796,7 +835,7 @@ export const EmployeeManagementPage: React.FC = () => {
 
       {/* Main Roster & Departments Card */}
       <Card
-        bordered={false}
+        variant='borderless'
         style={{
           borderRadius: 16,
           boxShadow: '0 4px 20px rgba(0,0,0,0.04)',
@@ -872,6 +911,7 @@ export const EmployeeManagementPage: React.FC = () => {
             </div>
 
             <Table
+              className="deep-purple-table"
               dataSource={filteredEmployees}
               columns={columns}
               pagination={{ pageSize: 8, showSizeChanger: true }}
@@ -1053,54 +1093,31 @@ export const EmployeeManagementPage: React.FC = () => {
               </Form.Item>
             </Col>
           </Row>
-          <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item label="Basic Monthly Gross (INR)" name="salary" initialValue="65000">
-                <Input type="number" placeholder="65000" />
+          <Row gutter={16}><Col span={12}><Form.Item label='Status' name='status' initialValue='Active'><Select options={[{ value: 'Active', label: 'Active' }, { value: 'Inactive', label: 'Inactive' }]} /></Form.Item></Col><Col span={12}><Form.Item noStyle shouldUpdate={(prev, cur) => prev.department !== cur.department}>{({ getFieldValue }) => {
+            const dept = String(getFieldValue('department') || '').toLowerCase();
+            const allTeams = [
+              { dept: 'platform', value: 'Platform Engineering', label: 'Platform Engineering' },
+              { dept: 'web', value: 'Web & Cloud Pod', label: 'Web & Cloud Pod' },
+              { dept: 'data', value: 'Data & AI Pod', label: 'Data & AI Pod' },
+              { dept: 'service', value: 'Service Delivery Pod', label: 'Service Delivery Pod' },
+            ];
+            const filteredTeams = allTeams.filter((t) => !dept || t.dept.includes(dept) || dept.includes(t.dept));
+            return (
+              <Form.Item label='Team Assignment' name='team' initialValue={(filteredTeams[0] || allTeams[0]).value}>
+                <Select options={filteredTeams.length ? filteredTeams : allTeams} />
               </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item label="Status" name="status" initialValue="Active">
-                <Select
-                  options={[
-                    { value: 'Active', label: 'Active' },
-                    { value: 'On Leave', label: 'On Leave' },
-                    { value: 'Inactive', label: 'Inactive' },
-                  ]}
-                />
+            );
+          }}</Form.Item></Col></Row>
+          <Row gutter={16}><Col span={12}><Form.Item noStyle shouldUpdate={(prev, cur) => prev.department !== cur.department}>{({ getFieldValue }) => {
+            const dept = String(getFieldValue('department') || '').toLowerCase();
+            const deptManagers = employees.filter((e) => !dept || e.department.toLowerCase().includes(dept));
+            const list = deptManagers.length ? deptManagers : employees;
+            return (
+              <Form.Item label='Reporting Manager' name='reportingManager'>
+                <Select placeholder='Select Reporting Manager' options={list.map((e) => ({ value: e.name, label: `${e.id} · ${e.name} (${e.department})` }))} />
               </Form.Item>
-            </Col>
-          </Row>
-          <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item label="Attendance Status" name="attendanceStatus" initialValue="Present">
-                <Select
-                  options={[
-                    { value: 'Present', label: 'Present' },
-                    { value: 'On Leave', label: 'On Leave' },
-                    { value: 'Absent', label: 'Absent' },
-                  ]}
-                />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item label="Initial Assigned Task" name="assignedTask">
-                <Input placeholder="e.g. Onboarding & Setup" />
-              </Form.Item>
-            </Col>
-          </Row>
-          <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item label="Leaves Taken (Annual Quota: 12)" name="leavesTaken" initialValue={0}>
-                <InputNumber style={{ width: '100%' }} min={0} max={30} />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item label="Permissions Used (Monthly Max: 4)" name="permissionsUsed" initialValue={0}>
-                <InputNumber style={{ width: '100%' }} min={0} max={4} />
-              </Form.Item>
-            </Col>
-          </Row>
+            );
+          }}</Form.Item></Col></Row>
           <Form.Item
             label="Employee Documents (Resume, ID Proof, Offer Letter, Certificates)"
             name="documents"
@@ -2073,6 +2090,69 @@ export const EmployeeManagementPage: React.FC = () => {
           </div>
         )}
       </Drawer>
+      <Modal
+        open={transferModalOpen}
+        title="Change Team / Transfer Employee"
+        onCancel={() => setTransferModalOpen(false)}
+        onOk={async () => {
+          if (!transferEmp) return;
+          const vals = await transferForm.validateFields();
+          Modal.confirm({
+            title: `Confirm transfer for ${transferEmp.name}?`,
+            content: `Move from ${transferEmp.department} to ${vals.newDept} (${vals.newTeam}) effective ${vals.effectiveDate}?`,
+            okText: 'Confirm Transfer',
+            onOk: () => {
+              const updatedEmps = employees.map((e) =>
+                e.id === transferEmp.id ? { ...e, department: vals.newDept } : e,
+              );
+              setEmployees(updatedEmps);
+              try {
+                localStorage.setItem(STORAGE_EMPLOYEES_KEY, JSON.stringify(updatedEmps));
+              } catch {}
+              const entry = {
+                id: `TRF-${Date.now()}`,
+                empId: transferEmp.id,
+                empName: transferEmp.name,
+                oldDept: transferEmp.department,
+                newDept: vals.newDept,
+                newTeam: vals.newTeam,
+                newManager: vals.newManager,
+                effectiveDate: vals.effectiveDate,
+                reason: vals.reason,
+                transferredBy: 'HR Manager',
+              };
+              const nextHistory = [entry, ...transferHistory];
+              setTransferHistory(nextHistory);
+              try {
+                localStorage.setItem('tech_erp_team_transfers_v1', JSON.stringify(nextHistory));
+              } catch {}
+              setTransferModalOpen(false);
+              message.success(`${transferEmp.name} transferred to ${vals.newDept} (${vals.newTeam})`);
+            },
+          });
+        }}
+        destroyOnHidden
+      >
+        <Form form={transferForm} layout="vertical">
+          <Form.Item name="empDisplay" label="Employee"><Input disabled /></Form.Item>
+          <Form.Item name="currentDept" label="Current Department & Team"><Input disabled /></Form.Item>
+          <Form.Item name="newDept" label="New Department" rules={[{ required: true }]}>
+            <Select options={['Platform Engineering', 'Web & Cloud', 'Data & AI', 'Service Contracts', 'Executive Management'].map((d) => ({ value: d, label: d }))} />
+          </Form.Item>
+          <Form.Item name="newTeam" label="New Team" rules={[{ required: true }]}>
+            <Select options={['Platform Engineering', 'Web & Cloud Pod', 'Data & AI Pod'].map((t) => ({ value: t, label: t }))} />
+          </Form.Item>
+          <Form.Item name="newManager" label="New Reporting Manager" rules={[{ required: true }]}>
+            <Select options={employees.map((e) => ({ value: e.name, label: `${e.id} · ${e.name}` }))} />
+          </Form.Item>
+          <Form.Item name="effectiveDate" label="Effective Date" rules={[{ required: true }]}>
+            <Input placeholder="YYYY-MM-DD" />
+          </Form.Item>
+          <Form.Item name="reason" label="Transfer Reason" rules={[{ required: true, message: 'Transfer reason is required' }]}>
+            <Input.TextArea rows={2} />
+          </Form.Item>
+        </Form>
+      </Modal>
     </div>
   );
 };

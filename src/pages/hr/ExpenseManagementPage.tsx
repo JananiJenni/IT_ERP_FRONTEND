@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Card, Table, Button, Tag, Space, Typography, Modal, Form, Input, Select, Tabs, Row, Col, Statistic, DatePicker, message, Tooltip } from 'antd';
 import { Receipt, CreditCard, Truck, CheckCircle, Clock, AlertTriangle, Download, Plus } from 'lucide-react';
 import { PageHeader } from '../../components';
+import '../reports/ReportsAnalyticsPage.css';
 
 const { Text } = Typography;
 
@@ -109,28 +110,28 @@ export const ExpenseManagementPage: React.FC = () => {
       {/* KPI Cards */}
       <Row gutter={[16, 16]} style={{ marginBottom: 20 }}>
         <Col xs={12} sm={6}>
-          <Card bordered={false} style={{ borderRadius: 12 }}>
+          <Card variant='borderless' style={{ borderRadius: 12 }}>
             <Statistic title="Total Claims (MTD)" value="₹12,100" prefix={<Receipt size={16} color="#4C1D95" />} valueStyle={{ color: '#19153B', fontWeight: 700 }} />
           </Card>
         </Col>
         <Col xs={12} sm={6}>
-          <Card bordered={false} style={{ borderRadius: 12 }}>
+          <Card variant='borderless' style={{ borderRadius: 12 }}>
             <Statistic title="Pending Approvals" value={expenses.filter(e => e.status === 'Pending Approval').length} prefix={<Clock size={16} color="#F59E0B" />} valueStyle={{ color: '#F59E0B', fontWeight: 700 }} />
           </Card>
         </Col>
         <Col xs={12} sm={6}>
-          <Card bordered={false} style={{ borderRadius: 12 }}>
+          <Card variant='borderless' style={{ borderRadius: 12 }}>
             <Statistic title="Approved to Disburse" value={expenses.filter(e => e.status === 'Approved').length} prefix={<CheckCircle size={16} color="#10B981" />} valueStyle={{ color: '#10B981', fontWeight: 700 }} />
           </Card>
         </Col>
         <Col xs={12} sm={6}>
-          <Card bordered={false} style={{ borderRadius: 12 }}>
+          <Card variant='borderless' style={{ borderRadius: 12 }}>
             <Statistic title="Reimbursed (Settled)" value="₹5,100" prefix={<CreditCard size={16} color="#10B981" />} valueStyle={{ color: '#10B981', fontWeight: 700 }} />
           </Card>
         </Col>
       </Row>
 
-      <Card bordered={false} style={{ borderRadius: 14 }}>
+      <Card variant="borderless" className="reports-panel-card" style={{ borderRadius: 16 }}>
         <Tabs
           activeKey={activeTab}
           onChange={setActiveTab}
@@ -142,7 +143,13 @@ export const ExpenseManagementPage: React.FC = () => {
           ]}
         />
 
-        <Table dataSource={expenses} columns={columns} pagination={{ pageSize: 8 }} />
+        <Table
+          className="deep-purple-table"
+          dataSource={expenses}
+          columns={columns}
+          pagination={{ pageSize: 8 }}
+          scroll={{ x: 960 }}
+        />
       </Card>
 
       {/* Claim Modal */}
