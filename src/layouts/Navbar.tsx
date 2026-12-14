@@ -523,7 +523,7 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
           <Select
             size="small"
             defaultValue={localStorage.getItem('erp_it_active_role') || 'Super Admin'}
-            bordered={false} style={{ width: 145, fontWeight: 700, color: '#0b1b3f' }}
+            variant="borderless" style={{ width: 145, fontWeight: 700, color: '#0b1b3f' }}
             onChange={(val) => {
               localStorage.setItem('erp_it_active_role', val);
               window.dispatchEvent(new Event('erp-role-changed'));

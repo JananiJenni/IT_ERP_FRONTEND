@@ -142,7 +142,7 @@ export const CreateTaskPage: React.FC = () => {
         </Space>
       </div>
 
-      <Card bordered={false} className="reports-panel-card">
+      <Card variant='borderless' className="reports-panel-card">
         <Form
           form={form}
           layout="vertical"

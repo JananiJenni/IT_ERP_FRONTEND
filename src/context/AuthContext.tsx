@@ -60,7 +60,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
     const token = localStorage.getItem('access_token') || localStorage.getItem('universal_erp_token');
-    if (!token) {
+    if (!token || !import.meta.env.VITE_API_URL) {
       setAuthLoading(false);
       return;
     }

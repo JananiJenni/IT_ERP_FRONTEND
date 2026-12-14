@@ -252,6 +252,7 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
   const [advanceForm] = Form.useForm();
 
   useEffect(() => {
+    if (!import.meta.env.VITE_API_URL) return;
     let mounted = true;
     apiClient
       .get('/employee/salary-finance')
@@ -401,8 +402,8 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
             style={{ width: 150 }}
             options={bundle.salaries.map((s) => ({ value: s.month, label: s.month }))}
           />
-          <Button icon={<Plus size={15} />} onClick={() => setAdvanceModalOpen(true)}>Request Advance</Button>
-          <Button type="primary" icon={<Plus size={15} />} onClick={() => setClaimModalOpen(true)}>Submit Expense Claim</Button>
+          <Button icon={<Plus size={15} />} onClick={() => setAdvanceModalOpen(true)}>Salary Advance Request</Button>
+          <Button type="primary" icon={<Plus size={15} />} onClick={() => setClaimModalOpen(true)}>Expense Claim</Button>
         </Space>
       </div>
 
@@ -426,7 +427,7 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
               <Space direction="vertical" size="large" style={{ width: '100%' }}>
                 <Row gutter={[14, 14]}>
                   <Col xs={24} sm={12} lg={6}>
-                    <Card bordered={false} className="reports-kpi-card">
+                    <Card variant='borderless' className="reports-kpi-card">
                       <Space style={{ width: '100%', justifyContent: 'space-between' }}>
                         <div>
                           <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Gross Salary ({currentSalary.month})</Text>
@@ -437,7 +438,7 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
                     </Card>
                   </Col>
                   <Col xs={24} sm={12} lg={6}>
-                    <Card bordered={false} className="reports-kpi-card">
+                    <Card variant='borderless' className="reports-kpi-card">
                       <Space style={{ width: '100%', justifyContent: 'space-between' }}>
                         <div>
                           <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Total Deductions</Text>
@@ -448,7 +449,7 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
                     </Card>
                   </Col>
                   <Col xs={24} sm={12} lg={6}>
-                    <Card bordered={false} className="reports-kpi-card">
+                    <Card variant='borderless' className="reports-kpi-card">
                       <Space style={{ width: '100%', justifyContent: 'space-between' }}>
                         <div>
                           <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Net Salary (Take Home)</Text>
@@ -459,7 +460,7 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
                     </Card>
                   </Col>
                   <Col xs={24} sm={12} lg={6}>
-                    <Card bordered={false} className="reports-kpi-card">
+                    <Card variant='borderless' className="reports-kpi-card">
                       <Space style={{ width: '100%', justifyContent: 'space-between' }}>
                         <div>
                           <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Payment Date &amp; Status</Text>
@@ -472,7 +473,7 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
                   </Col>
                 </Row>
 
-                <Card title={`Monthly Summary — ${currentSalary.month}`} bordered={false} className="reports-panel-card">
+                <Card title={`Monthly Summary — ${currentSalary.month}`} variant='borderless' className="reports-panel-card">
                   <Descriptions bordered column={{ xs: 1, sm: 2, md: 3 }} size="small">
                     <Descriptions.Item label="Basic Salary">{formatINR(currentSalary.basicSalary)}</Descriptions.Item>
                     <Descriptions.Item label="HRA">{formatINR(currentSalary.hra)}</Descriptions.Item>
@@ -481,6 +482,11 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
                     <Descriptions.Item label="Advance Recovery">{formatINR(currentSalary.advanceRecovery)}</Descriptions.Item>
                     <Descriptions.Item label="Leave / LOP Deduction">{formatINR(currentSalary.leaveLopDeduction)}</Descriptions.Item>
                   </Descriptions>
+                  <div style={{ marginTop: 14 }}>
+                    <Button type="primary" icon={<Download size={14} />} onClick={() => { setPayslipModal(currentSalary); setTimeout(() => window.print(), 250); }}>
+                      Download Payslip
+                    </Button>
+                  </div>
                 </Card>
               </Space>
             ),
@@ -489,7 +495,7 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
             key: 'breakdown',
             label: 'Salary Breakdown',
             children: (
-              <Card title={`Earnings & Deductions Breakdown (${currentSalary.month})`} bordered={false} className="reports-panel-card">
+              <Card title={`Earnings & Deductions Breakdown (${currentSalary.month})`} variant='borderless' className="reports-panel-card">
                 <Table
                   rowKey="key"
                   pagination={false}
@@ -523,13 +529,13 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
             children: (
               <Space direction="vertical" size="large" style={{ width: '100%' }}>
                 <Row gutter={[14, 14]}>
-                  <Col xs={24} sm={12} lg={6}><Card bordered={false} className="reports-kpi-card"><Text type="secondary">Total Advance Received</Text><Title level={3}>{formatINR(advanceSummary.totalReceived)}</Title></Card></Col>
-                  <Col xs={24} sm={12} lg={6}><Card bordered={false} className="reports-kpi-card"><Text type="secondary">Recovered So Far</Text><Title level={3} style={{ color: '#16a34a' }}>{formatINR(advanceSummary.totalRecovered)}</Title></Card></Col>
-                  <Col xs={24} sm={12} lg={6}><Card bordered={false} className="reports-kpi-card"><Text type="secondary">Remaining Balance</Text><Title level={3} style={{ color: '#dc2626' }}>{formatINR(advanceSummary.remaining)}</Title></Card></Col>
-                  <Col xs={24} sm={12} lg={6}><Card bordered={false} className="reports-kpi-card"><Text type="secondary">Monthly Recovery EMI</Text><Title level={3} style={{ color: '#2f5bea' }}>{formatINR(advanceSummary.monthlyRecovery)}</Title></Card></Col>
+                  <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Total Advance Received</Text><Title level={3}>{formatINR(advanceSummary.totalReceived)}</Title></Card></Col>
+                  <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Recovered So Far</Text><Title level={3} style={{ color: '#16a34a' }}>{formatINR(advanceSummary.totalRecovered)}</Title></Card></Col>
+                  <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Remaining Balance</Text><Title level={3} style={{ color: '#dc2626' }}>{formatINR(advanceSummary.remaining)}</Title></Card></Col>
+                  <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Monthly Recovery EMI</Text><Title level={3} style={{ color: '#2f5bea' }}>{formatINR(advanceSummary.monthlyRecovery)}</Title></Card></Col>
                 </Row>
 
-                <Card title="My Salary Advances" bordered={false} className="reports-panel-card">
+                <Card title="My Salary Advances" variant='borderless' className="reports-panel-card">
                   <Table
                     rowKey="id"
                     pagination={false}
@@ -561,7 +567,7 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
                   />
                 </Card>
 
-                <Card title="Advance Transaction History" bordered={false} className="reports-panel-card">
+                <Card title="Advance Transaction History" variant='borderless' className="reports-panel-card">
                   <Table
                     rowKey="id"
                     pagination={{ pageSize: 6 }}
@@ -583,7 +589,7 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
             key: 'leave-deductions',
             label: 'Leave & Attendance Deductions',
             children: (
-              <Card title="Month-wise Leave (LOP) & Attendance Deductions" bordered={false} className="reports-panel-card">
+              <Card title="Month-wise Leave (LOP) & Attendance Deductions" variant='borderless' className="reports-panel-card">
                 <Table
                   rowKey="id"
                   pagination={false}
@@ -606,7 +612,7 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
             key: 'allowances',
             label: 'Allowances & Benefits',
             children: (
-              <Card title="Approved Allowances & Incentives" bordered={false} className="reports-panel-card">
+              <Card title="Approved Allowances & Incentives" variant='borderless' className="reports-panel-card">
                 <Table
                   rowKey="id"
                   pagination={false}
@@ -629,15 +635,15 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
             children: (
               <Space direction="vertical" size="large" style={{ width: '100%' }}>
                 <Row gutter={[14, 14]}>
-                  <Col xs={24} sm={12} lg={6}><Card bordered={false} className="reports-kpi-card"><Text type="secondary">Total Claims</Text><Title level={3}>{expenseSummary.total}</Title><Text type="secondary">{expenseSummary.approved} approved · {expenseSummary.pending} pending</Text></Card></Col>
-                  <Col xs={24} sm={12} lg={6}><Card bordered={false} className="reports-kpi-card"><Text type="secondary">Paid Reimbursements</Text><Title level={3} style={{ color: '#16a34a' }}>{formatINR(expenseSummary.paidAmount)}</Title></Card></Col>
-                  <Col xs={24} sm={12} lg={6}><Card bordered={false} className="reports-kpi-card"><Text type="secondary">Pending Reimbursement</Text><Title level={3} style={{ color: '#d97706' }}>{formatINR(expenseSummary.pendingAmount)}</Title></Card></Col>
-                  <Col xs={24} sm={12} lg={6}><Card bordered={false} className="reports-kpi-card"><Text type="secondary">Rejected Claims</Text><Title level={3} style={{ color: '#dc2626' }}>{expenseSummary.rejected}</Title></Card></Col>
+                  <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Total Claims</Text><Title level={3}>{expenseSummary.total}</Title><Text type="secondary">{expenseSummary.approved} approved · {expenseSummary.pending} pending</Text></Card></Col>
+                  <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Paid Reimbursements</Text><Title level={3} style={{ color: '#16a34a' }}>{formatINR(expenseSummary.paidAmount)}</Title></Card></Col>
+                  <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Pending Reimbursement</Text><Title level={3} style={{ color: '#d97706' }}>{formatINR(expenseSummary.pendingAmount)}</Title></Card></Col>
+                  <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Rejected Claims</Text><Title level={3} style={{ color: '#dc2626' }}>{expenseSummary.rejected}</Title></Card></Col>
                 </Row>
 
                 <Card
                   title="Expense Claim History"
-                  bordered={false}
+                  variant='borderless'
                   className="reports-panel-card"
                   extra={<RangePicker value={dateRange} onChange={(v) => setDateRange(v)} />}
                 >
@@ -677,7 +683,7 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
             key: 'payslips',
             label: 'Payslips & Salary History',
             children: (
-              <Card title="Monthly Payslips" bordered={false} className="reports-panel-card">
+              <Card title="Monthly Payslips" variant='borderless' className="reports-panel-card">
                 <Table rowKey="id" columns={payslipCols} dataSource={bundle.salaries} pagination={false} scroll={{ x: 900 }} />
               </Card>
             ),
@@ -717,7 +723,7 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
         )}
       </Modal>
 
-      <Modal open={claimModalOpen} title="Submit Expense Claim" onCancel={() => setClaimModalOpen(false)} onOk={() => void handleSubmitClaim()} destroyOnClose>
+      <Modal open={claimModalOpen} title="Submit Expense Claim" onCancel={() => setClaimModalOpen(false)} onOk={() => void handleSubmitClaim()} destroyOnHidden>
         <Form form={claimForm} layout="vertical" initialValues={{ category: 'Travel', date: dayjs().format('YYYY-MM-DD') }}>
           <Form.Item name="category" label="Category" rules={[{ required: true }]}>
             <Select options={['Travel', 'Client Meal', 'Certification', 'Equipment', 'Internet'].map((c) => ({ value: c, label: c }))} />
@@ -730,7 +736,7 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
         </Form>
       </Modal>
 
-      <Modal open={advanceModalOpen} title="Request Salary Advance" onCancel={() => setAdvanceModalOpen(false)} onOk={() => void handleRequestAdvance()} destroyOnClose>
+      <Modal open={advanceModalOpen} title="Request Salary Advance" onCancel={() => setAdvanceModalOpen(false)} onOk={() => void handleRequestAdvance()} destroyOnHidden>
         <Form form={advanceForm} layout="vertical" initialValues={{ monthlyRecovery: 5000 }}>
           <Form.Item name="title" label="Purpose / Title" rules={[{ required: true }]}><Input placeholder="e.g. Relocation Advance" /></Form.Item>
           <Row gutter={12}>

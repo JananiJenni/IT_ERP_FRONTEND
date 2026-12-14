@@ -228,7 +228,7 @@ export const ProjectDashboardPage: React.FC = () => {
           { label: 'Overdue Projects', val: projKpis.overdue, color: '#dc2626', icon: <AlertTriangle size={18} /> },
         ].map((k) => (
           <Col xs={24} sm={12} md={8} lg={4} key={k.label}>
-            <Card bordered={false} className="reports-kpi-card">
+            <Card variant='borderless' className="reports-kpi-card">
               <Space style={{ width: '100%', justifyContent: 'space-between' }}>
                 <div>
                   <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>{k.label}</Text>
@@ -241,7 +241,7 @@ export const ProjectDashboardPage: React.FC = () => {
         ))}
       </Row>
 
-      <Card title="Project Progress Overview" bordered={false} className="reports-panel-card">
+      <Card title="Project Progress Overview" variant='borderless' className="reports-panel-card">
         <Table
           rowKey="id"
           dataSource={filteredProjects}
@@ -282,7 +282,7 @@ export const ProjectDashboardPage: React.FC = () => {
         <Col xs={24} lg={10}>
           <Card
             title={`Task Overview (${taskKpis.total} Total)`}
-            bordered={false}
+            variant='borderless'
             className="reports-panel-card"
             extra={<Button type="link" onClick={() => navigate('/app/hr/tasks')}>Open Tasks</Button>}
           >
@@ -303,7 +303,7 @@ export const ProjectDashboardPage: React.FC = () => {
           </Card>
         </Col>
         <Col xs={24} lg={14}>
-          <Card title="Team Performance" bordered={false} className="reports-panel-card">
+          <Card title="Team Performance" variant='borderless' className="reports-panel-card">
             <Table
               rowKey="id"
               pagination={false}
@@ -324,7 +324,7 @@ export const ProjectDashboardPage: React.FC = () => {
 
       <Row gutter={[16, 16]}>
         <Col xs={24} lg={12}>
-          <Card title="Project Timeline & Deadlines" bordered={false} className="reports-panel-card">
+          <Card title="Project Timeline & Deadlines" variant='borderless' className="reports-panel-card">
             <ResponsiveContainer width="100%" height={220}>
               <BarChart data={filteredProjects.map((p) => ({ name: p.name.split(' ')[0], Progress: getProjectProgress(p.id) }))}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -337,7 +337,7 @@ export const ProjectDashboardPage: React.FC = () => {
           </Card>
         </Col>
         <Col xs={24} lg={12}>
-          <Card title="Recent Project Activities" bordered={false} className="reports-panel-card">
+          <Card title="Recent Project Activities" variant='borderless' className="reports-panel-card">
             {recentActivities.length ? (
               <Timeline items={recentActivities.map((a) => ({ children: `${a.who} — ${a.what} (${a.when})` }))} />
             ) : (

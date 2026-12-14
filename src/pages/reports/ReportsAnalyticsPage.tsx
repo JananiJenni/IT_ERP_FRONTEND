@@ -729,7 +729,7 @@ export const ReportsAnalyticsPage: React.FC = () => {
                 <Row gutter={[14, 14]}>
                   {kpiCards.map((item) => (
                     <Col xs={24} sm={12} md={8} lg={6} key={item.label}>
-                      <Card bordered={false} className="reports-kpi-card">
+                      <Card variant='borderless' className="reports-kpi-card">
                         <Space align="center" style={{ width: '100%', justifyContent: 'space-between' }}>
                           <div>
                             <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>{item.label}</Text>
@@ -746,7 +746,7 @@ export const ReportsAnalyticsPage: React.FC = () => {
 
                 <Row gutter={[16, 16]}>
                   <Col xs={24} lg={8}>
-                    <Card title="Project Status Distribution" bordered={false} style={{ borderRadius: 12, border: '1px solid #e2e8f0' }}>
+                    <Card title="Project Status Distribution" variant='borderless' style={{ borderRadius: 12, border: '1px solid #e2e8f0' }}>
                       {projectStatusPie.length ? (
                         <ResponsiveContainer width="100%" height={260}>
                           <PieChart>
@@ -765,7 +765,7 @@ export const ReportsAnalyticsPage: React.FC = () => {
                     </Card>
                   </Col>
                   <Col xs={24} lg={16}>
-                    <Card title="Revenue vs Actual Cost (₹ Lakhs)" bordered={false} style={{ borderRadius: 12, border: '1px solid #e2e8f0' }}>
+                    <Card title="Revenue vs Actual Cost (₹ Lakhs)" variant='borderless' style={{ borderRadius: 12, border: '1px solid #e2e8f0' }}>
                       {revenueVsCostChart.length ? (
                         <ResponsiveContainer width="100%" height={260}>
                           <BarChart data={revenueVsCostChart}>
@@ -792,7 +792,7 @@ export const ReportsAnalyticsPage: React.FC = () => {
             label: 'Project Reports',
             children: (
               <Space direction="vertical" size="large" style={{ width: '100%' }}>
-                <Card title="Project Budget vs Actual Cost (₹ Lakhs)" bordered={false} style={{ borderRadius: 12 }}>
+                <Card title="Project Budget vs Actual Cost (₹ Lakhs)" variant='borderless' style={{ borderRadius: 12 }}>
                   <ResponsiveContainer width="100%" height={250}>
                     <BarChart data={revenueVsCostChart}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -805,7 +805,7 @@ export const ReportsAnalyticsPage: React.FC = () => {
                     </BarChart>
                   </ResponsiveContainer>
                 </Card>
-                <Card title="Project Status, Milestone & Delay Analysis" bordered={false} style={{ borderRadius: 12 }}>
+                <Card title="Project Status, Milestone & Delay Analysis" variant='borderless' style={{ borderRadius: 12 }}>
                   <Table rowKey="id" columns={projectColumns} dataSource={filteredProjects} pagination={{ pageSize: 6 }} scroll={{ x: 900 }} />
                 </Card>
               </Space>
@@ -816,7 +816,7 @@ export const ReportsAnalyticsPage: React.FC = () => {
             label: 'Client Reports',
             children: (
               <Space direction="vertical" size="large" style={{ width: '100%' }}>
-                <Card title="Client Revenue vs Collected (₹ Lakhs)" bordered={false} style={{ borderRadius: 12 }}>
+                <Card title="Client Revenue vs Collected (₹ Lakhs)" variant='borderless' style={{ borderRadius: 12 }}>
                   <ResponsiveContainer width="100%" height={250}>
                     <BarChart data={clientRevenueChart}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -829,7 +829,7 @@ export const ReportsAnalyticsPage: React.FC = () => {
                     </BarChart>
                   </ResponsiveContainer>
                 </Card>
-                <Card title="Client Performance & Payment Summary" bordered={false} style={{ borderRadius: 12 }}>
+                <Card title="Client Performance & Payment Summary" variant='borderless' style={{ borderRadius: 12 }}>
                   <Table
                     rowKey="id"
                     dataSource={filteredClients}
@@ -864,7 +864,7 @@ export const ReportsAnalyticsPage: React.FC = () => {
             label: 'Developer & Team Reports',
             children: (
               <Space direction="vertical" size="large" style={{ width: '100%' }}>
-                <Card title="Developer Productivity & Utilization" bordered={false} style={{ borderRadius: 12 }}>
+                <Card title="Developer Productivity & Utilization" variant='borderless' style={{ borderRadius: 12 }}>
                   <ResponsiveContainer width="100%" height={250}>
                     <LineChart data={devProductivityChart}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -877,7 +877,7 @@ export const ReportsAnalyticsPage: React.FC = () => {
                     </LineChart>
                   </ResponsiveContainer>
                 </Card>
-                <Card title="Developer & Team Performance" bordered={false} style={{ borderRadius: 12 }}>
+                <Card title="Developer & Team Performance" variant='borderless' style={{ borderRadius: 12 }}>
                   <Table rowKey="id" columns={developerColumns} dataSource={filteredDevelopers} pagination={{ pageSize: 6 }} />
                 </Card>
               </Space>
@@ -887,7 +887,7 @@ export const ReportsAnalyticsPage: React.FC = () => {
             key: 'tasks',
             label: 'Task & Activity Reports',
             children: (
-              <Card title="Task & Activity Breakdown" bordered={false} style={{ borderRadius: 12 }}>
+              <Card title="Task & Activity Breakdown" variant='borderless' style={{ borderRadius: 12 }}>
                 <Table rowKey="id" columns={taskColumns} dataSource={filteredTasks} pagination={{ pageSize: 8 }} scroll={{ x: 900 }} />
               </Card>
             ),
@@ -898,12 +898,12 @@ export const ReportsAnalyticsPage: React.FC = () => {
             children: (
               <Space direction="vertical" size="large" style={{ width: '100%' }}>
                 <Row gutter={[14, 14]}>
-                  <Col xs={24} md={6}><Card bordered={false}><Text type="secondary">Total Project Revenue</Text><Title level={4}>{formatINR(kpis.totalRevenue)}</Title></Card></Col>
-                  <Col xs={24} md={6}><Card bordered={false}><Text type="secondary">Total Project Cost</Text><Title level={4}>{formatINR(kpis.totalCost)}</Title></Card></Col>
-                  <Col xs={24} md={6}><Card bordered={false}><Text type="secondary">Net Profit</Text><Title level={4} style={{ color: '#16a34a' }}>{formatINR(kpis.totalRevenue - kpis.totalCost)}</Title></Card></Col>
-                  <Col xs={24} md={6}><Card bordered={false}><Text type="secondary">Outstanding Payments</Text><Title level={4} style={{ color: '#dc2626' }}>{formatINR(kpis.outstanding)}</Title></Card></Col>
+                  <Col xs={24} md={6}><Card variant='borderless'><Text type="secondary">Total Project Revenue</Text><Title level={4}>{formatINR(kpis.totalRevenue)}</Title></Card></Col>
+                  <Col xs={24} md={6}><Card variant='borderless'><Text type="secondary">Total Project Cost</Text><Title level={4}>{formatINR(kpis.totalCost)}</Title></Card></Col>
+                  <Col xs={24} md={6}><Card variant='borderless'><Text type="secondary">Net Profit</Text><Title level={4} style={{ color: '#16a34a' }}>{formatINR(kpis.totalRevenue - kpis.totalCost)}</Title></Card></Col>
+                  <Col xs={24} md={6}><Card variant='borderless'><Text type="secondary">Outstanding Payments</Text><Title level={4} style={{ color: '#dc2626' }}>{formatINR(kpis.outstanding)}</Title></Card></Col>
                 </Row>
-                <Card title="Project-wise P&L and Payment Collection" bordered={false} style={{ borderRadius: 12 }}>
+                <Card title="Project-wise P&L and Payment Collection" variant='borderless' style={{ borderRadius: 12 }}>
                   <Table
                     rowKey="id"
                     dataSource={filteredProjects}
@@ -925,7 +925,7 @@ export const ReportsAnalyticsPage: React.FC = () => {
             key: 'resources',
             label: 'Resource Reports',
             children: (
-              <Card title="Developer Capacity & Resource Allocation" bordered={false} style={{ borderRadius: 12 }}>
+              <Card title="Developer Capacity & Resource Allocation" variant='borderless' style={{ borderRadius: 12 }}>
                 <Table
                   rowKey="id"
                   dataSource={filteredDevelopers}
@@ -957,7 +957,7 @@ export const ReportsAnalyticsPage: React.FC = () => {
               <Space direction="vertical" size="large" style={{ width: '100%' }}>
                 <Row gutter={[14, 14]}>
                   <Col xs={24} md={8}>
-                    <Card bordered={false}>
+                    <Card variant='borderless'>
                       <Space><Bug size={18} color="#dc2626" /><Text strong>Open / In-Review Bugs</Text></Space>
                       <Title level={3} style={{ margin: '8px 0 0' }}>
                         {dataset.bugs.filter((b) => b.status !== 'Resolved').length}
@@ -965,7 +965,7 @@ export const ReportsAnalyticsPage: React.FC = () => {
                     </Card>
                   </Col>
                   <Col xs={24} md={8}>
-                    <Card bordered={false}>
+                    <Card variant='borderless'>
                       <Space><Code2 size={18} color="#2f5bea" /><Text strong>Bug Resolution Rate</Text></Space>
                       <Title level={3} style={{ margin: '8px 0 0' }}>
                         {Math.round((dataset.bugs.filter((b) => b.status === 'Resolved').length / dataset.bugs.length) * 100)}%
@@ -973,7 +973,7 @@ export const ReportsAnalyticsPage: React.FC = () => {
                     </Card>
                   </Col>
                   <Col xs={24} md={8}>
-                    <Card bordered={false}>
+                    <Card variant='borderless'>
                       <Space><Layers size={18} color="#16a34a" /><Text strong>Tech Stacks Active</Text></Space>
                       <Title level={3} style={{ margin: '8px 0 0' }}>
                         {new Set(filteredProjects.map((p) => p.technology)).size}
@@ -981,7 +981,7 @@ export const ReportsAnalyticsPage: React.FC = () => {
                     </Card>
                   </Col>
                 </Row>
-                <Card title="Bug & Issue Tracking Summary" bordered={false} style={{ borderRadius: 12 }}>
+                <Card title="Bug & Issue Tracking Summary" variant='borderless' style={{ borderRadius: 12 }}>
                   <Table
                     rowKey="id"
                     dataSource={dataset.bugs}
@@ -1003,7 +1003,7 @@ export const ReportsAnalyticsPage: React.FC = () => {
             key: 'custom',
             label: 'Custom Reports',
             children: (
-              <Card title="Custom Report Builder" bordered={false} style={{ borderRadius: 12 }}>
+              <Card title="Custom Report Builder" variant='borderless' style={{ borderRadius: 12 }}>
                 <Space wrap style={{ marginBottom: 16 }}>
                   <Select
                     value={customCategory}

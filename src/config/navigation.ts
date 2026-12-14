@@ -1,5 +1,6 @@
 import {
   LayoutDashboard,
+  LogOut,
   ArrowDownLeft,
   ArrowUpRight,
   Calendar,
@@ -131,6 +132,7 @@ export const SIDEBAR_NAVIGATION_CONFIG: NavSectionConfig[] = [
       { key: 'hr-recruitment', label: 'Recruitment & Onboarding', route: '/app/hr/recruitment', icon: Briefcase, permissionKey: 'hr.recruitment' },
       { key: 'hr-expenses', label: 'Expense Claims & Advances', route: '/app/hr/expenses', icon: Receipt, permissionKey: 'hr.expenses' },
       { key: 'hr-performance', label: 'Performance & KPI', route: '/app/hr/performance', icon: Target, permissionKey: 'hr.performance' },
+      { key: 'hr-exit-management', label: 'Employee Exit Management', route: '/app/hr/exit-management', icon: LogOut, permissionKey: 'hr.employees' },
     ],
   },
 

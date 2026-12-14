@@ -224,7 +224,7 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
         <Space direction="vertical" size="large" style={{ width: '100%' }}>
           <Row gutter={[14, 14]}>
             <Col xs={24} sm={12} lg={6}>
-              <Card bordered={false} className="reports-kpi-card">
+              <Card variant='borderless' className="reports-kpi-card">
                 <Space style={{ width: '100%', justifyContent: 'space-between' }}>
                   <div>
                     <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Working Hours Today</Text>
@@ -236,7 +236,7 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
               </Card>
             </Col>
             <Col xs={24} sm={12} lg={6}>
-              <Card bordered={false} className="reports-kpi-card" onClick={() => navigate('/app/hr/leaves')} style={{ cursor: 'pointer' }}>
+              <Card variant='borderless' className="reports-kpi-card" onClick={() => navigate('/app/hr/leaves')} style={{ cursor: 'pointer' }}>
                 <Space style={{ width: '100%', justifyContent: 'space-between' }}>
                   <div>
                     <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Leave Balance</Text>
@@ -248,7 +248,7 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
               </Card>
             </Col>
             <Col xs={24} sm={12} lg={6}>
-              <Card bordered={false} className="reports-kpi-card" onClick={() => navigate('/app/hr/employee-payslips')} style={{ cursor: 'pointer' }}>
+              <Card variant='borderless' className="reports-kpi-card" onClick={() => navigate('/app/hr/employee-payslips')} style={{ cursor: 'pointer' }}>
                 <Space style={{ width: '100%', justifyContent: 'space-between' }}>
                   <div>
                     <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Latest Payslip (Nov)</Text>
@@ -260,7 +260,7 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
               </Card>
             </Col>
             <Col xs={24} sm={12} lg={6}>
-              <Card bordered={false} className="reports-kpi-card" onClick={() => navigate('/app/hr/tasks')} style={{ cursor: 'pointer' }}>
+              <Card variant='borderless' className="reports-kpi-card" onClick={() => navigate('/app/hr/tasks')} style={{ cursor: 'pointer' }}>
                 <Space style={{ width: '100%', justifyContent: 'space-between' }}>
                   <div>
                     <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Assigned Tasks</Text>
@@ -275,7 +275,7 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
 
           <Row gutter={[16, 16]}>
             <Col xs={24} lg={14}>
-              <Card title="My Assigned Tasks & Deadlines" bordered={false} className="reports-panel-card">
+              <Card title="My Assigned Tasks & Deadlines" variant='borderless' className="reports-panel-card">
                 <Table
                   rowKey="id"
                   pagination={false}
@@ -292,7 +292,7 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
               </Card>
             </Col>
             <Col xs={24} lg={10}>
-              <Card title="Upcoming Meetings & Announcements" bordered={false} className="reports-panel-card">
+              <Card title="Upcoming Meetings & Announcements" variant='borderless' className="reports-panel-card">
                 <List
                   size="small"
                   dataSource={[
@@ -313,7 +313,7 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
       )}
 
       {section === 'profile' && (
-        <Card bordered={false} className="reports-panel-card" title="Personal & Job Details">
+        <Card variant='borderless' className="reports-panel-card" title="Personal & Job Details">
           <Form
             form={profileForm}
             layout="vertical"
@@ -343,7 +343,7 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
       )}
 
       {section === 'projects' && (
-        <Card bordered={false} className="reports-panel-card" title="My Assigned Projects">
+        <Card variant='borderless' className="reports-panel-card" title="My Assigned Projects">
           <Table
             rowKey="id"
             dataSource={assignedProjects}
@@ -365,7 +365,7 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
         <Row gutter={[16, 16]}>
           {teamMembers.map((m) => (
             <Col xs={24} sm={12} lg={6} key={m.email}>
-              <Card bordered={false} className="reports-kpi-card">
+              <Card variant='borderless' className="reports-kpi-card">
                 <Space direction="vertical" size={8} style={{ width: '100%' }}>
                   <Space>
                     <Avatar style={{ backgroundColor: '#2f5bea' }}>{m.name.slice(0, 2).toUpperCase()}</Avatar>
@@ -385,7 +385,7 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
       )}
 
       {section === 'assets' && (
-        <Card bordered={false} className="reports-panel-card" title="My Assigned Hardware & Software">
+        <Card variant='borderless' className="reports-panel-card" title="My Assigned Hardware & Software">
           <Table
             rowKey="id"
             dataSource={assignedAssets}
@@ -404,7 +404,7 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
       )}
 
       {section === 'documents' && (
-        <Card bordered={false} className="reports-panel-card" title="My Personal & Tax Documents">
+        <Card variant='borderless' className="reports-panel-card" title="My Personal & Tax Documents">
           <Table
             rowKey="id"
             dataSource={myDocs}
@@ -430,7 +430,7 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
 
       {section === 'notifications' && (
         <Card
-          bordered={false}
+          variant='borderless'
           className="reports-panel-card"
           title="My Notifications"
           extra={
@@ -465,7 +465,7 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
       )}
 
       {section === 'support' && (
-        <Card bordered={false} className="reports-panel-card" title="My Helpdesk Tickets">
+        <Card variant='borderless' className="reports-panel-card" title="My Helpdesk Tickets">
           <Table
             rowKey="id"
             dataSource={tickets}
@@ -482,7 +482,7 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
         </Card>
       )}
 
-      <Modal open={ticketModalOpen} title="Raise Support Ticket" onCancel={() => setTicketModalOpen(false)} onOk={() => void handleCreateTicket()} destroyOnClose>
+      <Modal open={ticketModalOpen} title="Raise Support Ticket" onCancel={() => setTicketModalOpen(false)} onOk={() => void handleCreateTicket()} destroyOnHidden>
         <Form form={ticketForm} layout="vertical" initialValues={{ category: 'IT Infra', priority: 'Medium' }}>
           <Form.Item name="subject" label="Subject" rules={[{ required: true }]}><Input placeholder="Describe your issue..." /></Form.Item>
           <Form.Item name="category" label="Category">

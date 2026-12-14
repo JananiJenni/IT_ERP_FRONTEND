@@ -376,7 +376,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   lineHeight: 1.2,
                 }}
               >
-                {pkgMeta?.name || (packageType === 'SERVICE' ? 'Service ERP' : packageType === 'SALES' ? 'Sales ERP' : 'Complete ERP')}
+                {'IT ERP'}
               </div>
               <div
                 style={{
@@ -388,7 +388,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   marginTop: 2,
                 }}
               >
-                {pkgMeta?.tagline || 'Enterprise System'}
+                {'SOFTWARE & IT SERVICES'}
               </div>
             </div>
           )}

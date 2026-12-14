@@ -76,6 +76,7 @@ body,
   font-size: 11px !important;
   letter-spacing: 0.6px !important;
   text-transform: uppercase !important;
+  white-space: nowrap !important;
 }
 
 /* User Management, Customer Management & Specific Module Table Header Styling */

@@ -456,25 +456,25 @@ export const ItModuleWorkspacePage: React.FC<{ moduleKey: WorkspaceModuleKey }> 
 
       <Row gutter={[14, 14]}>
         <Col xs={24} sm={12} lg={6}>
-          <Card bordered={false} className="reports-kpi-card">
+          <Card variant='borderless' className="reports-kpi-card">
             <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Total Records</Text>
             <Title level={3} style={{ margin: '4px 0 0', color: '#0b1b3f' }}>{filtered.length}</Title>
           </Card>
         </Col>
         <Col xs={24} sm={12} lg={6}>
-          <Card bordered={false} className="reports-kpi-card">
+          <Card variant='borderless' className="reports-kpi-card">
             <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Healthy / Active</Text>
             <Title level={3} style={{ margin: '4px 0 0', color: '#16a34a' }}>{primaryActiveCount}</Title>
           </Card>
         </Col>
         <Col xs={24} sm={12} lg={6}>
-          <Card bordered={false} className="reports-kpi-card">
+          <Card variant='borderless' className="reports-kpi-card">
             <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Attention / Renewal Due</Text>
             <Title level={3} style={{ margin: '4px 0 0', color: '#dc2626' }}>{attentionCount}</Title>
           </Card>
         </Col>
         <Col xs={24} sm={12} lg={6}>
-          <Card bordered={false} className="reports-kpi-card">
+          <Card variant='borderless' className="reports-kpi-card">
             <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>{cfg.amountLabel}</Text>
             <Title level={3} style={{ margin: '4px 0 0', color: '#2f5bea' }}>
               {cfg.isCurrency ? formatINR(totalMetric) : totalMetric}
@@ -503,7 +503,7 @@ export const ItModuleWorkspacePage: React.FC<{ moduleKey: WorkspaceModuleKey }> 
         </Space>
       </div>
 
-      <Card bordered={false} className="reports-panel-card">
+      <Card variant='borderless' className="reports-panel-card">
         {filtered.length ? (
           <Table rowKey="id" columns={columns} dataSource={filtered} pagination={{ pageSize: 8 }} scroll={{ x: 900 }} />
         ) : (
@@ -517,7 +517,7 @@ export const ItModuleWorkspacePage: React.FC<{ moduleKey: WorkspaceModuleKey }> 
         onCancel={() => setModalOpen(false)}
         onOk={handleSave}
         okText={editing ? 'Save Changes' : 'Create'}
-        destroyOnClose
+        destroyOnHidden
       >
         <Form form={form} layout="vertical">
           <Form.Item name="title" label="Title" rules={[{ required: true, message: 'Title is required' }]}>

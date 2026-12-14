@@ -374,7 +374,7 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
       </div>
 
       {section === 'company' && (
-        <Card bordered={false} className="reports-panel-card" title="Organization Details">
+        <Card variant='borderless' className="reports-panel-card" title="Organization Details">
           <Form
             form={companyForm}
             layout="vertical"
@@ -443,20 +443,20 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
       )}
 
       {section === 'branches' && (
-        <Card bordered={false} className="reports-panel-card" title="Active Delivery Centers & Offices">
+        <Card variant='borderless' className="reports-panel-card" title="Active Delivery Centers & Offices">
           <Table rowKey="id" columns={branchCols} dataSource={branches} pagination={{ pageSize: 8 }} />
         </Card>
       )}
 
       {section === 'users' && (
-        <Card bordered={false} className="reports-panel-card" title="ERP User Accounts">
+        <Card variant='borderless' className="reports-panel-card" title="ERP User Accounts">
           <Table rowKey="id" columns={userCols} dataSource={users} pagination={{ pageSize: 8 }} />
         </Card>
       )}
 
       {section === 'roles' && (
         <Card
-          bordered={false}
+          variant='borderless'
           className="reports-panel-card"
           title="Role Permission Matrix"
           extra={
@@ -492,7 +492,7 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
       )}
 
       {section === 'tax' && (
-        <Card bordered={false} className="reports-panel-card" title="GST & Statutory Configuration">
+        <Card variant='borderless' className="reports-panel-card" title="GST & Statutory Configuration">
           <Form
             form={taxForm}
             layout="vertical"
@@ -515,7 +515,7 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
       )}
 
       {section === 'payments' && (
-        <Card bordered={false} className="reports-panel-card" title="Corporate Bank & Payment Settings">
+        <Card variant='borderless' className="reports-panel-card" title="Corporate Bank & Payment Settings">
           <Form
             form={paymentForm}
             layout="vertical"
@@ -539,7 +539,7 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
       )}
 
       {section === 'notifications' && (
-        <Card bordered={false} className="reports-panel-card" title="Notification Preferences">
+        <Card variant='borderless' className="reports-panel-card" title="Notification Preferences">
           <Form
             form={notifForm}
             layout="horizontal"
@@ -562,7 +562,7 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
 
       {section === 'audit-logs' && (
         <Card
-          bordered={false}
+          variant='borderless'
           className="reports-panel-card"
           title="System Audit Trail"
           extra={
@@ -591,7 +591,7 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
         </Card>
       )}
 
-      <Modal open={branchModalOpen} title="Add Branch" onCancel={() => setBranchModalOpen(false)} onOk={handleAddBranch} destroyOnClose>
+      <Modal open={branchModalOpen} title="Add Branch" onCancel={() => setBranchModalOpen(false)} onOk={handleAddBranch} destroyOnHidden>
         <Form form={branchForm} layout="vertical" initialValues={{ status: 'Active', employees: 10 }}>
           <Form.Item name="code" label="Branch Code" rules={[{ required: true }]}><Input placeholder="e.g. MUM-HUB" /></Form.Item>
           <Form.Item name="name" label="Branch Name" rules={[{ required: true }]}><Input /></Form.Item>
@@ -607,7 +607,7 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
         </Form>
       </Modal>
 
-      <Modal open={userModalOpen} title="Add User" onCancel={() => setUserModalOpen(false)} onOk={handleAddUser} destroyOnClose>
+      <Modal open={userModalOpen} title="Add User" onCancel={() => setUserModalOpen(false)} onOk={handleAddUser} destroyOnHidden>
         <Form form={userForm} layout="vertical" initialValues={{ status: 'Active', role: 'Employee', branch: 'Bengaluru HQ' }}>
           <Form.Item name="name" label="Full Name" rules={[{ required: true }]}><Input /></Form.Item>
           <Form.Item name="email" label="Email" rules={[{ required: true, type: 'email' }]}><Input /></Form.Item>

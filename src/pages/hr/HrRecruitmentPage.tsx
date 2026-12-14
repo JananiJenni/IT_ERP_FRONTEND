@@ -35,7 +35,7 @@ import {
 import { SalesModuleHeader } from '../sales/SalesPages';
 import { SalesKpiCardsRow } from '../../components/dashboard/SalesKpiCardsRow';
 
-const BRAND_PURPLE = '#5421A8';
+const BRAND_PURPLE = '#1d4ed8';
 
 interface CandidateRecord {
   id: string;
@@ -242,43 +242,28 @@ export const HrRecruitmentPage: React.FC = () => {
         }}
       />
 
-      {/* 2. 4 Summary Cards */}
-      <SalesKpiCardsRow
-        cards={[
-          {
-            title: 'Open Positions',
-            value: `${metrics.totalOpenings} Roles`,
-            growth: 'Across 5 Depts',
-            isDark: true,
-            icon: <Briefcase size={20} color={BRAND_PURPLE} />,
-            pillExtra: 'Active Vacancies',
-          },
-          {
-            title: 'In Talent Pipeline',
-            value: `${metrics.activeCandidates} Candidates`,
-            growth: 'Active Assessments',
-            isDark: false,
-            icon: <UserPlus size={20} color="#3B82F6" />,
-            pillExtra: 'Screening to Final',
-          },
-          {
-            title: 'Offers Released',
-            value: `${metrics.offersReleased} Offers`,
-            growth: 'CTC Approved',
-            isDark: true,
-            icon: <FileCheck size={20} color="#10B981" />,
-            pillExtra: 'Awaiting Joining',
-          },
-          {
-            title: 'Onboarded (Month)',
-            value: `${metrics.onboardedThisMonth} Hires`,
-            growth: 'PF/ESI Enrolled',
-            isDark: false,
-            icon: <CheckCircle size={20} color="#F59E0B" />,
-            pillExtra: 'Fully Inducted',
-          },
-        ]}
-      />
+      {/* 2. 4 Distinct Colored Summary Cards */}
+      <Row gutter={[16, 16]} style={{ marginBottom: 12 }}>
+        {[
+          { title: 'Open Positions', value: `${metrics.totalOpenings} Roles`, sub: 'Across 5 Depts · Active Vacancies', bg: 'linear-gradient(135deg, #2f5bea 0%, #1d4ed8 100%)', icon: <Briefcase size={20} color="#2f5bea" /> },
+          { title: 'In Talent Pipeline', value: `${metrics.activeCandidates} Candidates`, sub: 'Active Assessments · Screening to Final', bg: 'linear-gradient(135deg, #0891b2 0%, #0e7490 100%)', icon: <UserPlus size={20} color="#0891b2" /> },
+          { title: 'Offers Released', value: `${metrics.offersReleased} Offers`, sub: 'CTC Approved · Awaiting Joining', bg: 'linear-gradient(135deg, #059669 0%, #047857 100%)', icon: <FileCheck size={20} color="#059669" /> },
+          { title: 'Onboarded (Month)', value: `${metrics.onboardedThisMonth} Hires`, sub: 'PF/ESI Enrolled · Fully Inducted', bg: 'linear-gradient(135deg, #0b1b3f 0%, #1e3a8a 100%)', icon: <CheckCircle size={20} color="#0b1b3f" /> },
+        ].map((c) => (
+          <Col xs={24} sm={12} lg={6} key={c.title} style={{ display: 'flex' }}>
+            <div style={{ width: '100%', height: '100%', background: c.bg, borderRadius: 18, padding: '18px 20px', color: '#fff', display: 'flex', alignItems: 'center', gap: 14, boxShadow: '0 8px 20px rgba(15, 23, 42, 0.12)' }}>
+              <div style={{ width: 44, height: 44, borderRadius: '50%', background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                {c.icon}
+              </div>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 12, opacity: 0.85, fontWeight: 600, whiteSpace: 'nowrap' }}>{c.title}</div>
+                <div style={{ fontSize: 20, fontWeight: 800, lineHeight: 1.2, whiteSpace: 'nowrap' }}>{c.value}</div>
+                <div style={{ fontSize: 11, opacity: 0.8, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.sub}</div>
+              </div>
+            </div>
+          </Col>
+        ))}
+      </Row>
 
       {/* 3. Candidate Table */}
       <div

@@ -357,3 +357,14 @@ body,
   font-weight: 700 !important;
 }
 
+.deep-purple-table .ant-table-thead > tr > th {
+  background: linear-gradient(90deg, #0b1b3f 0%, #163a5f 100%) !important;
+  color: #FFFFFF !important;
+  font-weight: 700 !important;
+  font-size: 11px !important;
+  letter-spacing: 0.5px !important;
+  text-transform: uppercase !important;
+  white-space: nowrap !important;
+  border-bottom: none !important;
+}
+

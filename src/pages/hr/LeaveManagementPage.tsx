@@ -75,21 +75,28 @@ export const LeaveManagementPage: React.FC = () => {
       key: 'actions',
       width: 160,
       fixed: 'right' as const,
-      render: (_: any, r: LeaveRequestItem) => r.status === 'Pending' ? (
-        <Space size={6}>
-          <Button size="small" type="primary" style={{ backgroundColor: '#4C1D95', borderColor: '#4C1D95', borderRadius: 8 }} onClick={() => handleStatusChange(r.id, 'Approved')}>
-            Approve
-          </Button>
-          <Button size="small" danger style={{ borderRadius: 8 }} onClick={() => handleStatusChange(r.id, 'Rejected')}>
-            Reject
-          </Button>
-        </Space>
-      ) : <Text type="secondary" style={{ fontSize: 12 }}>Completed</Text>,
+      render: (_: any, r: LeaveRequestItem) =>
+        r.status === 'Pending' ? (
+          <Space size={6}>
+            <Button size="small" type="primary" style={{ backgroundColor: '#2f5bea', borderColor: '#2f5bea', borderRadius: 8 }} onClick={() => handleStatusChange(r.id, 'Approved')}>
+              Approve
+            </Button>
+            <Button size="small" danger style={{ borderRadius: 8 }} onClick={() => handleStatusChange(r.id, 'Rejected')}>
+              Reject
+            </Button>
+          </Space>
+        ) : <Text type="secondary" style={{ fontSize: 12 }}>Completed</Text>,
     },
-  ];
+  ].filter((col) => {
+    let activeRole = '';
+    try {
+      activeRole = localStorage.getItem('erp_it_active_role') || '';
+    } catch {}
+    return !(activeRole.trim().toLowerCase() === 'employee' && col.key === 'actions');
+  });
 
   return (
-    <div style={{ padding: '4px 0' }}>
+    <div style={{ padding: '8px 16px' }}>
       <PageHeader
         title="Leave Management"
         subtitle="Employee leave requests, approvals workflow, vacation balances, and company holiday calendar."
@@ -97,9 +104,6 @@ export const LeaveManagementPage: React.FC = () => {
           <Space>
             <Button icon={<Download size={15} />} onClick={() => message.success('Leave ledger exported')}>
               Export Report
-            </Button>
-            <Button type="primary" icon={<Plus size={15} />} style={{ backgroundColor: '#4C1D95', borderColor: '#4C1D95' }} onClick={() => setIsApplyModal(true)}>
-              Apply Leave
             </Button>
           </Space>
         }
@@ -329,7 +333,7 @@ export const LeaveManagementPage: React.FC = () => {
       </Row>
 
       <Card
-        bordered={false}
+        variant='borderless'
         style={{
           borderRadius: 24,
           backgroundColor: '#FFFFFF',

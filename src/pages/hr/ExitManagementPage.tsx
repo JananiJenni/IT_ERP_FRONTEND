@@ -123,28 +123,28 @@ export const ExitManagementPage: React.FC = () => {
       {/* KPI Cards */}
       <Row gutter={[16, 16]} style={{ marginBottom: 20 }}>
         <Col xs={12} sm={6}>
-          <Card bordered={false} style={{ borderRadius: 12 }}>
+          <Card variant='borderless' style={{ borderRadius: 12 }}>
             <Statistic title="In Notice Period" value={exits.filter(e => e.status === 'In Notice').length} prefix={<Clock size={16} color="#F59E0B" />} valueStyle={{ color: '#F59E0B', fontWeight: 700 }} />
           </Card>
         </Col>
         <Col xs={12} sm={6}>
-          <Card bordered={false} style={{ borderRadius: 12 }}>
+          <Card variant='borderless' style={{ borderRadius: 12 }}>
             <Statistic title="Pending Clearances" value={exits.filter(e => e.clearanceStatus.includes('Pending')).length} prefix={<AlertTriangle size={16} color="#EF4444" />} valueStyle={{ color: '#EF4444', fontWeight: 700 }} />
           </Card>
         </Col>
         <Col xs={12} sm={6}>
-          <Card bordered={false} style={{ borderRadius: 12 }}>
+          <Card variant='borderless' style={{ borderRadius: 12 }}>
             <Statistic title="Ready for Settlement" value={exits.filter(e => e.settlementStatus === 'Ready for Payout').length} prefix={<CheckCircle size={16} color="#10B981" />} valueStyle={{ color: '#10B981', fontWeight: 700 }} />
           </Card>
         </Col>
         <Col xs={12} sm={6}>
-          <Card bordered={false} style={{ borderRadius: 12 }}>
+          <Card variant='borderless' style={{ borderRadius: 12 }}>
             <Statistic title="Exited Alumni Total" value={exits.filter(e => e.status === 'Exited').length} prefix={<History size={16} color="#4C1D95" />} valueStyle={{ color: '#4C1D95', fontWeight: 700 }} />
           </Card>
         </Col>
       </Row>
 
-      <Card bordered={false} style={{ borderRadius: 14 }}>
+      <Card variant='borderless' style={{ borderRadius: 14 }}>
         <Tabs
           activeKey={activeTab}
           onChange={setActiveTab}

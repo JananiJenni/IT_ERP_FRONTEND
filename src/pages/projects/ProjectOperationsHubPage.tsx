@@ -589,10 +589,10 @@ export const ProjectOperationsHubPage: React.FC = () => {
       )}
 
       <Row gutter={[14, 14]}>
-        <Col xs={24} sm={12} lg={6}><Card bordered={false} className="reports-kpi-card"><Text type="secondary">Total Projects</Text><Title level={3}>{store.projects.length}</Title></Card></Col>
-        <Col xs={24} sm={12} lg={6}><Card bordered={false} className="reports-kpi-card"><Text type="secondary">Delayed Projects</Text><Title level={3} style={{ color: '#dc2626' }}>{store.projects.filter(isProjectDelayed).length}</Title></Card></Col>
-        <Col xs={24} sm={12} lg={6}><Card bordered={false} className="reports-kpi-card"><Text type="secondary">Open Tasks</Text><Title level={3} style={{ color: '#2f5bea' }}>{visibleTasks.filter((t) => t.status !== 'Done').length}</Title></Card></Col>
-        <Col xs={24} sm={12} lg={6}><Card bordered={false} className="reports-kpi-card"><Text type="secondary">Open Queries</Text><Title level={3} style={{ color: '#d97706' }}>{store.queries.filter((q) => q.status === 'Open').length}</Title></Card></Col>
+        <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Total Projects</Text><Title level={3}>{store.projects.length}</Title></Card></Col>
+        <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Delayed Projects</Text><Title level={3} style={{ color: '#dc2626' }}>{store.projects.filter(isProjectDelayed).length}</Title></Card></Col>
+        <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Open Tasks</Text><Title level={3} style={{ color: '#2f5bea' }}>{visibleTasks.filter((t) => t.status !== 'Done').length}</Title></Card></Col>
+        <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Open Queries</Text><Title level={3} style={{ color: '#d97706' }}>{store.queries.filter((q) => q.status === 'Open').length}</Title></Card></Col>
       </Row>
 
       <Tabs
@@ -603,7 +603,7 @@ export const ProjectOperationsHubPage: React.FC = () => {
             key: 'tasks',
             label: 'Task Page & Work Tracking',
             children: (
-              <Card bordered={false} className="reports-panel-card">
+              <Card variant='borderless' className="reports-panel-card">
                 <Table rowKey="id" columns={taskCols} dataSource={visibleTasks} pagination={{ pageSize: 8 }} scroll={{ x: 950 }} />
               </Card>
             ),
@@ -613,7 +613,7 @@ export const ProjectOperationsHubPage: React.FC = () => {
             label: 'Employee Assignment',
             children: (
               <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-                <Card bordered={false} className="reports-panel-card">
+                <Card variant='borderless' className="reports-panel-card">
                   <Space wrap size="middle" style={{ width: '100%' }}>
                     <Select
                       value={selectedProjectId}
@@ -657,7 +657,7 @@ export const ProjectOperationsHubPage: React.FC = () => {
                   )}
                 </Card>
 
-                <Card bordered={false} className="reports-panel-card">
+                <Card variant='borderless' className="reports-panel-card">
                   <Table
                     rowKey="empId"
                     dataSource={employeeDirectoryRows}
@@ -709,7 +709,7 @@ export const ProjectOperationsHubPage: React.FC = () => {
             label: 'Project Master',
             children: (
               <Card
-                bordered={false}
+                variant='borderless'
                 className="reports-panel-card"
                 extra={!isEmployee && <Button type="primary" size="small" icon={<Plus size={13} />} onClick={() => setProjModalOpen(true)}>Add Project</Button>}
               >
@@ -743,7 +743,7 @@ export const ProjectOperationsHubPage: React.FC = () => {
             key: 'teams',
             label: 'Teams',
             children: (
-              <Card bordered={false} className="reports-panel-card">
+              <Card variant='borderless' className="reports-panel-card">
                 <Table
                   rowKey="id"
                   dataSource={store.teams}
@@ -761,7 +761,7 @@ export const ProjectOperationsHubPage: React.FC = () => {
             key: 'timesheets',
             label: 'Timesheets',
             children: (
-              <Card bordered={false} className="reports-panel-card">
+              <Card variant='borderless' className="reports-panel-card">
                 <Table
                   rowKey="id"
                   dataSource={store.sessions.filter((s) => s.endMs)}
@@ -815,7 +815,7 @@ export const ProjectOperationsHubPage: React.FC = () => {
             label: 'Documents',
             children: (
               <Card
-                bordered={false}
+                variant='borderless'
                 className="reports-panel-card"
                 extra={<Button type="primary" size="small" icon={<Plus size={13} />} onClick={() => setDocModalOpen(true)}>Upload Document</Button>}
               >
@@ -892,7 +892,7 @@ export const ProjectOperationsHubPage: React.FC = () => {
         )}
       </Drawer>
 
-      <Modal open={queryModalOpen} title="Raise Query" onCancel={() => setQueryModalOpen(false)} onOk={() => void handleRaiseQuery()} destroyOnClose>
+      <Modal open={queryModalOpen} title="Raise Query" onCancel={() => setQueryModalOpen(false)} onOk={() => void handleRaiseQuery()} destroyOnHidden>
         <Form form={queryForm} layout="vertical" initialValues={{ priority: 'Medium' }}>
           <Form.Item name="title" label="Title" rules={[{ required: true }]}><Input /></Form.Item>
           <Form.Item name="description" label="Description" rules={[{ required: true }]}><Input.TextArea rows={3} /></Form.Item>
@@ -900,7 +900,7 @@ export const ProjectOperationsHubPage: React.FC = () => {
         </Form>
       </Modal>
 
-      <Modal open={taskModalOpen} title="Create & Assign Task" onCancel={() => setTaskModalOpen(false)} onOk={() => void handleCreateTask()} destroyOnClose>
+      <Modal open={taskModalOpen} title="Create & Assign Task" onCancel={() => setTaskModalOpen(false)} onOk={() => void handleCreateTask()} destroyOnHidden>
         <Form form={taskForm} layout="vertical" initialValues={{ priority: 'Medium', projectId: store.projects[0]?.id, assignee: EMPLOYEES[0] }}>
           <Form.Item name="projectId" label="Project" rules={[{ required: true }]}><Select options={store.projects.map((p) => ({ value: p.id, label: p.name }))} /></Form.Item>
           <Form.Item name="name" label="Task Name" rules={[{ required: true }]}><Input /></Form.Item>
@@ -911,7 +911,7 @@ export const ProjectOperationsHubPage: React.FC = () => {
         </Form>
       </Modal>
 
-      <Modal open={projModalOpen} title="Add Project & Assign Team" onCancel={() => setProjModalOpen(false)} onOk={() => void handleCreateProject()} destroyOnClose>
+      <Modal open={projModalOpen} title="Add Project & Assign Team" onCancel={() => setProjModalOpen(false)} onOk={() => void handleCreateProject()} destroyOnHidden>
         <Form form={projForm} layout="vertical" initialValues={{ teamId: store.teams[0]?.id, manager: EMPLOYEES[0] }}>
           <Form.Item name="name" label="Project Name" rules={[{ required: true }]}><Input /></Form.Item>
           <Form.Item name="clientName" label="Client Name" rules={[{ required: true }]}><Input /></Form.Item>
@@ -932,7 +932,7 @@ export const ProjectOperationsHubPage: React.FC = () => {
         </Form>
       </Modal>
 
-      <Modal open={docModalOpen} title="Upload Project Document" onCancel={() => setDocModalOpen(false)} onOk={() => void handleUploadDoc()} destroyOnClose>
+      <Modal open={docModalOpen} title="Upload Project Document" onCancel={() => setDocModalOpen(false)} onOk={() => void handleUploadDoc()} destroyOnHidden>
         <Form form={docForm} layout="vertical" initialValues={{ projectName: store.projects[0]?.name }}>
           <Form.Item name="projectName" label="Project" rules={[{ required: true }]}><Select options={store.projects.map((p) => ({ value: p.name, label: p.name }))} /></Form.Item>
           <Form.Item name="name" label="File Name (same name creates new version)" rules={[{ required: true }]}><Input placeholder="e.g. Gateway_Architecture_Spec.pdf" /></Form.Item>
