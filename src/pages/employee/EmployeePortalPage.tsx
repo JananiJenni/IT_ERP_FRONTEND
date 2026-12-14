@@ -1,0 +1,500 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  Col,
+  Descriptions,
+  Form,
+  Input,
+  List,
+  Modal,
+  Progress,
+  Row,
+  Select,
+  Space,
+  Table,
+  Tag,
+  Typography,
+  message,
+} from 'antd';
+import {
+  Bell,
+  Briefcase,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  Cpu,
+  FileText,
+  HelpCircle,
+  LogIn,
+  LogOut,
+  Mail,
+  Plus,
+  Receipt,
+  Save,
+  Users,
+} from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
+import { safeStorage } from '../../utils/safeStorage';
+import '../reports/ReportsAnalyticsPage.css';
+
+const { Title, Text } = Typography;
+
+export type EmployeePortalSection =
+  | 'dashboard'
+  | 'profile'
+  | 'projects'
+  | 'team'
+  | 'assets'
+  | 'documents'
+  | 'notifications'
+  | 'support';
+
+interface SupportTicket {
+  id: string;
+  subject: string;
+  category: string;
+  priority: 'Low' | 'Medium' | 'High';
+  status: 'Open' | 'In Progress' | 'Resolved';
+  createdAt: string;
+}
+
+interface EmployeeNotification {
+  id: string;
+  title: string;
+  detail: string;
+  time: string;
+  read: boolean;
+}
+
+export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = ({ section }) => {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [profileForm] = Form.useForm();
+  const [ticketForm] = Form.useForm();
+
+  const [punchedInAt, setPunchedInAt] = useState<string | null>(() =>
+    safeStorage.getItem<string | null>('emp_portal_punch_in_v1', '09:28 AM'),
+  );
+  const [punchedOutAt, setPunchedOutAt] = useState<string | null>(() =>
+    safeStorage.getItem<string | null>('emp_portal_punch_out_v1', null),
+  );
+
+  const [profile, setProfile] = useState(() =>
+    safeStorage.getItem('emp_portal_profile_v1', {
+      fullName: user?.name || 'Divya Menon',
+      employeeCode: 'EMP-1042',
+      email: user?.email || 'divya@techerp.in',
+      phone: '+91 98401 22490',
+      emergencyContact: '+91 98401 99100',
+      department: 'Web & Cloud Engineering',
+      designation: 'Full Stack Developer',
+      manager: 'Priya Nair',
+      location: 'Chennai ODC',
+      address: '42, OMR Tech Corridor, Thoraipakkam, Chennai 600097',
+      skills: 'React, TypeScript, Node.js, PostgreSQL, AWS',
+    }),
+  );
+
+  const [tickets, setTickets] = useState<SupportTicket[]>(() =>
+    safeStorage.getItem('emp_portal_tickets_v1', [
+      { id: 'SUP-201', subject: 'VPN Certificate Renewal for Staging', category: 'IT Infra', priority: 'High', status: 'In Progress', createdAt: '2026-12-10' },
+      { id: 'SUP-198', subject: 'Form 16 Investment Proof Clarification', category: 'HR & Payroll', priority: 'Low', status: 'Resolved', createdAt: '2026-12-03' },
+    ]),
+  );
+  const [ticketModalOpen, setTicketModalOpen] = useState(false);
+
+  const [notifications, setNotifications] = useState<EmployeeNotification[]>(() =>
+    safeStorage.getItem('emp_portal_notifs_v1', [
+      { id: 'N-1', title: 'Sprint 14 Code Review Scheduled', detail: 'Today at 11:00 AM with Arun Kumar', time: '1h ago', read: false },
+      { id: 'N-2', title: 'November Payslip Available', detail: 'Net Pay ₹84,500 credited on 30 Nov 2026', time: '2d ago', read: false },
+      { id: 'N-3', title: 'Casual Leave Approved', detail: 'Approved by Priya Nair for 18 Dec 2026', time: '4d ago', read: true },
+    ]),
+  );
+
+  const assignedProjects = useMemo(
+    () => [
+      { id: 'PRJ-102', name: 'Patient Telemetry Portal', client: 'Nova HealthCloud', role: 'Full Stack Developer', progress: 62, dueDate: '2026-12-15', status: 'Active' },
+      { id: 'PRJ-104', name: 'Omnichannel Checkout Engine', client: 'Kinetix Retail Corp', role: 'Frontend Contributor', progress: 54, dueDate: '2027-01-30', status: 'Active' },
+    ],
+    [],
+  );
+
+  const assignedTasks = useMemo(
+    () => [
+      { id: 'TSK-204', title: 'Multi-currency Cart Validation', project: 'Omnichannel Checkout Engine', priority: 'High', dueDate: '2026-12-15', status: 'In Progress' },
+      { id: 'TSK-207', title: 'Telemetry Alert Threshold UI', project: 'Patient Telemetry Portal', priority: 'Medium', dueDate: '2026-12-12', status: 'In Progress' },
+    ],
+    [],
+  );
+
+  const assignedAssets = useMemo(
+    () => [
+      { id: 'ASN-1002', name: 'MacBook Pro 14" M3 Pro', serial: 'SN-7731', category: 'Laptop', assignedOn: '2026-04-10', warranty: '2029-04-10', status: 'Assigned' },
+      { id: 'SW-901', name: 'GitHub Enterprise + JetBrains Seat', serial: 'LIC-442', category: 'Software License', assignedOn: '2026-04-10', warranty: '2026-12-31', status: 'Active' },
+    ],
+    [],
+  );
+
+  const myDocs = useMemo(
+    () => [
+      { id: 'DOC-1', name: 'Employment Offer Letter.pdf', category: 'HR Onboarding', uploadedOn: '2025-06-01', status: 'Verified' },
+      { id: 'DOC-2', name: 'Mutual NDA & IP Agreement.pdf', category: 'Compliance', uploadedOn: '2025-06-01', status: 'Verified' },
+      { id: 'DOC-3', name: 'FY 2025-26 Form 16.pdf', category: 'Tax & Payroll', uploadedOn: '2026-06-15', status: 'Available' },
+    ],
+    [],
+  );
+
+  const teamMembers = useMemo(
+    () => [
+      { name: 'Priya Nair', role: 'Lead Frontend Architect (Manager)', dept: 'Web & Cloud', email: 'priya@techerp.in', status: 'Online' },
+      { name: 'Arun Kumar', role: 'Principal Backend Engineer', dept: 'Platform Engineering', email: 'arun@techerp.in', status: 'In Meeting' },
+      { name: 'Karthik Rajan', role: 'Senior ML Engineer', dept: 'Data & AI', email: 'karthik@techerp.in', status: 'Online' },
+      { name: 'Vikram Seth', role: 'DevOps & SRE Lead', dept: 'Platform Engineering', email: 'vikram@techerp.in', status: 'Online' },
+    ],
+    [],
+  );
+
+  const handlePunchIn = () => {
+    const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    setPunchedInAt(now);
+    setPunchedOutAt(null);
+    safeStorage.setItem('emp_portal_punch_in_v1', now);
+    safeStorage.setItem('emp_portal_punch_out_v1', null);
+    message.success(`Punched in at ${now}`);
+  };
+
+  const handlePunchOut = () => {
+    const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    setPunchedOutAt(now);
+    safeStorage.setItem('emp_portal_punch_out_v1', now);
+    message.success(`Punched out at ${now}`);
+  };
+
+  const handleCreateTicket = async () => {
+    const vals = await ticketForm.validateFields();
+    const next: SupportTicket = {
+      id: `SUP-${Math.floor(300 + Math.random() * 600)}`,
+      ...vals,
+      status: 'Open',
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+    const updated = [next, ...tickets];
+    setTickets(updated);
+    safeStorage.setItem('emp_portal_tickets_v1', updated);
+    setTicketModalOpen(false);
+    ticketForm.resetFields();
+    message.success('Support ticket submitted');
+  };
+
+  const headerMap: Record<EmployeePortalSection, { eyebrow: string; title: string; subtitle: string }> = {
+    dashboard: { eyebrow: 'EMPLOYEE PORTAL / OVERVIEW', title: `Welcome back, ${profile.fullName}`, subtitle: `${profile.designation} · ${profile.department} (${profile.location})` },
+    profile: { eyebrow: 'EMPLOYEE SELF-SERVICE', title: 'My Profile', subtitle: 'View and update your personal contact details, emergency contact, and technical skills.' },
+    projects: { eyebrow: 'EMPLOYEE PORTAL / WORK', title: 'My Projects', subtitle: 'Active IT delivery engagements and project milestones assigned to you.' },
+    team: { eyebrow: 'EMPLOYEE PORTAL / COLLABORATION', title: 'Team & Collaboration', subtitle: 'Connect with your engineering pod, reporting manager, and cross-functional leads.' },
+    assets: { eyebrow: 'EMPLOYEE PORTAL / ASSETS', title: 'My Assigned Assets', subtitle: 'Company hardware devices and software licenses allocated to your account.' },
+    documents: { eyebrow: 'EMPLOYEE PORTAL / DOCUMENTS', title: 'My Documents', subtitle: 'Employment letters, compliance NDAs, and annual tax documents.' },
+    notifications: { eyebrow: 'EMPLOYEE PORTAL / ALERTS', title: 'My Notifications', subtitle: 'Stay updated on sprint meetings, leave approvals, and payroll releases.' },
+    support: { eyebrow: 'EMPLOYEE PORTAL / HELP DESK', title: 'Help & Support', subtitle: 'Raise IT infrastructure, access, or HR support requests and track resolution.' },
+  };
+
+  const meta = headerMap[section];
+
+  return (
+    <div className="reports-module">
+      <div className="reports-hero">
+        <div>
+          <div className="reports-hero__eyebrow">{meta.eyebrow}</div>
+          <Title level={2} className="reports-hero__title">{meta.title}</Title>
+          <div className="reports-hero__subtitle">{meta.subtitle}</div>
+        </div>
+        <Space wrap className="reports-hero__actions">
+          {section === 'support' && (
+            <Button type="primary" icon={<Plus size={15} />} onClick={() => setTicketModalOpen(true)}>
+              New Support Ticket
+            </Button>
+          )}
+        </Space>
+      </div>
+
+      {section === 'dashboard' && (
+        <Space direction="vertical" size="large" style={{ width: '100%' }}>
+          <Row gutter={[14, 14]}>
+            <Col xs={24} sm={12} lg={6}>
+              <Card bordered={false} className="reports-kpi-card">
+                <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+                  <div>
+                    <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Working Hours Today</Text>
+                    <Title level={3} style={{ margin: '4px 0 0', color: '#0b1b3f' }}>7h 45m</Title>
+                    <Text type="secondary" style={{ fontSize: 12 }}>Break: 45m</Text>
+                  </div>
+                  <div className="reports-kpi-card__icon" style={{ color: '#2f5bea' }}><Clock size={18} /></div>
+                </Space>
+              </Card>
+            </Col>
+            <Col xs={24} sm={12} lg={6}>
+              <Card bordered={false} className="reports-kpi-card" onClick={() => navigate('/app/hr/leaves')} style={{ cursor: 'pointer' }}>
+                <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+                  <div>
+                    <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Leave Balance</Text>
+                    <Title level={3} style={{ margin: '4px 0 0', color: '#16a34a' }}>14 Days</Title>
+                    <Text type="secondary" style={{ fontSize: 12 }}>1 pending request</Text>
+                  </div>
+                  <div className="reports-kpi-card__icon" style={{ color: '#16a34a' }}><Calendar size={18} /></div>
+                </Space>
+              </Card>
+            </Col>
+            <Col xs={24} sm={12} lg={6}>
+              <Card bordered={false} className="reports-kpi-card" onClick={() => navigate('/app/hr/employee-payslips')} style={{ cursor: 'pointer' }}>
+                <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+                  <div>
+                    <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Latest Payslip (Nov)</Text>
+                    <Title level={3} style={{ margin: '4px 0 0', color: '#0b1b3f' }}>₹84,500</Title>
+                    <Text type="secondary" style={{ fontSize: 12 }}>1 claim pending</Text>
+                  </div>
+                  <div className="reports-kpi-card__icon" style={{ color: '#4f46e5' }}><Receipt size={18} /></div>
+                </Space>
+              </Card>
+            </Col>
+            <Col xs={24} sm={12} lg={6}>
+              <Card bordered={false} className="reports-kpi-card" onClick={() => navigate('/app/hr/tasks')} style={{ cursor: 'pointer' }}>
+                <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+                  <div>
+                    <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Assigned Tasks</Text>
+                    <Title level={3} style={{ margin: '4px 0 0', color: '#2f5bea' }}>{assignedTasks.length} Active</Title>
+                    <Text type="secondary" style={{ fontSize: 12 }}>{assignedProjects.length} projects · {assignedAssets.length} assets</Text>
+                  </div>
+                  <div className="reports-kpi-card__icon" style={{ color: '#0891b2' }}><CheckCircle2 size={18} /></div>
+                </Space>
+              </Card>
+            </Col>
+          </Row>
+
+          <Row gutter={[16, 16]}>
+            <Col xs={24} lg={14}>
+              <Card title="My Assigned Tasks & Deadlines" bordered={false} className="reports-panel-card">
+                <Table
+                  rowKey="id"
+                  pagination={false}
+                  size="small"
+                  dataSource={assignedTasks}
+                  columns={[
+                    { title: 'Task', dataIndex: 'title', key: 'title' },
+                    { title: 'Project', dataIndex: 'project', key: 'project' },
+                    { title: 'Priority', dataIndex: 'priority', key: 'priority', render: (p: string) => <Tag color={p === 'High' ? 'orange' : 'blue'}>{p}</Tag> },
+                    { title: 'Due Date', dataIndex: 'dueDate', key: 'dueDate' },
+                    { title: 'Status', dataIndex: 'status', key: 'status', render: (s: string) => <Tag color="blue">{s}</Tag> },
+                  ]}
+                />
+              </Card>
+            </Col>
+            <Col xs={24} lg={10}>
+              <Card title="Upcoming Meetings & Announcements" bordered={false} className="reports-panel-card">
+                <List
+                  size="small"
+                  dataSource={[
+                    { title: 'Sprint 14 Code Review · 11:00 AM Today', tag: 'Meeting' },
+                    { title: 'Q4 Engineering Town Hall · 18 Dec 2026', tag: 'Announcement' },
+                    { title: 'Annual Security Awareness Renewal · 19 Dec', tag: 'Compliance' },
+                  ]}
+                  renderItem={(item) => (
+                    <List.Item extra={<Tag color="blue">{item.tag}</Tag>}>
+                      <Text strong style={{ fontSize: 13 }}>{item.title}</Text>
+                    </List.Item>
+                  )}
+                />
+              </Card>
+            </Col>
+          </Row>
+        </Space>
+      )}
+
+      {section === 'profile' && (
+        <Card bordered={false} className="reports-panel-card" title="Personal & Job Details">
+          <Form
+            form={profileForm}
+            layout="vertical"
+            initialValues={profile}
+            onFinish={(vals) => {
+              const updated = { ...profile, ...vals };
+              setProfile(updated);
+              safeStorage.setItem('emp_portal_profile_v1', updated);
+              message.success('Profile updated');
+            }}
+          >
+            <Row gutter={16}>
+              <Col xs={24} md={8}><Form.Item name="fullName" label="Full Name"><Input disabled /></Form.Item></Col>
+              <Col xs={24} md={8}><Form.Item name="employeeCode" label="Employee ID"><Input disabled /></Form.Item></Col>
+              <Col xs={24} md={8}><Form.Item name="email" label="Work Email"><Input disabled /></Form.Item></Col>
+              <Col xs={24} md={8}><Form.Item name="department" label="Department"><Input disabled /></Form.Item></Col>
+              <Col xs={24} md={8}><Form.Item name="designation" label="Designation"><Input disabled /></Form.Item></Col>
+              <Col xs={24} md={8}><Form.Item name="manager" label="Reporting Manager"><Input disabled /></Form.Item></Col>
+              <Col xs={24} md={12}><Form.Item name="phone" label="Mobile Number" rules={[{ required: true }]}><Input /></Form.Item></Col>
+              <Col xs={24} md={12}><Form.Item name="emergencyContact" label="Emergency Contact" rules={[{ required: true }]}><Input /></Form.Item></Col>
+              <Col xs={24}><Form.Item name="skills" label="Technical Skills"><Input /></Form.Item></Col>
+              <Col xs={24}><Form.Item name="address" label="Current Address"><Input.TextArea rows={2} /></Form.Item></Col>
+            </Row>
+            <Button type="primary" htmlType="submit" icon={<Save size={15} />}>Update Permitted Fields</Button>
+          </Form>
+        </Card>
+      )}
+
+      {section === 'projects' && (
+        <Card bordered={false} className="reports-panel-card" title="My Assigned Projects">
+          <Table
+            rowKey="id"
+            dataSource={assignedProjects}
+            pagination={false}
+            columns={[
+              { title: 'Project ID', dataIndex: 'id', key: 'id' },
+              { title: 'Project Name', dataIndex: 'name', key: 'name' },
+              { title: 'Client', dataIndex: 'client', key: 'client' },
+              { title: 'My Role', dataIndex: 'role', key: 'role' },
+              { title: 'Progress', dataIndex: 'progress', key: 'progress', render: (v: number) => <Progress percent={v} size="small" strokeColor="#2f5bea" /> },
+              { title: 'Due Date', dataIndex: 'dueDate', key: 'dueDate' },
+              { title: 'Status', dataIndex: 'status', key: 'status', render: (s: string) => <Tag color="green">{s}</Tag> },
+            ]}
+          />
+        </Card>
+      )}
+
+      {section === 'team' && (
+        <Row gutter={[16, 16]}>
+          {teamMembers.map((m) => (
+            <Col xs={24} sm={12} lg={6} key={m.email}>
+              <Card bordered={false} className="reports-kpi-card">
+                <Space direction="vertical" size={8} style={{ width: '100%' }}>
+                  <Space>
+                    <Avatar style={{ backgroundColor: '#2f5bea' }}>{m.name.slice(0, 2).toUpperCase()}</Avatar>
+                    <div>
+                      <Text strong style={{ display: 'block', color: '#0b1b3f' }}>{m.name}</Text>
+                      <Tag color={m.status === 'Online' ? 'green' : 'blue'}>{m.status}</Tag>
+                    </div>
+                  </Space>
+                  <Text type="secondary" style={{ fontSize: 12 }}>{m.role}</Text>
+                  <Text type="secondary" style={{ fontSize: 12 }}>{m.dept}</Text>
+                  <Space><Mail size={13} /><Text style={{ fontSize: 12 }}>{m.email}</Text></Space>
+                </Space>
+              </Card>
+            </Col>
+          ))}
+        </Row>
+      )}
+
+      {section === 'assets' && (
+        <Card bordered={false} className="reports-panel-card" title="My Assigned Hardware & Software">
+          <Table
+            rowKey="id"
+            dataSource={assignedAssets}
+            pagination={false}
+            columns={[
+              { title: 'Asset ID', dataIndex: 'id', key: 'id' },
+              { title: 'Asset Name', dataIndex: 'name', key: 'name' },
+              { title: 'Serial / Key', dataIndex: 'serial', key: 'serial' },
+              { title: 'Category', dataIndex: 'category', key: 'category', render: (c: string) => <Tag color="blue">{c}</Tag> },
+              { title: 'Assigned Date', dataIndex: 'assignedOn', key: 'assignedOn' },
+              { title: 'Warranty / Renewal', dataIndex: 'warranty', key: 'warranty' },
+              { title: 'Status', dataIndex: 'status', key: 'status', render: (s: string) => <Tag color="green">{s}</Tag> },
+            ]}
+          />
+        </Card>
+      )}
+
+      {section === 'documents' && (
+        <Card bordered={false} className="reports-panel-card" title="My Personal & Tax Documents">
+          <Table
+            rowKey="id"
+            dataSource={myDocs}
+            pagination={false}
+            columns={[
+              { title: 'Document Name', dataIndex: 'name', key: 'name' },
+              { title: 'Category', dataIndex: 'category', key: 'category', render: (c: string) => <Tag color="blue">{c}</Tag> },
+              { title: 'Date', dataIndex: 'uploadedOn', key: 'uploadedOn' },
+              { title: 'Status', dataIndex: 'status', key: 'status', render: (s: string) => <Tag color="green">{s}</Tag> },
+              {
+                title: 'Action',
+                key: 'action',
+                render: (_, doc) => (
+                  <Button size="small" icon={<FileText size={13} />} onClick={() => message.success(`Downloaded ${doc.name}`)}>
+                    Download
+                  </Button>
+                ),
+              },
+            ]}
+          />
+        </Card>
+      )}
+
+      {section === 'notifications' && (
+        <Card
+          bordered={false}
+          className="reports-panel-card"
+          title="My Notifications"
+          extra={
+            <Button
+              size="small"
+              onClick={() => {
+                const next = notifications.map((n) => ({ ...n, read: true }));
+                setNotifications(next);
+                safeStorage.setItem('emp_portal_notifs_v1', next);
+                message.success('All notifications marked as read');
+              }}
+            >
+              Mark all read
+            </Button>
+          }
+        >
+          <List
+            dataSource={notifications}
+            renderItem={(n) => (
+              <List.Item
+                extra={<Text type="secondary">{n.time}</Text>}
+              >
+                <List.Item.Meta
+                  avatar={<Badge dot={!n.read}><Bell size={18} color="#2f5bea" /></Badge>}
+                  title={<Text strong={!n.read}>{n.title}</Text>}
+                  description={n.detail}
+                />
+              </List.Item>
+            )}
+          />
+        </Card>
+      )}
+
+      {section === 'support' && (
+        <Card bordered={false} className="reports-panel-card" title="My Helpdesk Tickets">
+          <Table
+            rowKey="id"
+            dataSource={tickets}
+            pagination={false}
+            columns={[
+              { title: 'Ticket ID', dataIndex: 'id', key: 'id' },
+              { title: 'Subject', dataIndex: 'subject', key: 'subject' },
+              { title: 'Category', dataIndex: 'category', key: 'category', render: (c: string) => <Tag color="blue">{c}</Tag> },
+              { title: 'Priority', dataIndex: 'priority', key: 'priority' },
+              { title: 'Status', dataIndex: 'status', key: 'status', render: (s: string) => <Tag color={s === 'Resolved' ? 'green' : 'orange'}>{s}</Tag> },
+              { title: 'Created', dataIndex: 'createdAt', key: 'createdAt' },
+            ]}
+          />
+        </Card>
+      )}
+
+      <Modal open={ticketModalOpen} title="Raise Support Ticket" onCancel={() => setTicketModalOpen(false)} onOk={() => void handleCreateTicket()} destroyOnClose>
+        <Form form={ticketForm} layout="vertical" initialValues={{ category: 'IT Infra', priority: 'Medium' }}>
+          <Form.Item name="subject" label="Subject" rules={[{ required: true }]}><Input placeholder="Describe your issue..." /></Form.Item>
+          <Form.Item name="category" label="Category">
+            <Select options={['IT Infra', 'HR & Payroll', 'Access & VPN', 'Assets'].map((c) => ({ value: c, label: c }))} />
+          </Form.Item>
+          <Form.Item name="priority" label="Priority">
+            <Select options={['Low', 'Medium', 'High'].map((p) => ({ value: p, label: p }))} />
+          </Form.Item>
+        </Form>
+      </Modal>
+    </div>
+  );
+};
+
+export default EmployeePortalPage;

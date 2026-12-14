@@ -1,0 +1,195 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+.reports-module {
+  --rep-ink: #0b1b3f;
+  --rep-ink-2: #3b4a68;
+  --rep-muted: #64748b;
+  --rep-line: #e6eaf2;
+  --rep-line-strong: #d5dbe8;
+  --rep-canvas: #f4f6fb;
+  --rep-surface: #ffffff;
+  --rep-brand: #2f5bea;
+  --rep-brand-soft: #edf2ff;
+  --rep-shadow-sm: 0 1px 2px rgba(11, 27, 63, 0.05);
+  --rep-shadow-md: 0 1px 2px rgba(11, 27, 63, 0.04), 0 10px 28px -14px rgba(11, 27, 63, 0.16);
+  --rep-shadow-lg: 0 2px 4px rgba(11, 27, 63, 0.05), 0 24px 48px -20px rgba(11, 27, 63, 0.28);
+
+  font-family: 'Plus Jakarta Sans', -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--rep-ink);
+  background: var(--rep-canvas);
+  padding: 24px;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.reports-hero {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding: 26px 30px;
+  border-radius: 22px;
+  color: #fff;
+  background:
+    radial-gradient(520px 220px at 90% -20%, rgba(98, 140, 255, 0.55), transparent 70%),
+    radial-gradient(380px 200px at 5% 130%, rgba(124, 77, 255, 0.35), transparent 70%),
+    linear-gradient(135deg, #0b1b3f 0%, #12296b 100%);
+  box-shadow: var(--rep-shadow-lg);
+}
+
+.reports-hero__eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #9db6ff;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+.reports-hero__title {
+  color: #fff !important;
+  margin: 2px 0 4px !important;
+  font-size: 28px !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.02em;
+}
+
+.reports-hero__subtitle {
+  color: rgba(255, 255, 255, 0.76);
+  font-size: 14px;
+}
+
+.reports-hero__actions .ant-btn {
+  height: 38px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+
+.reports-hero__actions .ant-btn-default {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #fff;
+  backdrop-filter: blur(6px);
+}
+
+.reports-hero__actions .ant-btn-default:hover {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.45);
+  color: #fff;
+}
+
+.reports-hero__actions .ant-btn-primary {
+  background: linear-gradient(180deg, #3b68f0 0%, #2a52d6 100%);
+  border: none;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.25) inset, 0 6px 14px -6px rgba(47, 91, 234, 0.7);
+}
+
+.reports-filter-bar {
+  background: var(--rep-surface);
+  border: 1px solid var(--rep-line);
+  border-radius: 16px;
+  padding: 14px 18px;
+  box-shadow: var(--rep-shadow-sm);
+}
+
+.reports-module .ant-select:not(.ant-select-customize-input) .ant-select-selector,
+.reports-module .ant-input-affix-wrapper,
+.reports-module .ant-picker {
+  border-radius: 10px !important;
+  border-color: var(--rep-line-strong) !important;
+}
+
+.reports-module .ant-tabs-nav {
+  margin-bottom: 18px !important;
+  background: var(--rep-surface);
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid var(--rep-line);
+  box-shadow: var(--rep-shadow-sm);
+}
+
+.reports-module .ant-tabs-nav::before {
+  display: none !important;
+}
+
+.reports-module .ant-tabs-tab {
+  border: none !important;
+  background: transparent !important;
+  border-radius: 10px !important;
+  padding: 8px 14px !important;
+  font-weight: 600 !important;
+  font-size: 13px !important;
+  color: var(--rep-ink-2) !important;
+  transition: all 0.15s ease !important;
+}
+
+.reports-module .ant-tabs-tab:hover {
+  background: var(--rep-canvas) !important;
+  color: var(--rep-ink) !important;
+}
+
+.reports-module .ant-tabs-tab-active {
+  background: var(--rep-ink) !important;
+}
+
+.reports-module .ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: #fff !important;
+}
+
+.reports-kpi-card {
+  border-radius: 16px !important;
+  border: 1px solid var(--rep-line) !important;
+  box-shadow: var(--rep-shadow-sm) !important;
+  transition: transform 0.16s ease, box-shadow 0.16s ease !important;
+  height: 100%;
+}
+
+.reports-kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--rep-shadow-md) !important;
+}
+
+.reports-kpi-card__icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--rep-brand-soft);
+}
+
+.reports-panel-card {
+  border-radius: 16px !important;
+  border: 1px solid var(--rep-line) !important;
+  box-shadow: var(--rep-shadow-sm) !important;
+}
+
+.reports-panel-card .ant-card-head {
+  border-bottom: 1px solid var(--rep-line);
+  font-weight: 700;
+  color: var(--rep-ink);
+}
+
+.reports-module .ant-table-thead > tr > th {
+  background: #f8faff !important;
+  color: var(--rep-ink) !important;
+  font-weight: 700 !important;
+  font-size: 12px !important;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.reports-module .ant-tag {
+  border: none;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-weight: 600;
+  font-size: 12px;
+}

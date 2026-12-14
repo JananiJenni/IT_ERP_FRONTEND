@@ -1,0 +1,579 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Button,
+  Card,
+  Col,
+  DatePicker,
+  Descriptions,
+  Drawer,
+  Empty,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Progress,
+  Row,
+  Select,
+  Space,
+  Table,
+  Tabs,
+  Tag,
+  Timeline,
+  Typography,
+  message,
+} from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import dayjs, { type Dayjs } from 'dayjs';
+import {
+  Archive,
+  ArrowRightCircle,
+  CheckCircle2,
+  Clock,
+  Download,
+  Eye,
+  FileText,
+  MessageSquare,
+  PhoneCall,
+  Plus,
+  Printer,
+  Search,
+} from 'lucide-react';
+import { clientStore, type ClientItem, type EnquiryFollowUpItem, type ProjectItem } from './clientStore';
+import { buildSeedEnquiries } from './clientSeed';
+import { safeStorage } from '../../utils/safeStorage';
+import '../reports/ReportsAnalyticsPage.css';
+
+const { Title, Text } = Typography;
+const { RangePicker } = DatePicker;
+
+export type ClientHubSection = 'enquiries' | 'followups' | 'invoices' | 'archived' | 'reports';
+
+interface CrmEnquiry {
+  id: string;
+  clientId: string;
+  clientName: string;
+  date: string;
+  contactPerson: string;
+  source: string;
+  serviceCategory: string;
+  title: string;
+  requirements: string;
+  expectedBudget: number;
+  expectedStartDate: string;
+  expectedEndDate: string;
+  assignedEmployee: string;
+  priority: 'Low' | 'Medium' | 'High';
+  nextFollowUpDate: string;
+  quotationAmount: number;
+  status: 'New' | 'Contacted' | 'Follow-up Required' | 'Discussion' | 'Quotation Sent' | 'Negotiation' | 'Converted' | 'Lost' | 'On Hold';
+  lostReason?: string;
+}
+
+interface CrmInvoice {
+  invoiceId: string;
+  clientId: string;
+  clientName: string;
+  projectId: string;
+  projectName: string;
+  issueDate: string;
+  dueDate: string;
+  amount: number;
+  gstAmount: number;
+  totalAmount: number;
+  status: 'Draft' | 'Sent' | 'Paid' | 'Overdue';
+}
+
+const SEED_CRM_ENQUIRIES: CrmEnquiry[] = [
+  {
+    id: 'ENQ-101',
+    clientId: 'CL-1001',
+    clientName: 'Apex FinTech Systems',
+    date: '2026-12-01',
+    contactPerson: 'Rohan Mehta',
+    source: 'Website',
+    serviceCategory: 'Cloud & API',
+    title: 'Zero-Trust IAM Modernization',
+    requirements: 'SSO + RBAC + Audit trail across 12 microservices',
+    expectedBudget: 1650000,
+    expectedStartDate: '2026-12-20',
+    expectedEndDate: '2027-03-31',
+    assignedEmployee: 'Arun Kumar',
+    priority: 'High',
+    nextFollowUpDate: '2026-12-12',
+    quotationAmount: 1650000,
+    status: 'Quotation Sent',
+  },
+  {
+    id: 'ENQ-102',
+    clientId: 'CL-1002',
+    clientName: 'Nova HealthCloud',
+    date: '2026-12-04',
+    contactPerson: 'Dr. Ananya Rao',
+    source: 'Reference',
+    serviceCategory: 'Web Portal',
+    title: 'Mobile Patient Companion App',
+    requirements: 'React Native app with appointment reminders',
+    expectedBudget: 1200000,
+    expectedStartDate: '2027-01-05',
+    expectedEndDate: '2027-04-30',
+    assignedEmployee: 'Priya Nair',
+    priority: 'Medium',
+    nextFollowUpDate: '2026-12-10',
+    quotationAmount: 1200000,
+    status: 'Follow-up Required',
+  },
+];
+
+const SEED_CRM_INVOICES: CrmInvoice[] = [
+  {
+    invoiceId: 'INV-2026-084',
+    clientId: 'CL-1001',
+    clientName: 'Apex FinTech Systems',
+    projectId: 'PRJ-101',
+    projectName: 'Core Banking API Gateway',
+    issueDate: '2026-12-01',
+    dueDate: '2026-12-20',
+    amount: 635593,
+    gstAmount: 114407,
+    totalAmount: 750000,
+    status: 'Sent',
+  },
+  {
+    invoiceId: 'INV-2026-071',
+    clientId: 'CL-1002',
+    clientName: 'Nova HealthCloud',
+    projectId: 'PRJ-102',
+    projectName: 'Patient Telemetry Portal',
+    issueDate: '2026-11-02',
+    dueDate: '2026-12-02',
+    amount: 805085,
+    gstAmount: 144915,
+    totalAmount: 950000,
+    status: 'Overdue',
+  },
+];
+
+const formatINR = (v: number) =>
+  new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(v);
+
+export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = ({ section }) => {
+  const [clients] = useState<ClientItem[]>(() => clientStore.getClients());
+  const [projects, setProjects] = useState<ProjectItem[]>(() => clientStore.getProjects());
+  const [payments] = useState(() => clientStore.getPayments());
+  const [enquiries, setEnquiries] = useState<CrmEnquiry[]>(() => safeStorage.getItem('crm_enquiries_v1', buildSeedEnquiries()));
+  const [followUps, setFollowUps] = useState<EnquiryFollowUpItem[]>(() => clientStore.getEnquiries());
+  const [invoices, setInvoices] = useState<CrmInvoice[]>(() => safeStorage.getItem('crm_invoices_v1', SEED_CRM_INVOICES));
+
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [dateRange, setDateRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [profileClient, setProfileClient] = useState<ClientItem | null>(null);
+  const [form] = Form.useForm();
+
+  const handleConvertEnquiry = (enq: CrmEnquiry) => {
+    const newProj: ProjectItem = {
+      projectId: `PRJ-${Math.floor(200 + Math.random() * 700)}`,
+      projectName: enq.title,
+      clientId: enq.clientId,
+      clientName: enq.clientName,
+      description: enq.requirements,
+      projectValue: enq.quotationAmount || enq.expectedBudget,
+      startDate: enq.expectedStartDate,
+      endDate: enq.expectedEndDate,
+      projectManager: enq.assignedEmployee,
+      priority: enq.priority,
+      projectStatus: 'Not Started',
+      paymentStatus: 'Pending',
+    };
+    const nextProjects = [newProj, ...projects];
+    setProjects(nextProjects);
+    clientStore.saveProjects(nextProjects);
+
+    const nextEnq = enquiries.map((e) => (e.id === enq.id ? { ...e, status: 'Converted' as const } : e));
+    setEnquiries(nextEnq);
+    safeStorage.setItem('crm_enquiries_v1', nextEnq);
+    message.success(`Converted ${enq.id} into Project ${newProj.projectId}`);
+  };
+
+  const handleAddEnquiry = async () => {
+    const vals = await form.validateFields();
+    const client = clients.find((c) => c.clientId === vals.clientId);
+    const next: CrmEnquiry = {
+      id: `ENQ-${Math.floor(110 + Math.random() * 800)}`,
+      clientId: vals.clientId,
+      clientName: client?.clientName || 'Client',
+      date: dayjs().format('YYYY-MM-DD'),
+      contactPerson: vals.contactPerson || client?.contactPerson || '',
+      source: vals.source || 'Website',
+      serviceCategory: vals.serviceCategory || 'Web & Cloud',
+      title: vals.title,
+      requirements: vals.requirements || '',
+      expectedBudget: vals.expectedBudget || 500000,
+      expectedStartDate: dayjs().add(7, 'day').format('YYYY-MM-DD'),
+      expectedEndDate: dayjs().add(90, 'day').format('YYYY-MM-DD'),
+      assignedEmployee: vals.assignedEmployee || 'Arun Kumar',
+      priority: vals.priority || 'Medium',
+      nextFollowUpDate: vals.nextFollowUpDate || dayjs().add(2, 'day').format('YYYY-MM-DD'),
+      quotationAmount: vals.expectedBudget || 500000,
+      status: 'New',
+    };
+    const updated = [next, ...enquiries];
+    setEnquiries(updated);
+    safeStorage.setItem('crm_enquiries_v1', updated);
+    setModalOpen(false);
+    form.resetFields();
+    message.success('Enquiry logged');
+  };
+
+  const handleAddFollowUp = async () => {
+    const vals = await form.validateFields();
+    const next: EnquiryFollowUpItem = {
+      id: `FU-${Math.floor(100 + Math.random() * 900)}`,
+      clientId: vals.clientId,
+      date: dayjs().format('YYYY-MM-DD'),
+      time: dayjs().format('hh:mm A'),
+      mode: vals.mode,
+      asked: vals.asked,
+      response: vals.response,
+      outcome: vals.outcome || 'Scheduled',
+      nextFollowUpDate: vals.nextFollowUpDate,
+      reminderNote: vals.reminderNote,
+    };
+    const updated = [next, ...followUps];
+    setFollowUps(updated);
+    clientStore.saveEnquiries(updated);
+    setModalOpen(false);
+    form.resetFields();
+    message.success('Follow-up logged');
+  };
+
+  const handleAddInvoice = async () => {
+    const vals = await form.validateFields();
+    const proj = projects.find((p) => p.projectId === vals.projectId);
+    const amt = Number(vals.amount || 0);
+    const gst = Math.round(amt * 0.18);
+    const next: CrmInvoice = {
+      invoiceId: `INV-2026-${Math.floor(100 + Math.random() * 899)}`,
+      clientId: proj?.clientId || '',
+      clientName: proj?.clientName || '',
+      projectId: proj?.projectId || '',
+      projectName: proj?.projectName || '',
+      issueDate: dayjs().format('YYYY-MM-DD'),
+      dueDate: dayjs().add(15, 'day').format('YYYY-MM-DD'),
+      amount: amt,
+      gstAmount: gst,
+      totalAmount: amt + gst,
+      status: 'Sent',
+    };
+    const updated = [next, ...invoices];
+    setInvoices(updated);
+    safeStorage.setItem('crm_invoices_v1', updated);
+    setModalOpen(false);
+    form.resetFields();
+    message.success(`Invoice ${next.invoiceId} generated`);
+  };
+
+  const exportCsv = (filename: string, rows: Record<string, unknown>[]) => {
+    if (!rows.length) {
+      message.warning('No rows to export');
+      return;
+    }
+    const headers = Object.keys(rows[0]);
+    const csv = [
+      headers.join(','),
+      ...rows.map((r) => headers.map((h) => `"${String(r[h] ?? '').replace(/"/g, '""')}"`).join(',')),
+    ].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+    message.success(`Exported ${rows.length} records`);
+  };
+
+  const archivedProjects = useMemo(
+    () => projects.filter((p) => p.projectStatus === 'Archived' || p.projectStatus === 'Completed'),
+    [projects],
+  );
+
+  const headerMap: Record<ClientHubSection, { eyebrow: string; title: string; subtitle: string; addLabel?: string }> = {
+    enquiries: {
+      eyebrow: 'CLIENT MANAGEMENT / ENQUIRIES',
+      title: 'Client Enquiries',
+      subtitle: 'Capture requirements, manage quotation discussions, and convert approved enquiries into projects.',
+      addLabel: 'New Enquiry',
+    },
+    followups: {
+      eyebrow: 'CLIENT MANAGEMENT / COMMUNICATION',
+      title: 'Follow-ups & Communication',
+      subtitle: 'Track calls, WhatsApp, emails, meetings, upcoming reminders, and missed follow-ups.',
+      addLabel: 'Log Follow-up',
+    },
+    invoices: {
+      eyebrow: 'CLIENT MANAGEMENT / INVOICES',
+      title: 'Client Invoices',
+      subtitle: 'Generate GST-compliant client invoices, track due dates, and print PDF copies.',
+      addLabel: 'Create Invoice',
+    },
+    archived: {
+      eyebrow: 'CLIENT MANAGEMENT / ARCHIVE',
+      title: 'Completed & Archived Projects',
+      subtitle: 'Read-only historical archive of completed engagements, deliverables, and payment settlements.',
+    },
+    reports: {
+      eyebrow: 'CLIENT MANAGEMENT / REPORTS',
+      title: 'Client Lifecycle Reports',
+      subtitle: 'Export client registrations, enquiry conversions, project progress, and payment collections.',
+    },
+  };
+
+  const meta = headerMap[section];
+
+  return (
+    <div className="reports-module">
+      <div className="reports-hero">
+        <div>
+          <div className="reports-hero__eyebrow">{meta.eyebrow}</div>
+          <Title level={2} className="reports-hero__title">{meta.title}</Title>
+          <div className="reports-hero__subtitle">{meta.subtitle}</div>
+        </div>
+        <Space className="reports-hero__actions">
+          <Button
+            onClick={() => {
+              clientStore.resetDemoData();
+              setProjects(clientStore.getProjects());
+              setFollowUps(clientStore.getEnquiries());
+              setEnquiries(buildSeedEnquiries());
+              message.success('Demo data reset to seeded dataset');
+            }}
+          >
+            Reset Demo Data
+          </Button>
+          {section === 'reports' && (
+            <>
+              <Button icon={<Download size={15} />} onClick={() => exportCsv('client-lifecycle-report.csv', projects as unknown as Record<string, unknown>[])}>
+                Export CSV
+              </Button>
+              <Button type="primary" icon={<Printer size={15} />} onClick={() => window.print()}>
+                Export PDF
+              </Button>
+            </>
+          )}
+          {meta.addLabel && (
+            <Button type="primary" icon={<Plus size={15} />} onClick={() => { form.resetFields(); setModalOpen(true); }}>
+              {meta.addLabel}
+            </Button>
+          )}
+        </Space>
+      </div>
+
+      <div className="reports-filter-bar">
+        <Space wrap size="middle">
+          <Input allowClear prefix={<Search size={14} />} placeholder="Search client, title, or ID..." value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: 250 }} />
+          <Select value={statusFilter} onChange={setStatusFilter} style={{ width: 170 }} options={[{ value: 'all', label: 'All Statuses' }, { value: 'New', label: 'New' }, { value: 'Quotation Sent', label: 'Quotation Sent' }, { value: 'Converted', label: 'Converted' }, { value: 'Overdue', label: 'Overdue' }]} />
+          <RangePicker value={dateRange} onChange={(v) => setDateRange(v)} />
+        </Space>
+      </div>
+
+      {section === 'enquiries' && (
+        <Card bordered={false} className="reports-panel-card">
+          <Table
+            rowKey="id"
+            dataSource={enquiries.filter((e) => (statusFilter === 'all' || e.status === statusFilter) && (!search || e.title.toLowerCase().includes(search.toLowerCase()) || e.clientName.toLowerCase().includes(search.toLowerCase())))}
+            pagination={{ pageSize: 8 }}
+            columns={[
+              { title: 'ID', dataIndex: 'id', key: 'id', width: 95 },
+              {
+                title: 'Client',
+                dataIndex: 'clientName',
+                key: 'clientName',
+                render: (name: string, rec) => (
+                  <Button type="link" style={{ padding: 0 }} onClick={() => setProfileClient(clients.find((c) => c.clientId === rec.clientId) || null)}>
+                    {name}
+                  </Button>
+                ),
+              },
+              { title: 'Requirement / Title', dataIndex: 'title', key: 'title' },
+              { title: 'Budget', dataIndex: 'expectedBudget', key: 'expectedBudget', render: (v: number) => formatINR(v) },
+              { title: 'Next Follow-up', dataIndex: 'nextFollowUpDate', key: 'nextFollowUpDate' },
+              { title: 'Status', dataIndex: 'status', key: 'status', render: (s: string) => <Tag color={s === 'Converted' ? 'green' : s === 'Lost' ? 'red' : 'blue'}>{s}</Tag> },
+              {
+                title: 'Actions',
+                key: 'actions',
+                render: (_, rec) =>
+                  rec.status !== 'Converted' ? (
+                    <Button size="small" type="primary" icon={<ArrowRightCircle size={13} />} onClick={() => handleConvertEnquiry(rec)}>
+                      Convert to Project
+                    </Button>
+                  ) : (
+                    <Tag color="green">Project Created</Tag>
+                  ),
+              },
+            ]}
+          />
+        </Card>
+      )}
+
+      {section === 'followups' && (
+        <Card bordered={false} className="reports-panel-card">
+          {followUps.length ? (
+            <Table
+              rowKey="id"
+              dataSource={followUps}
+              pagination={{ pageSize: 8 }}
+              columns={[
+                { title: 'Date', dataIndex: 'date', key: 'date' },
+                { title: 'Mode', dataIndex: 'mode', key: 'mode', render: (m: string) => <Tag color="blue">{m}</Tag> },
+                { title: 'Client Asked', dataIndex: 'asked', key: 'asked' },
+                { title: 'Our Response', dataIndex: 'response', key: 'response' },
+                { title: 'Next Follow-up', dataIndex: 'nextFollowUpDate', key: 'nextFollowUpDate' },
+                { title: 'Outcome', dataIndex: 'outcome', key: 'outcome' },
+              ]}
+            />
+          ) : (
+            <Empty description="No follow-ups logged yet. Click 'Log Follow-up' to add one." />
+          )}
+        </Card>
+      )}
+
+      {section === 'invoices' && (
+        <Card bordered={false} className="reports-panel-card">
+          <Table
+            rowKey="invoiceId"
+            dataSource={invoices}
+            pagination={{ pageSize: 8 }}
+            columns={[
+              { title: 'Invoice #', dataIndex: 'invoiceId', key: 'invoiceId' },
+              { title: 'Client', dataIndex: 'clientName', key: 'clientName' },
+              { title: 'Project', dataIndex: 'projectName', key: 'projectName' },
+              { title: 'Base Amount', dataIndex: 'amount', key: 'amount', render: (v: number) => formatINR(v) },
+              { title: 'GST (18%)', dataIndex: 'gstAmount', key: 'gstAmount', render: (v: number) => formatINR(v) },
+              { title: 'Total', dataIndex: 'totalAmount', key: 'totalAmount', render: (v: number) => <Text strong>{formatINR(v)}</Text> },
+              { title: 'Due Date', dataIndex: 'dueDate', key: 'dueDate' },
+              { title: 'Status', dataIndex: 'status', key: 'status', render: (s: string) => <Tag color={s === 'Paid' ? 'green' : s === 'Overdue' ? 'red' : 'blue'}>{s}</Tag> },
+              { title: 'Print', key: 'print', render: () => <Button size="small" icon={<Printer size={13} />} onClick={() => window.print()}>PDF</Button> },
+            ]}
+          />
+        </Card>
+      )}
+
+      {section === 'archived' && (
+        <Card bordered={false} className="reports-panel-card">
+          {archivedProjects.length ? (
+            <Table
+              rowKey="projectId"
+              dataSource={archivedProjects}
+              pagination={{ pageSize: 8 }}
+              columns={[
+                { title: 'Project ID', dataIndex: 'projectId', key: 'projectId' },
+                { title: 'Project Name', dataIndex: 'projectName', key: 'projectName' },
+                { title: 'Client', dataIndex: 'clientName', key: 'clientName' },
+                { title: 'Value', dataIndex: 'projectValue', key: 'projectValue', render: (v: number) => formatINR(v) },
+                { title: 'Status', dataIndex: 'projectStatus', key: 'projectStatus', render: (s: string) => <Tag color="green">{s}</Tag> },
+                { title: 'Payment', dataIndex: 'paymentStatus', key: 'paymentStatus', render: (s: string) => <Tag color={s === 'Paid' ? 'green' : 'orange'}>{s}</Tag> },
+              ]}
+            />
+          ) : (
+            <Empty description="No completed or archived projects yet" />
+          )}
+        </Card>
+      )}
+
+      {section === 'reports' && (
+        <Space direction="vertical" size="large" style={{ width: '100%' }}>
+          <Row gutter={[14, 14]}>
+            <Col xs={24} sm={12} lg={6}><Card bordered={false} className="reports-kpi-card"><Text type="secondary">Total Clients</Text><Title level={3}>{clients.length}</Title></Card></Col>
+            <Col xs={24} sm={12} lg={6}><Card bordered={false} className="reports-kpi-card"><Text type="secondary">Total Enquiries</Text><Title level={3}>{enquiries.length}</Title></Card></Col>
+            <Col xs={24} sm={12} lg={6}><Card bordered={false} className="reports-kpi-card"><Text type="secondary">Active Projects</Text><Title level={3}>{projects.length}</Title></Card></Col>
+            <Col xs={24} sm={12} lg={6}><Card bordered={false} className="reports-kpi-card"><Text type="secondary">Payments Recorded</Text><Title level={3} style={{ color: '#16a34a' }}>{formatINR(payments.reduce((s, p) => s + p.amountReceived, 0))}</Title></Card></Col>
+          </Row>
+          <Card title="Client-wise Revenue & Project Summary" bordered={false} className="reports-panel-card">
+            <Table
+              rowKey="projectId"
+              dataSource={projects}
+              pagination={{ pageSize: 8 }}
+              columns={[
+                { title: 'Project', dataIndex: 'projectName', key: 'projectName' },
+                { title: 'Client', dataIndex: 'clientName', key: 'clientName' },
+                { title: 'Value', dataIndex: 'projectValue', key: 'projectValue', render: (v: number) => formatINR(v) },
+                { title: 'Project Status', dataIndex: 'projectStatus', key: 'projectStatus', render: (s: string) => <Tag color="blue">{s}</Tag> },
+                { title: 'Payment Status', dataIndex: 'paymentStatus', key: 'paymentStatus', render: (s: string) => <Tag color={s === 'Paid' ? 'green' : 'orange'}>{s}</Tag> },
+              ]}
+            />
+          </Card>
+        </Space>
+      )}
+
+      <Modal
+        open={modalOpen}
+        title={meta.addLabel}
+        onCancel={() => setModalOpen(false)}
+        onOk={() => {
+          if (section === 'enquiries') void handleAddEnquiry();
+          else if (section === 'followups') void handleAddFollowUp();
+          else if (section === 'invoices') void handleAddInvoice();
+        }}
+        destroyOnClose
+      >
+        <Form form={form} layout="vertical">
+          {section === 'enquiries' && (
+            <>
+              <Form.Item name="clientId" label="Client" rules={[{ required: true }]}>
+                <Select options={clients.map((c) => ({ value: c.clientId, label: c.clientName }))} />
+              </Form.Item>
+              <Form.Item name="title" label="Enquiry Title" rules={[{ required: true }]}><Input /></Form.Item>
+              <Form.Item name="requirements" label="Requirements"><Input.TextArea rows={2} /></Form.Item>
+              <Form.Item name="expectedBudget" label="Expected Budget (INR)"><InputNumber style={{ width: '100%' }} min={0} /></Form.Item>
+            </>
+          )}
+          {section === 'followups' && (
+            <>
+              <Form.Item name="clientId" label="Client" rules={[{ required: true }]}>
+                <Select options={clients.map((c) => ({ value: c.clientId, label: c.clientName }))} />
+              </Form.Item>
+              <Form.Item name="mode" label="Mode" initialValue="Call" rules={[{ required: true }]}>
+                <Select options={['Call', 'WhatsApp', 'Meeting', 'Email'].map((m) => ({ value: m, label: m }))} />
+              </Form.Item>
+              <Form.Item name="asked" label="What Client Asked" rules={[{ required: true }]}><Input /></Form.Item>
+              <Form.Item name="response" label="Our Response" rules={[{ required: true }]}><Input /></Form.Item>
+              <Form.Item name="nextFollowUpDate" label="Next Follow-up Date"><Input placeholder="YYYY-MM-DD" /></Form.Item>
+            </>
+          )}
+          {section === 'invoices' && (
+            <>
+              <Form.Item name="projectId" label="Project" rules={[{ required: true }]}>
+                <Select options={projects.map((p) => ({ value: p.projectId, label: `${p.projectName} (${p.clientName})` }))} />
+              </Form.Item>
+              <Form.Item name="amount" label="Base Amount (INR)" rules={[{ required: true }]}>
+                <InputNumber style={{ width: '100%' }} min={1} />
+              </Form.Item>
+            </>
+          )}
+        </Form>
+      </Modal>
+
+      <Drawer
+        open={Boolean(profileClient)}
+        title={profileClient ? `360° Client Profile — ${profileClient.clientName}` : ''}
+        width={680}
+        onClose={() => setProfileClient(null)}
+      >
+        {profileClient && (
+          <Descriptions bordered column={2} size="small">
+            <Descriptions.Item label="Client ID">{profileClient.clientId}</Descriptions.Item>
+            <Descriptions.Item label="Status"><Tag color="blue">{profileClient.clientStatus}</Tag></Descriptions.Item>
+            <Descriptions.Item label="Contact Person">{profileClient.contactPerson}</Descriptions.Item>
+            <Descriptions.Item label="Phone">{profileClient.mobileNumber}</Descriptions.Item>
+            <Descriptions.Item label="Email">{profileClient.email}</Descriptions.Item>
+            <Descriptions.Item label="Billing Address">{profileClient.billingAddress}</Descriptions.Item>
+          </Descriptions>
+        )}
+      </Drawer>
+    </div>
+  );
+};
+
+export default ClientLifecycleHubPage;

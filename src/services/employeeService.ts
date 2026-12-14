@@ -1,0 +1,143 @@
+import { apiClient } from './apiClient';
+
+export interface EmployeeData {
+  id?: string;
+  key?: string;
+  empId: string;
+  employeeCode?: string;
+  name?: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone?: string;
+  department?: string;
+  designation?: string;
+  branch?: string;
+  joiningDate?: string;
+  hireDate?: string;
+  status?: 'Active' | 'Inactive';
+  employeeType?: string;
+  salary?: number;
+  credentials?: {
+    loginId: string;
+    emailSent: boolean;
+    emailError?: string;
+  };
+}
+
+export const employeeService = {
+  // Fetch dashboard summary counts calculated from PostgreSQL
+  getDashboardSummary: async () => {
+    try {
+      const res = await apiClient.get<any>('/employees/dashboard/summary');
+      return res.data?.data || res.data;
+    } catch (err) {
+      console.error('Failed to get dashboard summary:', err);
+      return null;
+    }
+  },
+
+  // Fetch all employees from PostgreSQL via backend REST API
+  getAll: async (params?: { page?: number; limit?: number; search?: string; department?: string; branch?: string; status?: string }) => {
+    try {
+      const res = await apiClient.get<any>('/employees', { params });
+      const raw = res.data?.data || res.data;
+      const items = Array.isArray(raw?.items)
+        ? raw.items
+        : Array.isArray(raw)
+        ? raw
+        : [];
+      return {
+        items: items.map((e: any) => ({
+          key: e.id,
+          id: e.id,
+          empId: e.employeeCode || e.id,
+          name: `${e.firstName} ${e.lastName || ''}`.trim(),
+          firstName: e.firstName,
+          lastName: e.lastName,
+          department: e.department?.name || 'Service',
+          designation: e.designation?.name || 'Technician',
+          branch: e.city || e.branch || 'Head Office',
+          joiningDate: e.joiningDate ? e.joiningDate.split('T')[0] : 'Nov 2026',
+          status: e.isActive ? 'Active' : 'Inactive',
+          email: e.email,
+          phone: e.phone || '',
+          employeeType: e.employmentType || 'FULL_TIME',
+          salary: e.basicSalary ? `₹${Number(e.basicSalary).toLocaleString()}` : '₹45,000',
+        })),
+        total: raw?.meta?.totalRecords || items.length,
+      };
+    } catch (err) {
+      console.error('Failed to load employees from backend:', err);
+      return { items: [], total: 0 };
+    }
+  },
+
+  // Fetch employee by ID
+  getById: async (id: string) => {
+    const res = await apiClient.get<any>(`/employees/${id}`);
+    return res.data?.data || res.data;
+  },
+
+  // Create new employee (Auto generates Login ID, temporary password and sends email)
+  create: async (data: any) => {
+    const res = await apiClient.post<any>('/employees', data);
+    return res.data?.data || res.data;
+  },
+
+  // Update employee details
+  update: async (id: string, data: any) => {
+    const res = await apiClient.patch<any>(`/employees/${id}`, data);
+    return res.data?.data || res.data;
+  },
+
+  // Delete employee (Soft deletion)
+  remove: async (id: string) => {
+    const res = await apiClient.delete<any>(`/employees/${id}`);
+    return res.data?.data || res.data;
+  },
+
+  // Toggle status
+  updateStatus: async (id: string, status: 'Active' | 'Inactive') => {
+    const res = await apiClient.patch<any>(`/employees/${id}/status`, { status, isActive: status === 'Active' });
+    return res.data?.data || res.data;
+  },
+
+  // Resend login credentials email
+  resendInvitation: async (id: string) => {
+    const res = await apiClient.post<any>(`/employees/${id}/resend-invitation`);
+    return res.data?.data || res.data;
+  },
+
+  // Admin Reset Password (mode: 'LINK' or 'TEMPORARY')
+  resetPassword: async (id: string, mode: 'LINK' | 'TEMPORARY' = 'LINK') => {
+    const res = await apiClient.post<any>(`/employees/${id}/reset-password`, { mode });
+    return res.data?.data || res.data;
+  },
+
+  // Toggle account active / inactive
+  updateAccountStatus: async (id: string, isActive: boolean) => {
+    const res = await apiClient.patch<any>(`/employees/${id}/account-status`, { isActive });
+    return res.data?.data || res.data;
+  },
+
+  // Fetch departments list
+  getDepartments: async () => {
+    try {
+      const res = await apiClient.get<any>('/employees/departments');
+      return res.data?.data || res.data || [];
+    } catch {
+      return [];
+    }
+  },
+
+  // Fetch designations list
+  getDesignations: async () => {
+    try {
+      const res = await apiClient.get<any>('/employees/designations');
+      return res.data?.data || res.data || [];
+    } catch {
+      return [];
+    }
+  },
+};

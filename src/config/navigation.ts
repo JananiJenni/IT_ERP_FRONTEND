@@ -1,0 +1,416 @@
+import {
+  LayoutDashboard,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Calendar,
+  Clock,
+  ShoppingCart,
+  FileCheck,
+  Users,
+  Undo2,
+  Boxes,
+  Layers,
+  Truck,
+  SlidersHorizontal,
+  ShieldAlert,
+  Building2,
+  Package,
+  Award,
+  Receipt,
+  TrendingUp,
+  ShoppingBag,
+  FileText,
+  Target,
+  UserCheck,
+  CreditCard,
+  CheckCircle,
+  FileSpreadsheet,
+  Briefcase,
+  MapPin,
+  MessageSquare,
+  PhoneCall,
+  History,
+  ShieldCheck,
+  Palette,
+  Bell,
+  Headphones,
+  LifeBuoy,
+  FileBox,
+  FolderLock,
+  Landmark,
+  Scale,
+  Percent,
+  QrCode,
+  Archive,
+  BarChart3,
+  HelpCircle,
+  BookOpen,
+  Calculator,
+  Wallet,
+  Coins,
+  DollarSign,
+  CheckSquare,
+  Cpu,
+  Wrench,
+  LucideIcon,
+} from 'lucide-react';
+
+import { roleService } from '../services/roleService';
+
+export interface NavItemConfig {
+  key: string;
+  label: string;
+  route?: string;
+  icon?: LucideIcon;
+  iconName?: string;
+  permissionKey?: string;
+  badge?: string;
+  children?: NavItemConfig[];
+}
+
+export interface NavSectionConfig {
+  key: string;
+  label: string;
+  icon: LucideIcon;
+  iconName: string;
+  route?: string;
+  permissionKey?: string;
+  children?: NavItemConfig[];
+}
+
+/**
+ * =========================================================================
+ * UNIVERSAL ERP – FINALIZED 16-MODULE SIDEBAR NAVIGATION STRUCTURE
+ * 1. Dashboard (Dashboard, Company Calendar)
+ * 2. Suppliers & Purchase Management
+ * 3. Inventory & Stock
+ * 4. Products & Pricing
+ * 5. Sales Management
+ * 6. Leads Management (Separate Main Module)
+ * 7. Customer Management (Separate Main Module)
+ * 8. Invoice Management
+ * 9. Payments & Banking (Customer Receipts, Cash & Bank, Bank Recon, Payment Reminders)
+ * 10. HR & Employee Management (Salary Advance strictly inside Payroll Management)
+ * 11. Finance & Accounting
+ * 12. GST & Compliance
+ * 13. Asset Management
+ * 14. Reports & Analytics
+ * 15. Operations & Desk
+ * 16. Settings
+ * =========================================================================
+ */
+export const SIDEBAR_NAVIGATION_CONFIG: NavSectionConfig[] = [
+  {
+    key: 'dashboard',
+    label: 'Dashboard',
+    icon: LayoutDashboard,
+    iconName: 'LayoutDashboard',
+    route: '/app/dashboard',
+    permissionKey: 'hr.view',
+  },
+  {
+    key: 'calendar-events',
+    label: 'Calendar & Events',
+    icon: Calendar,
+    iconName: 'Calendar',
+    route: '/app/calendar',
+    permissionKey: 'hr.view',
+  },
+  {
+    key: 'hr-management',
+    label: 'HR Management',
+    icon: UserCheck,
+    iconName: 'UserCheck',
+    permissionKey: 'hr.view',
+    children: [
+      { key: 'hr-dashboard', label: 'HR Dashboard', route: '/app/hr', icon: LayoutDashboard, permissionKey: 'hr.view' },
+      { key: 'hr-employees', label: 'Employee Management', route: '/app/hr/employees', icon: Users, permissionKey: 'hr.employees' },
+      { key: 'hr-attendance', label: 'Attendance & Shifts', route: '/app/hr/attendance', icon: CheckCircle, permissionKey: 'hr.attendance' },
+      { key: 'hr-leaves', label: 'Leave Management', route: '/app/hr/leaves', icon: Calendar, permissionKey: 'hr.attendance' },
+      { key: 'hr-payroll', label: 'Payroll Management', route: '/app/hr/payroll', icon: CreditCard, permissionKey: 'hr.payroll' },
+      { key: 'hr-recruitment', label: 'Recruitment & Onboarding', route: '/app/hr/recruitment', icon: Briefcase, permissionKey: 'hr.recruitment' },
+      { key: 'hr-expenses', label: 'Expense Claims & Advances', route: '/app/hr/expenses', icon: Receipt, permissionKey: 'hr.expenses' },
+      { key: 'hr-performance', label: 'Performance & KPI', route: '/app/hr/performance', icon: Target, permissionKey: 'hr.performance' },
+    ],
+  },
+
+  {
+    key: 'client-management',
+    label: 'Client Management',
+    icon: Building2,
+    iconName: 'Building2',
+    permissionKey: 'clients.view',
+    children: [
+      { key: 'client-dashboard', label: 'Client Dashboard', route: '/app/clients', icon: LayoutDashboard, permissionKey: 'clients.view' },
+      { key: 'clients-master', label: 'Clients Master', route: '/app/clients/master', icon: Users, permissionKey: 'clients.view' },
+      { key: 'client-enquiries', label: 'Enquiries', route: '/app/clients/enquiries', icon: MessageSquare, permissionKey: 'clients.view' },
+      { key: 'client-followups', label: 'Follow-ups & Communication', route: '/app/clients/followups', icon: PhoneCall, permissionKey: 'clients.view' },
+      { key: 'client-projects', label: 'Client Projects', route: '/app/clients/projects', icon: Briefcase, permissionKey: 'clients.projects' },
+      { key: 'project-tracking', label: 'Tasks & Milestones', route: '/app/clients/tracking', icon: TrendingUp, permissionKey: 'clients.projects' },
+      { key: 'client-payments', label: 'Client Payments', route: '/app/clients/payments', icon: CreditCard, permissionKey: 'clients.payments' },
+      { key: 'client-invoices', label: 'Invoices', route: '/app/clients/invoices', icon: FileText, permissionKey: 'clients.payments' },
+      { key: 'archived-projects', label: 'Archived Projects', route: '/app/clients/archived', icon: Archive, permissionKey: 'clients.projects' },
+      { key: 'client-reports', label: 'Client Reports', route: '/app/clients/reports', icon: BarChart3, permissionKey: 'clients.view' },
+    ],
+  },
+
+  {
+    key: 'project-operations',
+    label: 'Project & Operations',
+    icon: CheckSquare,
+    iconName: 'CheckSquare',
+    permissionKey: 'hr.view',
+    children: [
+      { key: 'project-dashboard', label: 'Project Dashboard', route: '/app/projects', icon: LayoutDashboard, permissionKey: 'clients.projects' },
+      { key: 'project-create', label: 'Create Project', route: '/app/projects/create', icon: FileText, permissionKey: 'clients.projects' },
+      { key: 'hr-tasks', label: 'Task Management', route: '/app/hr/tasks', icon: CheckSquare, permissionKey: 'hr.employees' },
+      { key: 'project-tracking', label: 'Project Tracking', route: '/app/clients/tracking', icon: TrendingUp, permissionKey: 'clients.projects' },
+      { key: 'project-milestones', label: 'Project Milestones', route: '/app/projects/milestones', icon: Target, permissionKey: 'clients.projects' },
+      { key: 'timesheets', label: 'Timesheet Management', route: '/app/projects/timesheets', icon: Clock, permissionKey: 'clients.projects' },
+      { key: 'resource-allocation', label: 'Resource Allocation', route: '/app/projects/resources', icon: Users, permissionKey: 'clients.projects' },
+      { key: 'project-documents', label: 'Project Documents', route: '/app/projects/documents', icon: FileText, permissionKey: 'clients.projects' },
+    ],
+  },
+
+  {
+    key: 'finance',
+    label: 'Finance',
+    icon: FileText,
+    iconName: 'FileText',
+    permissionKey: 'finance.view',
+    children: [
+      { key: 'invoicing-billing', label: 'Invoicing & Billing', route: '/app/finance/invoicing', icon: FileText, permissionKey: 'finance.view' },
+      { key: 'client-payments', label: 'Client Payments & Receipts', route: '/app/clients/payments', icon: CreditCard, permissionKey: 'clients.payments' },
+      { key: 'accounts-receivable', label: 'Accounts Receivable', route: '/app/finance/receivables', icon: TrendingUp, permissionKey: 'finance.view' },
+      { key: 'expense-management', label: 'Expense Management', route: '/app/finance/expenses', icon: Receipt, permissionKey: 'finance.view' },
+      { key: 'outstanding-payments', label: 'Outstanding Payments', route: '/app/finance/outstanding', icon: Clock, permissionKey: 'finance.view' },
+      { key: 'financial-reports', label: 'Financial Reports', route: '/app/finance/reports', icon: BarChart3, permissionKey: 'finance.view' },
+    ],
+  },
+
+  {
+    key: 'asset-management',
+    label: 'Asset Management',
+    icon: Cpu,
+    iconName: 'Cpu',
+    permissionKey: 'assets.view',
+    children: [
+      { key: 'hardware-assets', label: 'Hardware Assets', route: '/app/assets/hardware', icon: Cpu, permissionKey: 'assets.view' },
+      { key: 'software-licenses', label: 'Software & License Management', route: '/app/assets/software', icon: Layers, permissionKey: 'assets.view' },
+      { key: 'asset-assignment', label: 'Asset Assignment', route: '/app/assets/assignment', icon: Users, permissionKey: 'assets.view' },
+      { key: 'asset-maintenance', label: 'Maintenance & Warranty', route: '/app/assets/maintenance', icon: Wrench, permissionKey: 'assets.view' },
+    ],
+  },
+
+  {
+    key: 'reports-analytics',
+    label: 'Reports & Analytics',
+    icon: BarChart3,
+    iconName: 'BarChart3',
+    route: '/app/reports',
+    permissionKey: 'reports.view',
+  },
+
+  {
+    key: 'settings',
+    label: 'Settings',
+    icon: SlidersHorizontal,
+    iconName: 'SlidersHorizontal',
+    permissionKey: 'settings.view',
+    children: [
+      { key: 'set-org', label: 'Organization', children: [
+        { key: 'set-company', label: 'Company Profile', route: '/app/settings', icon: Briefcase, permissionKey: 'settings.company' },
+        { key: 'set-branches', label: 'Branch Management', route: '/app/settings/branches', icon: MapPin, permissionKey: 'settings.branches' },
+      ] },
+      { key: 'set-access', label: 'Access Control', children: [
+        { key: 'set-users', label: 'User Management', route: '/app/settings/users', icon: UserCheck, permissionKey: 'settings.users' },
+        { key: 'set-roles', label: 'Roles & Permissions', route: '/app/settings/roles', icon: ShieldAlert, permissionKey: 'settings.roles' },
+      ] },
+      { key: 'set-financial', label: 'Financial Configuration', children: [
+        { key: 'set-tax', label: 'Tax Settings (GST)', route: '/app/settings/tax', icon: Receipt, permissionKey: 'settings.tax' },
+        { key: 'set-payment', label: 'Payment Settings', route: '/app/settings/payments', icon: CreditCard, permissionKey: 'settings.payments' },
+      ] },
+      { key: 'set-system', label: 'System Configuration', children: [
+        { key: 'set-notifications', label: 'Notification Settings', route: '/app/settings/notifications', icon: MessageSquare, permissionKey: 'settings.notifications' },
+        { key: 'set-audit', label: 'Audit Logs', route: '/app/settings/audit-logs', icon: History, permissionKey: 'settings.audit' },
+      ] },
+    ],
+  },
+];
+
+/**
+ * Filter navigation items based on user role, granular permissions, dynamic applicability settings,
+ * and business type (Retail, Wholesale, IT Sales, Manufacturing).
+ */
+export const EMPLOYEE_SIDEBAR_NAVIGATION: NavSectionConfig[] = [
+  { key: 'emp-dashboard', label: 'Employee Dashboard', icon: LayoutDashboard, iconName: 'LayoutDashboard', route: '/app/employee/dashboard', permissionKey: 'hr.view' },
+  { key: 'emp-attendance', label: 'My Attendance & Shifts', icon: CheckCircle, iconName: 'CheckCircle', route: '/app/hr/attendance', permissionKey: 'hr.attendance' },
+  { key: 'emp-leaves', label: 'My Leave', icon: Calendar, iconName: 'Calendar', route: '/app/hr/leaves', permissionKey: 'hr.attendance' },
+  { key: 'emp-salary-finance', label: 'My Salary & Finance', icon: CreditCard, iconName: 'CreditCard', route: '/app/employee/salary-finance', permissionKey: 'hr.view' },
+  { key: 'emp-performance', label: 'My Performance & KPI', icon: Target, iconName: 'Target', route: '/app/hr/performance', permissionKey: 'hr.performance' },
+  { key: 'emp-projects-tasks', label: 'My Projects & Tasks', icon: Briefcase, iconName: 'Briefcase', route: '/app/employee/projects-tasks', permissionKey: 'hr.employees' },
+  { key: 'emp-assets', label: 'My Assigned Assets', icon: Cpu, iconName: 'Cpu', route: '/app/employee/assets', permissionKey: 'hr.view' },
+  { key: 'emp-notifications', label: 'My Notifications', icon: Bell, iconName: 'Bell', route: '/app/employee/notifications', permissionKey: 'hr.view' },
+  { key: 'emp-support', label: 'Help & Support', icon: HelpCircle, iconName: 'HelpCircle', route: '/app/employee/support', permissionKey: 'hr.view' },
+];
+
+export function getFilteredNavigation(userRole?: string, userPermissions?: string[]): NavSectionConfig[] {
+  let effectiveRole = userRole;
+  try { const r = localStorage.getItem("erp_it_active_role"); if (r) effectiveRole = r; } catch {}
+  userRole = effectiveRole;
+  const roleNorm = (userRole || '').trim().toLowerCase();
+
+  if (roleNorm === 'employee') {
+    return EMPLOYEE_SIDEBAR_NAVIGATION;
+  }
+
+  const ROLE_ALLOWED_KEYS: Record<string, string[]> = {
+    'hr manager': ['hr-dashboard', 'hr-employees', 'hr-attendance', 'hr-leaves', 'hr-payroll', 'hr-recruitment', 'hr-expenses', 'hr-performance'],
+    'hr executive': ['hr-dashboard', 'hr-employees', 'hr-attendance', 'hr-leaves', 'hr-recruitment'],
+    'project manager': ['clients-master', 'client-projects', 'project-tracking', 'hr-tasks', 'project-milestones', 'resource-allocation', 'client-payments'],
+    'project team member': ['hr-tasks', 'project-milestones'],
+    'finance manager': ['client-payments', 'hr-payroll', 'hr-expenses', 'set-tax', 'set-payment'],
+    'accounts executive': ['client-payments'],
+    'client relationship manager': ['client-dashboard', 'clients-master', 'client-projects', 'project-tracking', 'client-payments'],
+    'employee': ['hr-attendance', 'hr-leaves', 'hr-tasks'],
+  };
+
+  const dynamicKeys = roleService.getAllowedSidebarKeysForRole(userRole);
+  if (dynamicKeys) {
+    const allowed = new Set(dynamicKeys);
+    return SIDEBAR_NAVIGATION_CONFIG.map((sec) => {
+      if (!sec.children) {
+        return allowed.has(sec.key) ? sec : null;
+      }
+      const filteredChildren = sec.children
+        .map((child) => {
+          if (child.children) {
+            const nested = child.children.filter((n) => allowed.has(n.key));
+            return nested.length > 0 ? { ...child, children: nested } : null;
+          }
+          return allowed.has(child.key) ? child : null;
+        })
+        .filter(Boolean) as NavItemConfig[];
+      return filteredChildren.length > 0 ? { ...sec, children: filteredChildren } : null;
+    }).filter(Boolean) as NavSectionConfig[];
+  }
+
+  if (roleNorm && ROLE_ALLOWED_KEYS[roleNorm]) {
+    const allowed = new Set(ROLE_ALLOWED_KEYS[roleNorm]);
+    return SIDEBAR_NAVIGATION_CONFIG.map((sec) => {
+      const filteredChildren = (sec.children || [])
+        .map((child) => {
+          if (child.children) {
+            const nested = child.children.filter((n) => allowed.has(n.key));
+            return nested.length > 0 ? { ...child, children: nested } : null;
+          }
+          return allowed.has(child.key) ? child : null;
+        })
+        .filter(Boolean) as NavItemConfig[];
+      return filteredChildren.length > 0 ? { ...sec, children: filteredChildren } : null;
+    }).filter(Boolean) as NavSectionConfig[];
+  }
+
+  // Read business type from storage or selected company
+  let activeBusinessType = 'Complete';
+  try {
+    const stored = localStorage.getItem('universal_erp_selected_business_type');
+    if (stored) {
+      activeBusinessType = stored;
+    } else {
+      const compId = localStorage.getItem('universal_erp_company_id_v2');
+      const compsStr = localStorage.getItem('universal_erp_companies_v2');
+      if (compsStr) {
+        const comps = JSON.parse(compsStr);
+        const comp = comps.find((c: any) => c.id === compId) || comps[0];
+        const bType = (comp?.businessType || '').toLowerCase();
+        if (bType.includes('retail')) activeBusinessType = 'Retail';
+        else if (bType.includes('wholesale')) activeBusinessType = 'Wholesale';
+        else if (bType.includes('manufacturing')) activeBusinessType = 'Manufacturing';
+        else if (bType.includes('it')) activeBusinessType = 'IT Sales';
+      }
+    }
+  } catch {
+    // fallback
+  }
+
+  // Read GST dynamic module toggles from storage
+  let isEInvoiceOn = false;
+  let isEWayBillOn = true;
+  try {
+    const einv = localStorage.getItem('erp_gst_einvoice_applicable');
+    if (einv !== null) isEInvoiceOn = JSON.parse(einv);
+
+    const eway = localStorage.getItem('erp_gst_eway_applicable');
+    if (eway !== null) {
+      isEWayBillOn = JSON.parse(eway);
+    } else {
+      isEWayBillOn = !activeBusinessType.toLowerCase().includes('retail');
+    }
+  } catch {
+    // fallback
+  }
+
+  const applyBusinessAndGstFilters = (sections: NavSectionConfig[]): NavSectionConfig[] => {
+    const bTypeLower = activeBusinessType.toLowerCase();
+
+    return sections
+      .filter((sec) => {
+        // Manufacturing section is permanently removed per user request
+        if (sec.key === 'manufacturing-management') {
+          return false;
+        }
+
+        return true;
+      })
+      .map((sec) => {
+        if (!sec.children) return sec;
+
+        // Dynamic child filtering per business type:
+        let filteredChildren = sec.children;
+
+        if (sec.key === 'sales-management') {
+          if (bTypeLower.includes('wholesale')) {
+            // Wholesale prioritizes quotations, bulk orders, invoices, receipts; hide POS
+            filteredChildren = filteredChildren.filter((ch) => ch.key !== 'sales-pos');
+          }
+        }
+
+        if (sec.key === 'gst-compliance') {
+          filteredChildren = filteredChildren.filter((ch) => {
+            if (ch.key === 'gst-einvoice' && !isEInvoiceOn) return false;
+            if (ch.key === 'gst-ewaybill' && !isEWayBillOn) return false;
+            return true;
+          });
+        }
+
+        return { ...sec, children: filteredChildren };
+      })
+      .filter((sec) => !sec.children || sec.children.length > 0);
+  };
+
+  // Super Admins or Admins have access to permitted modules
+  if (!userRole || userRole === 'SUPER_ADMIN' || userRole === 'Admin') {
+    return applyBusinessAndGstFilters(SIDEBAR_NAVIGATION_CONFIG);
+  }
+
+  // Filter based on assigned permission keys if available
+  if (userPermissions && userPermissions.length > 0) {
+    const roleFiltered = SIDEBAR_NAVIGATION_CONFIG.filter((section) => {
+      if (section.permissionKey && !userPermissions.includes(section.permissionKey)) {
+        return false;
+      }
+      return true;
+    }).map((section) => {
+      if (!section.children) return section;
+      const validChildren = section.children.filter((item) => {
+        return !item.permissionKey || userPermissions.includes(item.permissionKey);
+      });
+      return { ...section, children: validChildren };
+    }).filter((section) => !section.children || section.children.length > 0);
+
+    return applyBusinessAndGstFilters(roleFiltered);
+  }
+
+  return applyBusinessAndGstFilters(SIDEBAR_NAVIGATION_CONFIG);
+}

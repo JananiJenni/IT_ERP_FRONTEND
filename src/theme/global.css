@@ -1,0 +1,359 @@
+:root {
+  --erp-sidebar-bg: #0b1b3f;
+  --erp-canvas-bg: #f4f6fb;
+  --erp-card-bg: #FFFFFF;
+  --erp-primary: #2f5bea;
+  --erp-primary-hover: #2347c9;
+  --erp-primary-gradient: linear-gradient(135deg, #3b68f0 0%, #1d4ed8 100%);
+  --erp-primary-text: #0b1b3f;
+  --erp-secondary-text: #64748b;
+  --erp-border: #e6eaf2;
+}
+
+html,
+body,
+#root {
+  width: 100% !important;
+  max-width: 100% !important;
+  height: 100vh !important;
+  max-height: 100vh !important;
+  overflow: hidden !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background-color: #FFFFFF !important;
+  color: #1E1B4B;
+  font-family: 'Inter', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif !important;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Fullscreen App Layout */
+.erp-app-frame {
+  height: 100vh;
+  max-height: 100vh;
+  width: 100vw;
+  max-width: 100vw;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.erp-inner-window {
+  width: 100%;
+  height: 100vh;
+  max-height: 100vh;
+  display: flex;
+  background-color: #FFFFFF;
+  overflow: hidden;
+}
+
+/* Modern Soft-Rounded Buttons with Subtle Shadow */
+.ant-btn:not(.ant-btn-link):not(.ant-btn-text) {
+  border-radius: 10px !important;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+.ant-btn:not(.ant-btn-link):not(.ant-btn-text):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+}
+
+.ant-btn-link,
+.ant-btn-text {
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+.ant-btn-link:hover,
+.ant-btn-text:hover {
+  box-shadow: none !important;
+  transform: none !important;
+  background: transparent !important;
+}
+
+.ant-btn-primary {
+  box-shadow: 0 6px 20px rgba(110, 86, 207, 0.35) !important;
+}
+
+.ant-btn-primary:hover {
+  box-shadow: 0 8px 25px rgba(110, 86, 207, 0.45) !important;
+}
+
+/* Clean, Modern Input Boxes with Subtle Gray Border */
+.ant-input,
+.ant-input-affix-wrapper {
+  border-color: #E2E8F0 !important;
+  border-width: 1px !important;
+  border-radius: 8px !important;
+  background-color: #FFFFFF !important;
+  color: #1E293B !important;
+  transition: all 0.2s ease !important;
+}
+
+.ant-input:hover,
+.ant-input-affix-wrapper:hover {
+  border-color: #CBD5E1 !important;
+}
+
+.ant-input:focus,
+.ant-input-affix-wrapper:focus,
+.ant-input-affix-wrapper-focused {
+  border-color: #6D28D9 !important;
+  box-shadow: 0 0 0 3px rgba(109, 40, 217, 0.1) !important;
+}
+
+.ant-select-selector {
+  border-color: #E2E8F0 !important;
+  border-radius: 8px !important;
+}
+
+.ant-select:hover .ant-select-selector {
+  border-color: #CBD5E1 !important;
+}
+
+.ant-select-focused .ant-select-selector {
+  border-color: #6D28D9 !important;
+  box-shadow: 0 0 0 3px rgba(109, 40, 217, 0.1) !important;
+}
+
+::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+::-webkit-scrollbar-track {
+  background: transparent !important;
+}
+::-webkit-scrollbar-thumb {
+  background: transparent !important;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: transparent !important;
+}
+
+/* Ant Design Table Wrapper Shadow & Modern Card Styling */
+.ant-table-wrapper {
+  background: #ffffff;
+  border-radius: 16px !important;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06), 0 2px 8px rgba(15, 23, 42, 0.04) !important;
+  border: 1px solid rgba(226, 232, 240, 0.8) !important;
+  padding: 10px 14px !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin-bottom: 8px !important;
+}
+
+.ant-table-wrapper .ant-table {
+  background: transparent !important;
+  width: 100% !important;
+}
+
+.ant-table-wrapper .ant-table-pagination {
+  margin: 12px 0 0 0 !important;
+  padding-bottom: 0 !important;
+}
+
+/* Global Ant Design Card Modern Box Shadow Styling */
+.ant-card {
+  border-radius: 16px !important;
+  background: #ffffff !important;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08), 0 2px 8px rgba(15, 23, 42, 0.04) !important;
+  border: 1px solid rgba(226, 232, 240, 0.8) !important;
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+.ant-card:hover {
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.12), 0 4px 12px rgba(15, 23, 42, 0.06) !important;
+}
+
+/* Ensure nested tables inside Cards don't double up shadows */
+.ant-card .ant-table-wrapper {
+  box-shadow: none !important;
+  border: none !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+}
+
+.ant-table-thead > tr > th,
+.ant-table-tbody > tr > td {
+  vertical-align: middle !important;
+}
+
+.ant-table-cell {
+  vertical-align: middle !important;
+}
+
+/* Smooth horizontal scrollbar in ant-table:
+   Only .ant-table-content or .ant-table-body should scroll horizontally, NEVER .ant-table-container.
+   Allowing .ant-table-container to have overflow-x creates an unwanted horizontal scrollbar AT THE TOP of the table.
+*/
+.ant-table-container {
+  overflow-x: hidden !important;
+}
+
+.ant-table-content,
+.ant-table-body {
+  overflow-x: auto !important;
+}
+
+/* Product Master & ERP Table Cell Vertical Alignment & Spacing */
+.product-master-table .ant-table-thead > tr > th {
+  background: #F8FAFC !important;
+  color: #475569 !important;
+  font-weight: 700 !important;
+  font-size: 12px !important;
+  padding: 12px 14px !important;
+  border-bottom: 1px solid #E2E8F0 !important;
+  white-space: nowrap !important;
+}
+
+.product-master-table .ant-table-tbody > tr > td {
+  padding: 12px 14px !important;
+  vertical-align: middle !important;
+  border-bottom: 1px solid #F1F5F9 !important;
+}
+
+.product-master-table .ant-table-tbody > tr:hover > td {
+  background: #FAF8FF !important;
+}
+
+/* Tax Configuration Table Alignment */
+.tax-config-table .ant-table-thead > tr > th {
+  background: #F8FAFC !important;
+  color: #475569 !important;
+  font-weight: 700 !important;
+  font-size: 12.5px !important;
+  padding: 12px 14px !important;
+  border-bottom: 1px solid #E2E8F0 !important;
+}
+
+.tax-config-table .ant-table-tbody > tr > td {
+  padding: 14px 14px !important;
+  vertical-align: middle !important;
+  border-bottom: 1px solid #F1F5F9 !important;
+}
+
+.tax-config-table .ant-table-tbody > tr:hover > td {
+  background: #FAF8FF !important;
+}
+
+/* Ensure smooth scrolling across the app */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(110, 86, 207, 0.3) transparent;
+}
+
+/* Responsive grid for Enterprise 10 KPI Cards: 4 on Desktop (25%), 2 on Tablet (50%), 1 on Mobile (100%) */
+@media (min-width: 1200px) {
+  .erp-kpi-col-4 {
+    flex: 0 0 25% !important;
+    max-width: 25% !important;
+  }
+}
+@media (min-width: 768px) and (max-width: 1199px) {
+  .erp-kpi-col-4 {
+    flex: 0 0 50% !important;
+    max-width: 50% !important;
+  }
+}
+@media (max-width: 767px) {
+  .erp-kpi-col-4 {
+    flex: 0 0 100% !important;
+    max-width: 100% !important;
+  }
+}
+
+/* Ant Design Dark Menu Overrides for Vibrant Royal Violet Sidebar */
+.erp-dark-sidebar .ant-menu-dark {
+  background: transparent !important;
+}
+
+.erp-dark-sidebar .ant-menu-dark .ant-menu-sub {
+  background: rgba(18, 7, 40, 0.45) !important;
+  border-radius: 12px !important;
+  padding: 4px 0 !important;
+  margin: 3px 0 6px 0 !important;
+}
+
+.erp-dark-sidebar .ant-menu-dark .ant-menu-item,
+.erp-dark-sidebar .ant-menu-dark .ant-menu-submenu-title {
+  margin: 3px 0 !important;
+  border-radius: 10px !important;
+  color: #DDD6FE !important;
+  font-weight: 500 !important;
+  font-size: 13.5px !important;
+  transition: all 0.2s ease !important;
+  padding-right: 32px !important;
+  overflow: visible !important;
+  height: 40px !important;
+  line-height: 40px !important;
+}
+
+.erp-dark-sidebar .ant-menu-submenu-arrow {
+  right: 12px !important;
+  color: #A78BFA !important;
+}
+
+.erp-dark-sidebar .ant-menu-submenu-title .ant-menu-title-content {
+  padding-right: 8px !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+.erp-dark-sidebar .ant-menu-submenu-arrow {
+  right: 12px !important;
+}
+
+.erp-dark-sidebar .ant-menu-dark .ant-menu-item:hover,
+.erp-dark-sidebar .ant-menu-dark .ant-menu-submenu-title:hover {
+  background: rgba(59, 130, 246, 0.18) !important;
+  color: #FFFFFF !important;
+}
+
+/* Active Selected Item - Royal Blue Gradient Pill */
+.erp-dark-sidebar .ant-menu-dark .ant-menu-item-selected {
+  background: linear-gradient(135deg, #3b68f0 0%, #1d4ed8 100%) !important;
+  color: #FFFFFF !important;
+  font-weight: 700 !important;
+  box-shadow: 0 4px 14px rgba(29, 78, 216, 0.4), inset 0 1px 1px rgba(255, 255, 255, 0.3) !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+}
+
+.erp-dark-sidebar .ant-menu-dark .ant-menu-submenu-selected > .ant-menu-submenu-title {
+  color: #FFFFFF !important;
+  font-weight: 700 !important;
+}
+
+.erp-dark-sidebar .ant-menu-dark .ant-menu-submenu-open > .ant-menu-submenu-title {
+  color: #FFFFFF !important;
+  font-weight: 600 !important;
+  background: rgba(59, 130, 246, 0.12) !important;
+}
+
+/* Submenu Child Indentation & Visual Hierarchy */
+.erp-dark-sidebar .ant-menu-sub .ant-menu-item {
+  padding-left: 36px !important;
+  height: 36px !important;
+  line-height: 36px !important;
+  font-size: 13px !important;
+  color: #bfdbfe !important;
+  margin: 2px 4px !important;
+}
+
+.erp-dark-sidebar .ant-menu-sub .ant-menu-item:hover {
+  color: #FFFFFF !important;
+  background: rgba(47, 91, 234, 0.28) !important;
+}
+
+.erp-dark-sidebar .ant-menu-sub .ant-menu-item-selected {
+  background: linear-gradient(135deg, #3b68f0 0%, #1d4ed8 100%) !important;
+  color: #FFFFFF !important;
+  font-weight: 700 !important;
+}
+
