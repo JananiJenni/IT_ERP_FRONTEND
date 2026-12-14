@@ -1292,125 +1292,184 @@ export const PayrollManagementPage: React.FC = () => {
         ]}
         width={650}
       >
-        {selectedPayslip && (
-          <div style={{ padding: '10px 0' }}>
-            <div
-              style={{
-                textAlign: 'center',
-                padding: '20px 22px',
-                borderRadius: 16,
-                background: 'linear-gradient(135deg, #0F295C 0%, #1D4ED8 100%)',
-                color: '#FFFFFF',
-                marginBottom: 14,
-                boxShadow: '0 10px 24px rgba(15, 41, 92, 0.22)',
-              }}
-            >
-              <h3 style={{ margin: 0, color: '#FFFFFF', fontWeight: 800, letterSpacing: '0.6px', fontSize: 18 }}>
-                IT ERP SOLUTIONS PVT. LTD.
-              </h3>
-              <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.82)', marginTop: 3 }}>
-                Software & IT Services • 42 Commercial Axis, Mount Road, Chennai - 600002
+        {selectedPayslip && (() => {
+          const gross = selectedPayslip.grossSalary || (selectedPayslip.basicSalary + selectedPayslip.hra + selectedPayslip.allowances + selectedPayslip.overtime + selectedPayslip.bonus);
+          const totalDed = selectedPayslip.totalDeductions || (selectedPayslip.pfDeduction + selectedPayslip.esiDeduction + selectedPayslip.taxDeduction + selectedPayslip.advanceDeduction + selectedPayslip.otherDeductions);
+          const lineItems = [
+            { desc: 'Basic Salary', type: 'Earning', amt: selectedPayslip.basicSalary, isDed: false },
+            { desc: 'House Rent Allowance (HRA)', type: 'Earning', amt: selectedPayslip.hra, isDed: false },
+            { desc: 'Special & Conveyance Allowances', type: 'Earning', amt: selectedPayslip.allowances, isDed: false },
+            ...(selectedPayslip.overtime > 0 ? [{ desc: 'Approved Overtime Pay', type: 'Earning', amt: selectedPayslip.overtime, isDed: false }] : []),
+            ...(selectedPayslip.bonus > 0 ? [{ desc: 'Performance Bonus / Incentive', type: 'Earning', amt: selectedPayslip.bonus, isDed: false }] : []),
+            { desc: 'Provident Fund (PF)', type: 'Deduction', amt: selectedPayslip.pfDeduction, isDed: true },
+            ...(selectedPayslip.esiDeduction > 0 ? [{ desc: 'Employee State Insurance (ESI)', type: 'Deduction', amt: selectedPayslip.esiDeduction, isDed: true }] : []),
+            { desc: 'Income Tax (TDS)', type: 'Deduction', amt: selectedPayslip.taxDeduction, isDed: true },
+            ...(selectedPayslip.advanceDeduction > 0 ? [{ desc: 'Salary Advance / Loan Recovery', type: 'Deduction', amt: selectedPayslip.advanceDeduction, isDed: true }] : []),
+            ...(selectedPayslip.otherDeductions > 0 ? [{ desc: 'Other Approved Deductions', type: 'Deduction', amt: selectedPayslip.otherDeductions, isDed: true }] : []),
+          ];
+
+          return (
+            <div style={{ background: '#F8FAFC', borderRadius: 14, overflow: 'hidden', border: '1px solid #E2E8F0' }}>
+              {/* Top Curved Navy/Royal Blue Header */}
+              <div
+                style={{
+                  background: 'linear-gradient(135deg, #2B4284 0%, #3B5298 100%)',
+                  color: '#FFFFFF',
+                  padding: '22px 24px 44px',
+                  borderBottomLeftRadius: 28,
+                  borderBottomRightRadius: 28,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
+                  <div>
+                    <div style={{ fontSize: 18, fontWeight: 800, letterSpacing: '0.6px' }}>IT ERP SOLUTIONS</div>
+                    <div style={{ fontSize: 10.5, opacity: 0.8, letterSpacing: '0.8px' }}>SOFTWARE & IT SERVICES</div>
+                  </div>
+                  <div style={{ textAlign: 'right', fontSize: 11.5, opacity: 0.9 }}>
+                    <div style={{ fontWeight: 700, marginBottom: 2 }}>CONTACT</div>
+                    <div>42 Commercial Axis, Mount Road, Chennai</div>
+                    <div>hr@iterpsolutions.com</div>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 18, flexWrap: 'wrap', gap: 12 }}>
+                  <div>
+                    <div style={{ fontSize: 11, opacity: 0.78 }}>Payslip to</div>
+                    <div style={{ fontSize: 15, fontWeight: 800 }}>{selectedPayslip.name} ({selectedPayslip.empId})</div>
+                    <div style={{ fontSize: 12, opacity: 0.88 }}>{selectedPayslip.department}</div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 24, fontSize: 12 }}>
+                    <div>
+                      <div style={{ opacity: 0.78, fontSize: 11 }}>Pay Period</div>
+                      <div style={{ fontWeight: 700 }}>{selectedPayslip.month}</div>
+                    </div>
+                    <div>
+                      <div style={{ opacity: 0.78, fontSize: 11 }}>Entry Mode</div>
+                      <div style={{ fontWeight: 700 }}>{selectedPayslip.entryType}</div>
+                    </div>
+                  </div>
+                </div>
               </div>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 12 }}>
-                <span style={{ fontWeight: 700, fontSize: 12, background: 'rgba(255,255,255,0.18)', padding: '4px 14px', borderRadius: 20 }}>
-                  PAYSLIP FOR {selectedPayslip.month.toUpperCase()}
-                </span>
-                <Tag color={selectedPayslip.entryType === 'Manual Entry' ? 'blue' : 'cyan'} style={{ margin: 0, fontWeight: 700, borderRadius: 20 }}>
-                  {selectedPayslip.entryType}
-                </Tag>
+
+              {/* Floating White Table Header Card */}
+              <div style={{ padding: '0 20px', marginTop: -24 }}>
+                <div
+                  style={{
+                    background: '#FFFFFF',
+                    borderRadius: 12,
+                    padding: '12px 16px',
+                    boxShadow: '0 6px 18px rgba(15, 23, 42, 0.08)',
+                    display: 'grid',
+                    gridTemplateColumns: '44px 1fr 90px 110px',
+                    fontSize: 11.5,
+                    fontWeight: 800,
+                    color: '#334155',
+                    letterSpacing: '0.4px',
+                  }}
+                >
+                  <span>NO.</span>
+                  <span>COMPONENT DESCRIPTION</span>
+                  <span>TYPE</span>
+                  <span style={{ textAlign: 'right' }}>AMOUNT</span>
+                </div>
+              </div>
+
+              {/* Itemized Rows */}
+              <div style={{ padding: '12px 36px 8px' }}>
+                {lineItems.map((item, idx) => (
+                  <div
+                    key={item.desc}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '44px 1fr 90px 110px',
+                      padding: '7px 0',
+                      fontSize: 12.5,
+                      borderBottom: '1px solid #EEF2F6',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <span style={{ color: '#64748B', fontWeight: 600 }}>{idx + 1}.</span>
+                    <span style={{ color: '#0F172A', fontWeight: 600 }}>{item.desc}</span>
+                    <span>
+                      <Tag color={item.isDed ? 'red' : 'blue'} style={{ margin: 0, fontSize: 10.5, borderRadius: 6 }}>
+                        {item.type}
+                      </Tag>
+                    </span>
+                    <span style={{ textAlign: 'right', fontWeight: 700, color: item.isDed ? '#EF4444' : '#0F172A' }}>
+                      {item.isDed ? `-₹${item.amt.toLocaleString()}` : `₹${item.amt.toLocaleString()}`}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Bottom Two-Column Summary */}
+              <div style={{ padding: '14px 24px 18px' }}>
+                <Row gutter={16} align="bottom">
+                  <Col xs={24} sm={13}>
+                    <div style={{ border: '1px solid #CBD5E1', borderRadius: 12, padding: '12px 14px', background: '#FFFFFF', fontSize: 11.5 }}>
+                      <div style={{ fontWeight: 800, color: '#1E293B', marginBottom: 6 }}>PAYMENT METHOD</div>
+                      <div style={{ color: '#475569' }}>Mode: <strong>NEFT Bank Transfer</strong></div>
+                      <div style={{ color: '#475569' }}>Account Name: <strong>{selectedPayslip.name}</strong></div>
+                      <div style={{ fontWeight: 800, color: '#1E293B', marginTop: 10, marginBottom: 4 }}>NOTES & REMARKS</div>
+                      <div style={{ color: '#64748B' }}>
+                        {selectedPayslip.remarks || 'Salary credited as per approved monthly payroll cycle and company policy.'}
+                      </div>
+                    </div>
+                  </Col>
+                  <Col xs={24} sm={11}>
+                    <div style={{ paddingLeft: 6 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 6 }}>
+                        <span style={{ color: '#64748B' }}>Gross Earnings</span>
+                        <strong>₹{gross.toLocaleString()}</strong>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 10 }}>
+                        <span style={{ color: '#64748B' }}>Total Deductions</span>
+                        <strong style={{ color: '#EF4444' }}>-₹{totalDed.toLocaleString()}</strong>
+                      </div>
+                      <div
+                        style={{
+                          background: 'linear-gradient(135deg, #2B4284 0%, #3B5298 100%)',
+                          color: '#FFFFFF',
+                          borderRadius: 10,
+                          padding: '10px 14px',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          fontWeight: 800,
+                          fontSize: 14,
+                        }}
+                      >
+                        <span>Net Payable</span>
+                        <span>₹{selectedPayslip.netPayable.toLocaleString()}</span>
+                      </div>
+                      <div style={{ textAlign: 'center', marginTop: 18, borderTop: '1px solid #CBD5E1', paddingTop: 4, fontSize: 11, color: '#64748B' }}>
+                        Authorised Signatory
+                      </div>
+                    </div>
+                  </Col>
+                </Row>
+              </div>
+
+              {/* Bottom Curved Navy Footer Pill */}
+              <div style={{ padding: '0 24px' }}>
+                <div
+                  style={{
+                    background: 'linear-gradient(135deg, #2B4284 0%, #3B5298 100%)',
+                    color: '#FFFFFF',
+                    textAlign: 'center',
+                    padding: '8px 16px',
+                    borderTopLeftRadius: 16,
+                    borderTopRightRadius: 16,
+                    fontSize: 11,
+                    fontWeight: 600,
+                  }}
+                >
+                  Thank you for your contribution • IT ERP Solutions Pvt. Ltd.
+                </div>
               </div>
             </div>
-            <div style={{ backgroundColor: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 12, padding: '12px 16px', marginBottom: 14 }}>
-              <Row gutter={[16, 8]}>
-                <Col span={12}><Text type="secondary">Employee ID:</Text> <strong>{selectedPayslip.empId}</strong></Col>
-                <Col span={12}><Text type="secondary">Employee Name:</Text> <strong>{selectedPayslip.name}</strong></Col>
-                <Col span={12}><Text type="secondary">Department:</Text> <span>{selectedPayslip.department}</span></Col>
-                <Col span={12}><Text type="secondary">Payment Mode:</Text> <span>NEFT Bank Transfer</span></Col>
-              </Row>
-            </div>
-            <Row gutter={16}>
-              <Col span={12}>
-                <div style={{ backgroundColor: '#F0FDF4', border: '1px solid #BBF7D0', borderRadius: 12, padding: '12px 14px', height: '100%' }}>
-                <div style={{ fontWeight: 800, marginBottom: 8, color: '#059669', fontSize: 12.5 }}>EARNINGS</div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                  <span>Basic Salary:</span> <strong>₹{selectedPayslip.basicSalary.toLocaleString()}</strong>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                  <span>HRA:</span> <strong>₹{selectedPayslip.hra.toLocaleString()}</strong>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                  <span>Allowances:</span> <strong>₹{selectedPayslip.allowances.toLocaleString()}</strong>
-                </div>
-                {selectedPayslip.overtime > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                    <span>Overtime Pay:</span> <strong>₹{selectedPayslip.overtime.toLocaleString()}</strong>
-                  </div>
-                )}
-                {selectedPayslip.bonus > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                    <span>Bonus / Incentive:</span> <strong>₹{selectedPayslip.bonus.toLocaleString()}</strong>
-                  </div>
-                )}
-                <Divider style={{ margin: '6px 0' }} />
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: '#1E293B' }}>
-                  <span>Gross Earnings:</span> <strong>₹{(selectedPayslip.grossSalary || (selectedPayslip.basicSalary + selectedPayslip.hra + selectedPayslip.allowances)).toLocaleString()}</strong>
-                </div>
-                </div>
-              </Col>
-              <Col span={12}>
-                <div style={{ backgroundColor: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 12, padding: '12px 14px', height: '100%' }}>
-                <div style={{ fontWeight: 800, marginBottom: 8, color: '#DC2626', fontSize: 12.5 }}>DEDUCTIONS</div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                  <span>Provident Fund (PF):</span> <strong>₹{selectedPayslip.pfDeduction.toLocaleString()}</strong>
-                </div>
-                {selectedPayslip.esiDeduction > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                    <span>ESI:</span> <strong>₹{selectedPayslip.esiDeduction.toLocaleString()}</strong>
-                  </div>
-                )}
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                  <span>Income Tax (TDS):</span> <strong>₹{selectedPayslip.taxDeduction.toLocaleString()}</strong>
-                </div>
-                {selectedPayslip.advanceDeduction > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                    <span>Advance / Loan EMI:</span> <strong>₹{selectedPayslip.advanceDeduction.toLocaleString()}</strong>
-                  </div>
-                )}
-                {selectedPayslip.otherDeductions > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                    <span>Other Deductions:</span> <strong>₹{selectedPayslip.otherDeductions.toLocaleString()}</strong>
-                  </div>
-                )}
-                <Divider style={{ margin: '6px 0' }} />
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: '#EF4444' }}>
-                  <span>Total Deductions:</span> <strong>-₹{(selectedPayslip.totalDeductions || (selectedPayslip.pfDeduction + selectedPayslip.taxDeduction)).toLocaleString()}</strong>
-                </div>
-                              </div>
-              </Col>
-            </Row>
-            <Divider style={{ margin: '12px 0' }} />
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                fontSize: 16,
-                fontWeight: 800,
-                padding: '10px 14px',
-                backgroundColor: '#F0FDF4',
-                borderRadius: 8,
-                border: '1px solid #BBF7D0',
-              }}
-            >
-              <span>NET PAYABLE SALARY:</span>
-              <span style={{ color: '#059669', fontSize: 18 }}>₹{selectedPayslip.netPayable.toLocaleString()}</span>
-            </div>
-            {selectedPayslip.remarks && (
-              <div style={{ marginTop: 10, fontSize: 12, color: '#64748B' }}>
-                <strong>Remarks:</strong> {selectedPayslip.remarks}
-              </div>
-            )}
-          </div>
-        )}
+          );
+        })()}
       </Modal>
     </div>
   );

@@ -442,16 +442,6 @@ export const EmployeeLeavePage: React.FC = () => {
         </Card>
       )}
 
-      {!apiConnected && (
-        <Alert
-          type="info"
-          showIcon
-          title="Policy-Calculated Leave Ledger (Frontend Mode)"
-          description="Remaining balances are calculated dynamically from entitlement + accrued - approved used (pending requests are tracked separately without double deduction)."
-          style={{ borderRadius: 12 }}
-        />
-      )}
-
       <Row gutter={[14, 14]}>
         <Col xs={24} sm={12} lg={6}>
           <Card variant="borderless" className="reports-kpi-card">

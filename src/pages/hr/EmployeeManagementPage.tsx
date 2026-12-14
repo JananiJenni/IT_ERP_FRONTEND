@@ -710,26 +710,6 @@ export const EmployeeManagementPage: React.FC = () => {
         extra={
           <Space wrap size={[8, 8]}>
             <Button
-              icon={<Clock size={15} />}
-              onClick={() => navigate('/app/hr/attendance')}
-              style={{ fontWeight: 650, borderRadius: 8 }}
-            >
-              Attendance Desk
-            </Button>
-            <Button
-              icon={<CreditCard size={15} color="#4F46E5" />}
-              onClick={() => handleOpenSalaryModal()}
-              style={{
-                borderRadius: 8,
-                fontWeight: 700,
-                color: '#4F46E5',
-                borderColor: '#C7D2FE',
-                backgroundColor: '#EEF2FF',
-              }}
-            >
-              Manual Salary Entry
-            </Button>
-            <Button
               icon={<Download size={15} />}
               onClick={() => message.success('Employee master roster exported successfully')}
               style={{ borderRadius: 8 }}
@@ -767,7 +747,7 @@ export const EmployeeManagementPage: React.FC = () => {
             }}
           >
             <Statistic
-              title={<span style={{ fontSize: 13, color: '#5B21B6', fontWeight: 700 }}>Total Workforce</span>}
+              title={<span style={{ fontSize: 13, color: '#5B21B6', fontWeight: 700 }}>Total Employees</span>}
               value={employees.length}
               prefix={<Users size={18} color="#6E56CF" style={{ marginRight: 6 }} />}
               valueStyle={{ fontWeight: 800, color: '#4C1D95' }}
@@ -786,7 +766,7 @@ export const EmployeeManagementPage: React.FC = () => {
             }}
           >
             <Statistic
-              title={<span style={{ fontSize: 13, color: '#065F46', fontWeight: 700 }}>Active Personnel</span>}
+              title={<span style={{ fontSize: 13, color: '#065F46', fontWeight: 700 }}>Active Employees</span>}
               value={employees.filter((e) => e.status === 'Active').length}
               prefix={<CheckCircle size={18} color="#10B981" style={{ marginRight: 6 }} />}
               valueStyle={{ fontWeight: 800, color: '#047857' }}
@@ -795,7 +775,6 @@ export const EmployeeManagementPage: React.FC = () => {
         </Col>
         <Col xs={12} sm={6}>
           <div
-
             style={{
               padding: '20px 24px',
               borderRadius: 16,
@@ -805,16 +784,23 @@ export const EmployeeManagementPage: React.FC = () => {
             }}
           >
             <Statistic
-              title={<span style={{ fontSize: 13, color: '#1E40AF', fontWeight: 700 }}>Total Active Tasks</span>}
-              value={tasks.filter((t) => t.status !== 'Completed').length}
-              prefix={<CheckSquare size={18} color="#3B82F6" style={{ marginRight: 6 }} />}
+              title={<span style={{ fontSize: 13, color: '#1E40AF', fontWeight: 700 }}>On Probation</span>}
+              value={employees.filter((e: any) => {
+                const st = String(e.status || '').toLowerCase();
+                if (st === 'probation' || st === 'on probation') return true;
+                if (e.probationEndDate) {
+                  const end = new Date(e.probationEndDate);
+                  return !Number.isNaN(end.getTime()) && end > new Date();
+                }
+                return false;
+              }).length}
+              prefix={<Clock size={18} color="#3B82F6" style={{ marginRight: 6 }} />}
               valueStyle={{ fontWeight: 800, color: '#1D4ED8' }}
             />
           </div>
         </Col>
         <Col xs={12} sm={6}>
           <div
-
             style={{
               padding: '20px 24px',
               borderRadius: 16,
@@ -824,9 +810,15 @@ export const EmployeeManagementPage: React.FC = () => {
             }}
           >
             <Statistic
-              title={<span style={{ fontSize: 13, color: '#92400E', fontWeight: 700 }}>Today Attendance</span>}
-              value="94.2%"
-              prefix={<Clock size={18} color="#D97706" style={{ marginRight: 6 }} />}
+              title={<span style={{ fontSize: 13, color: '#92400E', fontWeight: 700 }}>New Joiners</span>}
+              value={employees.filter((e: any) => {
+                const raw = e.joinDate || e.joiningDate;
+                if (!raw) return false;
+                const d = new Date(raw);
+                const now = new Date();
+                return !Number.isNaN(d.getTime()) && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+              }).length}
+              prefix={<UserPlus size={18} color="#D97706" style={{ marginRight: 6 }} />}
               valueStyle={{ fontWeight: 800, color: '#B45309' }}
             />
           </div>

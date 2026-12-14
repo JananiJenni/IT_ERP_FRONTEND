@@ -296,6 +296,7 @@ export const PerformanceManagementPage: React.FC = () => {
         <Button
           size="small"
           type={isEmployee ? 'default' : 'primary'}
+          disabled={isEmployee}
           icon={isEmployee ? <Eye size={13} /> : <Edit3 size={13} />}
           onClick={() => handleOpenReview(record)}
           style={{ borderRadius: 6, fontWeight: 600 }}

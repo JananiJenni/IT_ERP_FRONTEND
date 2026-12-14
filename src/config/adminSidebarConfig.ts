@@ -228,7 +228,7 @@ export const ADMIN_FULL_SIDEBAR_GROUPS: MenuGroupConfig[] = [
       { key: 'hr-tasks', label: 'Task Management', path: '/app/hr/tasks', iconName: 'CheckSquare' },
       { key: 'hr-expenses', label: 'Expense Claims & Advances', path: '/app/hr/expenses', iconName: 'Receipt' },
       { key: 'hr-performance', label: 'Performance & KPI', path: '/app/hr/performance', iconName: 'Target' },
-      { key: 'hr-exit', label: 'Exit Management', path: '/app/hr/exit', iconName: 'History' },
+      { key: 'hr-exit', label: 'Employee Exit Management', path: '/app/hr/exit-management', iconName: 'LogOut' },
     ],
   },
 

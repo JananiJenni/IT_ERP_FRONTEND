@@ -249,7 +249,6 @@ export const EMPLOYEE_SIDEBAR_NAVIGATION: NavSectionConfig[] = [
   { key: 'emp-attendance', label: 'My Attendance & Shifts', icon: CheckCircle, iconName: 'CheckCircle', route: '/app/hr/attendance', permissionKey: 'hr.attendance' },
   { key: 'emp-leaves', label: 'My Leave', icon: Calendar, iconName: 'Calendar', route: '/app/hr/leaves', permissionKey: 'hr.attendance' },
   { key: 'emp-salary-finance', label: 'My Salary & Finance', icon: CreditCard, iconName: 'CreditCard', route: '/app/employee/salary-finance', permissionKey: 'hr.view' },
-  { key: 'emp-performance', label: 'My Performance & KPI', icon: Target, iconName: 'Target', route: '/app/hr/performance', permissionKey: 'hr.performance' },
   { key: 'emp-projects-tasks', label: 'My Projects & Tasks', icon: Briefcase, iconName: 'Briefcase', route: '/app/employee/projects-tasks', permissionKey: 'hr.employees' },
   { key: 'emp-assets', label: 'My Assigned Assets', icon: Cpu, iconName: 'Cpu', route: '/app/employee/assets', permissionKey: 'hr.view' },
   { key: 'emp-notifications', label: 'My Notifications', icon: Bell, iconName: 'Bell', route: '/app/employee/notifications', permissionKey: 'hr.view' },
@@ -267,7 +266,7 @@ export function getFilteredNavigation(userRole?: string, userPermissions?: strin
   }
 
   const ROLE_ALLOWED_KEYS: Record<string, string[]> = {
-    'hr manager': ['hr-dashboard', 'hr-employees', 'hr-attendance', 'hr-leaves', 'hr-payroll', 'hr-recruitment', 'hr-expenses', 'hr-performance'],
+    'hr manager': ['hr-dashboard', 'hr-employees', 'hr-attendance', 'hr-leaves', 'hr-payroll', 'hr-recruitment', 'hr-expenses', 'hr-performance', 'hr-exit-management'],
     'hr executive': ['hr-dashboard', 'hr-employees', 'hr-attendance', 'hr-leaves', 'hr-recruitment'],
     'project manager': ['clients-master', 'client-projects', 'project-tracking', 'hr-tasks', 'project-milestones', 'resource-allocation', 'client-payments'],
     'project team member': ['hr-tasks', 'project-milestones'],
