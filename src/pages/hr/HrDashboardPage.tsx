@@ -416,7 +416,7 @@ export const HrDashboardPage: React.FC = () => {
                   prefix={<Search size={14} color="#94A3B8" />}
                   value={searchText}
                   onChange={(e) => setSearchText(e.target.value)}
-                  style={{ width: 180, borderRadius: 8 }}
+                  style={{ width: 280, borderRadius: 8 }}
                 />
               </div>
             </div>
