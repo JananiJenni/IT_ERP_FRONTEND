@@ -505,7 +505,7 @@ export const ItModuleWorkspacePage: React.FC<{ moduleKey: WorkspaceModuleKey }> 
 
       <Card variant='borderless' className="reports-panel-card">
         {filtered.length ? (
-          <Table rowKey="id" columns={columns} dataSource={filtered} pagination={{ pageSize: 8 }} scroll={{ x: 900 }} />
+          <Table className="deep-purple-table" rowKey="id" columns={columns} dataSource={filtered} pagination={{ pageSize: 8 }} scroll={{ x: 'max-content' }} />
         ) : (
           <Empty description="No matching records found" />
         )}

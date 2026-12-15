@@ -168,9 +168,7 @@ export const SIDEBAR_NAVIGATION_CONFIG: NavSectionConfig[] = [
       { key: 'hr-tasks', label: 'Task Management', route: '/app/hr/tasks', icon: CheckSquare, permissionKey: 'hr.employees' },
       { key: 'project-tracking', label: 'Project Tracking', route: '/app/clients/tracking', icon: TrendingUp, permissionKey: 'clients.projects' },
       { key: 'project-milestones', label: 'Project Milestones', route: '/app/projects/milestones', icon: Target, permissionKey: 'clients.projects' },
-      { key: 'timesheets', label: 'Timesheet Management', route: '/app/projects/timesheets', icon: Clock, permissionKey: 'clients.projects' },
       { key: 'resource-allocation', label: 'Resource Allocation', route: '/app/projects/resources', icon: Users, permissionKey: 'clients.projects' },
-      { key: 'project-documents', label: 'Project Documents', route: '/app/projects/documents', icon: FileText, permissionKey: 'clients.projects' },
     ],
   },
 
@@ -182,10 +180,8 @@ export const SIDEBAR_NAVIGATION_CONFIG: NavSectionConfig[] = [
     permissionKey: 'finance.view',
     children: [
       { key: 'invoicing-billing', label: 'Invoicing & Billing', route: '/app/finance/invoicing', icon: FileText, permissionKey: 'finance.view' },
-      { key: 'client-payments', label: 'Client Payments & Receipts', route: '/app/clients/payments', icon: CreditCard, permissionKey: 'clients.payments' },
       { key: 'accounts-receivable', label: 'Accounts Receivable', route: '/app/finance/receivables', icon: TrendingUp, permissionKey: 'finance.view' },
       { key: 'expense-management', label: 'Expense Management', route: '/app/finance/expenses', icon: Receipt, permissionKey: 'finance.view' },
-      { key: 'outstanding-payments', label: 'Outstanding Payments', route: '/app/finance/outstanding', icon: Clock, permissionKey: 'finance.view' },
       { key: 'financial-reports', label: 'Financial Reports', route: '/app/finance/reports', icon: BarChart3, permissionKey: 'finance.view' },
     ],
   },
@@ -222,7 +218,6 @@ export const SIDEBAR_NAVIGATION_CONFIG: NavSectionConfig[] = [
     children: [
       { key: 'set-org', label: 'Organization', children: [
         { key: 'set-company', label: 'Company Profile', route: '/app/settings', icon: Briefcase, permissionKey: 'settings.company' },
-        { key: 'set-branches', label: 'Branch Management', route: '/app/settings/branches', icon: MapPin, permissionKey: 'settings.branches' },
       ] },
       { key: 'set-access', label: 'Access Control', children: [
         { key: 'set-users', label: 'User Management', route: '/app/settings/users', icon: UserCheck, permissionKey: 'settings.users' },

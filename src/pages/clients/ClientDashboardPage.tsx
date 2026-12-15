@@ -119,22 +119,6 @@ export const ClientDashboardPage: React.FC = () => {
             Track client accounts, active projects, revenue collections, and upcoming milestones.
           </Text>
         </div>
-        <Button
-          type="primary"
-          icon={<Plus size={15} />}
-          onClick={() => navigate('/app/clients/master')}
-          style={{
-            background: 'linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%)',
-            border: 'none',
-            borderRadius: 10,
-            fontWeight: 700,
-            height: 38,
-            padding: '0 16px',
-            boxShadow: '0 4px 14px rgba(37, 99, 235, 0.28)',
-          }}
-        >
-          New Client
-        </Button>
       </div>
 
       {/* ROW 1: 4 Soft-Tinted KPI Cards */}

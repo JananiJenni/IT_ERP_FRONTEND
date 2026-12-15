@@ -346,7 +346,6 @@ export const ADMIN_FULL_SIDEBAR_GROUPS: MenuGroupConfig[] = [
     allowedPackages: ['COMPLETE', 'SALES', 'SERVICE'],
     children: [
       { key: 'set-company', label: 'Company Profile', path: '/app/settings', iconName: 'Briefcase' },
-      { key: 'set-branches', label: 'Branch Management', path: '/app/settings/branches', iconName: 'MapPin' },
       { key: 'set-users', label: 'User Management', path: '/app/settings/users', iconName: 'UserCheck' },
       { key: 'set-roles', label: 'Roles & Permissions', path: '/app/settings/roles', iconName: 'ShieldAlert' },
       { key: 'set-modules', label: 'Module Access', path: '/app/settings/modules', iconName: 'Boxes' },

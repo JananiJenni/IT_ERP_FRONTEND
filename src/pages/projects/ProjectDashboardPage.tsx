@@ -259,43 +259,6 @@ export const ProjectDashboardPage: React.FC = () => {
         ))}
       </Row>
 
-      <Card title="Project Progress Overview" variant='borderless' className="reports-panel-card">
-        <Table
-          rowKey="id"
-          dataSource={filteredProjects}
-          pagination={{ pageSize: 6 }}
-          scroll={{ x: 950 }}
-          columns={[
-            { title: 'Project Name', dataIndex: 'name', key: 'name' },
-            { title: 'Client Name', dataIndex: 'clientName', key: 'clientName' },
-            { title: 'Assigned Team', key: 'team', render: (_, p) => <Tag color="blue">{ops.teams.find((t) => t.id === p.teamId)?.name || '—'}</Tag> },
-            { title: 'Project Manager', dataIndex: 'manager', key: 'manager' },
-            { title: 'Start Date', dataIndex: 'startDate', key: 'startDate' },
-            { title: 'Deadline', dataIndex: 'endDate', key: 'endDate' },
-            { title: 'Overall Progress', key: 'prog', render: (_, p) => <Progress percent={getProjectProgress(p.id)} size="small" strokeColor="#2f5bea" /> },
-            {
-              title: 'Status',
-              key: 'status',
-              render: (_, p) => (
-                <Space>
-                  <Tag color={p.status === 'Completed' ? 'green' : 'blue'}>{p.status}</Tag>
-                  {isOverdueProject(p) && <Tag color="red">Overdue</Tag>}
-                </Space>
-              ),
-            },
-            {
-              title: 'Action',
-              key: 'act',
-              render: (_, p) => (
-                <Button size="small" icon={<Eye size={13} />} onClick={() => setDetailProject(p)}>
-                  View Details
-                </Button>
-              ),
-            },
-          ]}
-        />
-      </Card>
-
       <Row gutter={[16, 16]}>
         <Col xs={24} lg={10}>
           <Card
@@ -364,6 +327,43 @@ export const ProjectDashboardPage: React.FC = () => {
           </Card>
         </Col>
       </Row>
+
+      <Card title="Project Progress Overview" variant='borderless' className="reports-panel-card">
+        <Table
+          rowKey="id"
+          dataSource={filteredProjects}
+          pagination={{ pageSize: 6 }}
+          scroll={{ x: 950 }}
+          columns={[
+            { title: 'Project Name', dataIndex: 'name', key: 'name' },
+            { title: 'Client Name', dataIndex: 'clientName', key: 'clientName' },
+            { title: 'Assigned Team', key: 'team', render: (_, p) => <Tag color="blue">{ops.teams.find((t) => t.id === p.teamId)?.name || '—'}</Tag> },
+            { title: 'Project Manager', dataIndex: 'manager', key: 'manager' },
+            { title: 'Start Date', dataIndex: 'startDate', key: 'startDate' },
+            { title: 'Deadline', dataIndex: 'endDate', key: 'endDate' },
+            { title: 'Overall Progress', key: 'prog', render: (_, p) => <Progress percent={getProjectProgress(p.id)} size="small" strokeColor="#2f5bea" /> },
+            {
+              title: 'Status',
+              key: 'status',
+              render: (_, p) => (
+                <Space>
+                  <Tag color={p.status === 'Completed' ? 'green' : 'blue'}>{p.status}</Tag>
+                  {isOverdueProject(p) && <Tag color="red">Overdue</Tag>}
+                </Space>
+              ),
+            },
+            {
+              title: 'Action',
+              key: 'act',
+              render: (_, p) => (
+                <Button size="small" icon={<Eye size={13} />} onClick={() => setDetailProject(p)}>
+                  View Details
+                </Button>
+              ),
+            },
+          ]}
+        />
+      </Card>
 
       <Drawer open={Boolean(detailProject)} title={detailProject?.name} width={520} onClose={() => setDetailProject(null)}>
         {detailProject && (

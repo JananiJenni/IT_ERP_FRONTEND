@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { safeStorage } from '../../utils/safeStorage';
 import { Card, Table, Button, Input, Select, Modal, Form, DatePicker, InputNumber, Tag, Progress, Space, Typography, Alert, Row, Col } from 'antd';
 import { Plus, Search, Eye, Edit } from 'lucide-react';
 import dayjs from 'dayjs';
@@ -26,8 +27,51 @@ const statusColor: Record<MilestoneStatus, string> = {
   Delayed: 'red',
 };
 
+const INITIAL_MILESTONES: ProjectMilestoneRecord[] = [
+  {
+    id: 'MS-101',
+    milestoneName: 'API Security & OAuth2 Gateway',
+    projectName: 'Core Banking API Gateway',
+    description: 'Token rotation, rate limiting, and RBAC middleware.',
+    startDate: '2026-12-01',
+    dueDate: '2026-12-20',
+    completionStatus: 'In Progress',
+    progress: 65,
+  },
+  {
+    id: 'MS-102',
+    milestoneName: 'Real-Time Telemetry Dashboard',
+    projectName: 'Patient Telemetry Portal',
+    description: 'Live vitals stream and alert thresholds.',
+    startDate: '2026-12-03',
+    dueDate: '2026-12-28',
+    completionStatus: 'In Progress',
+    progress: 40,
+  },
+  {
+    id: 'MS-103',
+    milestoneName: 'Database Schema & Migration',
+    projectName: 'Cloud ERP Migration',
+    description: 'PostgreSQL schema cutover and verification.',
+    startDate: '2026-11-15',
+    dueDate: '2026-12-05',
+    completionStatus: 'Completed',
+    progress: 100,
+  },
+  {
+    id: 'MS-104',
+    milestoneName: 'UAT & Production Cutover',
+    projectName: 'Core Banking API Gateway',
+    description: 'End-to-end load testing and production release.',
+    startDate: '2026-12-21',
+    dueDate: '2027-01-05',
+    completionStatus: 'Not Started',
+    progress: 0,
+  },
+];
+
 export const ProjectMilestonesPage: React.FC = () => {
-  const [milestones, setMilestones] = useState<ProjectMilestoneRecord[]>([]);
+  const [milestones, setMilestones] = useState<ProjectMilestoneRecord[]>(INITIAL_MILESTONES);
   const [searchText, setSearchText] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [modalOpen, setModalOpen] = useState(false);
@@ -86,13 +130,6 @@ export const ProjectMilestonesPage: React.FC = () => {
           Add Milestone
         </Button>
       </div>
-
-      <Alert
-        type="info"
-        showIcon
-        message="Frontend Preview: Milestone entries are held in local UI state until a Milestones API endpoint is connected."
-        style={{ marginBottom: 16, borderRadius: 10, borderColor: colors.cardBorder, background: colors.primaryLight }}
-      />
 
       <Card style={{ borderRadius: colors.borderRadiusCard, border: `1px solid ${colors.cardBorder}` }}>
         <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
@@ -206,18 +243,58 @@ export const ProjectMilestonesPage: React.FC = () => {
         title="Milestone Details"
         open={!!viewing}
         onCancel={() => setViewing(null)}
-        footer={<Button onClick={() => setViewing(null)}>Close</Button>}
+        footer={<Button type="primary" onClick={() => setViewing(null)}>Close</Button>}
+        width={540}
       >
         {viewing && (
-          <Space direction="vertical" style={{ width: '100%' }}>
-            <Text><strong>Milestone:</strong> {viewing.milestoneName}</Text>
-            <Text><strong>Project:</strong> {viewing.projectName}</Text>
-            <Text><strong>Description:</strong> {viewing.description || '—'}</Text>
-            <Text><strong>Start Date:</strong> {viewing.startDate}</Text>
-            <Text><strong>Due Date:</strong> {viewing.dueDate}</Text>
-            <Text><strong>Status:</strong> {viewing.completionStatus}</Text>
-            <Text><strong>Progress:</strong> {viewing.progress}%</Text>
-          </Space>
+          <div style={{ paddingTop: 6 }}>
+            <div
+              style={{
+                background: 'linear-gradient(135deg, #0F295C 0%, #1D4ED8 100%)',
+                color: '#FFFFFF',
+                borderRadius: 14,
+                padding: '16px 18px',
+                marginBottom: 14,
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <Tag color="cyan" style={{ margin: 0, fontWeight: 700 }}>{viewing.id}</Tag>
+                <Tag color={statusColor[viewing.completionStatus]} style={{ margin: 0, fontWeight: 700 }}>
+                  {viewing.completionStatus}
+                </Tag>
+              </div>
+              <div style={{ fontSize: 16, fontWeight: 800 }}>{viewing.milestoneName}</div>
+              <div style={{ fontSize: 12.5, opacity: 0.85, marginTop: 2 }}>{viewing.projectName}</div>
+            </div>
+
+            <Row gutter={12} style={{ marginBottom: 14 }}>
+              <Col span={12}>
+                <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 10, padding: '10px 12px' }}>
+                  <div style={{ fontSize: 11, color: '#64748B' }}>Start Date</div>
+                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{viewing.startDate}</div>
+                </div>
+              </Col>
+              <Col span={12}>
+                <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 10, padding: '10px 12px' }}>
+                  <div style={{ fontSize: 11, color: '#64748B' }}>Due Date</div>
+                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{viewing.dueDate}</div>
+                </div>
+              </Col>
+            </Row>
+
+            <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 10, padding: '10px 12px', marginBottom: 14 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 4 }}>
+                <span style={{ color: '#64748B', fontWeight: 600 }}>Completion Progress</span>
+                <strong style={{ color: '#2563EB' }}>{viewing.progress}%</strong>
+              </div>
+              <Progress percent={viewing.progress} showInfo={false} strokeColor="#2563EB" />
+            </div>
+
+            <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 10, padding: '10px 12px' }}>
+              <div style={{ fontSize: 11, color: '#64748B', marginBottom: 4 }}>Description</div>
+              <div style={{ fontSize: 13, color: '#0F172A' }}>{viewing.description || '—'}</div>
+            </div>
+          </div>
         )}
       </Modal>
     </div>

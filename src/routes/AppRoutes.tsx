@@ -29,11 +29,13 @@ import { ClientsMasterPage } from '../pages/clients/ClientsMasterPage';
 import { ClientProjectsPage } from '../pages/clients/ClientProjectsPage';
 import { ProjectTrackingPage } from '../pages/clients/ProjectTrackingPage';
 import { ClientPaymentsPage } from '../pages/clients/ClientPaymentsPage';
+import { FinancialReportsPage } from '../pages/finance/FinancialReportsPage';
 import { ClientLifecycleHubPage } from '../pages/clients/ClientLifecycleHubPage';
 
 // Project & Operations Pages
 import { ProjectMilestonesPage } from '../pages/projects/ProjectMilestonesPage';
 import { ResourceAllocationPage } from '../pages/projects/ResourceAllocationPage';
+import { TaskResourceManagementPage } from '../pages/projects/TaskResourceManagementPage';
 import { CalendarPage } from '../pages/calendar/CalendarPage';
 import { OverallDashboardPage } from '../pages/dashboard/OverallDashboardPage';
 import { SuperAdminDashboardPage } from '../pages/dashboard/SuperAdminDashboardPage';
@@ -93,21 +95,7 @@ const TaskRouteView: React.FC = () => {
     const r = localStorage.getItem('erp_it_active_role');
     if (r) effectiveRole = r;
   } catch {}
-  if (effectiveRole.trim().toLowerCase() === 'employee') {
-    return <TaskManagementPage />;
-  }
-  return (
-    <div style={{ padding: 16 }}>
-      <Tabs
-        type="card"
-        defaultActiveKey="manage"
-        items={[
-          { key: 'manage', label: 'Task Management', children: <TaskManagementPage /> },
-          { key: 'create', label: 'Create Task', children: <CreateTaskPage /> },
-        ]}
-      />
-    </div>
-  );
+  return <TaskResourceManagementPage />;
 };
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -181,7 +169,7 @@ export const AppRoutes: React.FC = () => {
         <Route path="finance/receivables" element={<ItModuleWorkspacePage moduleKey="receivables" />} />
         <Route path="finance/expenses" element={<ExpenseManagementPage />} />
         <Route path="finance/outstanding" element={<ItModuleWorkspacePage moduleKey="outstanding" />} />
-        <Route path="finance/reports" element={<ReportsAnalyticsPage />} />
+        <Route path="finance/reports" element={<FinancialReportsPage />} />
         <Route path="assets">
           <Route index element={<ItModuleWorkspacePage moduleKey="hardware-assets" />} />
           <Route path="hardware" element={<ItModuleWorkspacePage moduleKey="hardware-assets" />} />

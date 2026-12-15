@@ -576,23 +576,49 @@ export const ProjectOperationsHubPage: React.FC = () => {
             Connected project delivery, team allocation, task work tracking, queries, timesheets, and versioned documents.
           </div>
         </div>
-        <Space className="reports-hero__actions" />
+        <Space className="reports-hero__actions">
+          <Button
+            type="primary"
+            icon={<Plus size={15} />}
+            onClick={() => navigate('/app/projects/create')}
+            style={{
+              background: '#2563EB',
+              borderColor: '#1D4ED8',
+              borderRadius: 10,
+              fontWeight: 700,
+              height: 38,
+            }}
+          >
+            Create Project
+          </Button>
+        </Space>
       </div>
 
-      {activeSession && (
-        <Alert
-          type="info"
-          showIcon
-          message={`Active Work Session: ${activeSession.taskName} (${activeSession.projectName})`}
-          description={`Started at ${dayjs(activeSession.startMs).format('hh:mm A')} · Pauses: ${activeSession.pauses.length}`}
-        />
-      )}
-
       <Row gutter={[14, 14]}>
-        <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Total Projects</Text><Title level={3}>{store.projects.length}</Title></Card></Col>
-        <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Delayed Projects</Text><Title level={3} style={{ color: '#dc2626' }}>{store.projects.filter(isProjectDelayed).length}</Title></Card></Col>
-        <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Open Tasks</Text><Title level={3} style={{ color: '#2f5bea' }}>{visibleTasks.filter((t) => t.status !== 'Done').length}</Title></Card></Col>
-        <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Open Queries</Text><Title level={3} style={{ color: '#d97706' }}>{store.queries.filter((q) => q.status === 'Open').length}</Title></Card></Col>
+        <Col xs={24} sm={12} lg={6}>
+          <Card variant='borderless' style={{ borderRadius: 14, background: 'linear-gradient(135deg, #EFF6FF 0%, #DBEAFE 100%)', border: '1px solid #BFDBFE', boxShadow: '0 4px 12px rgba(37, 99, 235, 0.08)' }} styles={{ body: { padding: '16px 18px', background: 'linear-gradient(135deg, #EFF6FF 0%, #DBEAFE 100%)', borderRadius: 14 } }}>
+            <Text style={{ color: '#1E40AF', fontWeight: 700 }}>Total Projects</Text>
+            <Title level={3} style={{ margin: '4px 0 0', color: '#1D4ED8', fontWeight: 800 }}>{store.projects.length}</Title>
+          </Card>
+        </Col>
+        <Col xs={24} sm={12} lg={6}>
+          <Card variant='borderless' style={{ borderRadius: 14, background: 'linear-gradient(135deg, #FFF1F2 0%, #FFE4E6 100%)', border: '1px solid #FECDD3', boxShadow: '0 4px 12px rgba(225, 29, 72, 0.08)' }} styles={{ body: { padding: '16px 18px', background: 'linear-gradient(135deg, #FFF1F2 0%, #FFE4E6 100%)', borderRadius: 14 } }}>
+            <Text style={{ color: '#9F1239', fontWeight: 700 }}>Delayed Projects</Text>
+            <Title level={3} style={{ margin: '4px 0 0', color: '#E11D48', fontWeight: 800 }}>{store.projects.filter(isProjectDelayed).length}</Title>
+          </Card>
+        </Col>
+        <Col xs={24} sm={12} lg={6}>
+          <Card variant='borderless' style={{ borderRadius: 14, background: 'linear-gradient(135deg, #F5F3FF 0%, #EDE9FE 100%)', border: '1px solid #DDD6FE', boxShadow: '0 4px 12px rgba(124, 58, 237, 0.08)' }} styles={{ body: { padding: '16px 18px', background: 'linear-gradient(135deg, #F5F3FF 0%, #EDE9FE 100%)', borderRadius: 14 } }}>
+            <Text style={{ color: '#5B21B6', fontWeight: 700 }}>Open Tasks</Text>
+            <Title level={3} style={{ margin: '4px 0 0', color: '#6D28D9', fontWeight: 800 }}>{visibleTasks.filter((t) => t.status !== 'Done').length}</Title>
+          </Card>
+        </Col>
+        <Col xs={24} sm={12} lg={6}>
+          <Card variant='borderless' style={{ borderRadius: 14, background: 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)', border: '1px solid #FDE68A', boxShadow: '0 4px 12px rgba(217, 119, 6, 0.08)' }} styles={{ body: { padding: '16px 18px', background: 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)', borderRadius: 14 } }}>
+            <Text style={{ color: '#92400E', fontWeight: 700 }}>Open Queries</Text>
+            <Title level={3} style={{ margin: '4px 0 0', color: '#B45309', fontWeight: 800 }}>{store.queries.filter((q) => q.status === 'Open').length}</Title>
+          </Card>
+        </Col>
       </Row>
 
       <Tabs
@@ -685,14 +711,7 @@ export const ProjectOperationsHubPage: React.FC = () => {
                           <Button
                             size="small"
                             type="primary"
-                            onClick={() => {
-                              taskForm.setFieldsValue({
-                                projectId: selectedProjectId !== 'all' ? selectedProjectId : store.projects[0]?.id,
-                                assignee: r.name,
-                                priority: 'Medium',
-                              });
-                              setTaskModalOpen(true);
-                            }}
+                            onClick={() => navigate('/app/hr/tasks')}
                           >
                             Assign Task
                           </Button>
@@ -734,24 +753,6 @@ export const ProjectOperationsHubPage: React.FC = () => {
                         </Space>
                       ),
                     },
-                  ]}
-                />
-              </Card>
-            ),
-          },
-          {
-            key: 'teams',
-            label: 'Teams',
-            children: (
-              <Card variant='borderless' className="reports-panel-card">
-                <Table
-                  rowKey="id"
-                  dataSource={store.teams}
-                  pagination={false}
-                  columns={[
-                    { title: 'Team Name', dataIndex: 'name', key: 'name' },
-                    { title: 'Team Lead', dataIndex: 'lead', key: 'lead' },
-                    { title: 'Members', dataIndex: 'members', key: 'members', render: (m: string[]) => m.map((x) => <Tag key={x} color="blue">{x}</Tag>) },
                   ]}
                 />
               </Card>

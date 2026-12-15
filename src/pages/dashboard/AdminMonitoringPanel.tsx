@@ -12,10 +12,18 @@ export const AdminMonitoringPanel: React.FC = () => {
   const [search, setSearch] = useState('');
   const [detailRecord, setDetailRecord] = useState<Record<string, unknown> | null>(null);
 
-  const users = safeStorage.getItem<Array<{ id: string; name: string; email: string; role: string; branch: string; status: string }>>(
+  const storedUsers = safeStorage.getItem<Array<{ id: string; name: string; email: string; role: string; branch: string; status: string }>>(
     'tech_erp_users_v1',
     [],
   );
+  const users = storedUsers.length > 0 ? storedUsers : [
+    { id: 'USR-001', name: 'Arun Kumar', email: 'arun@iterp.com', role: 'Super Admin', branch: 'Chennai HQ', status: 'Active' },
+    { id: 'USR-002', name: 'Janani E', email: 'janani@iterp.com', role: 'HR Manager', branch: 'Chennai HQ', status: 'Active' },
+    { id: 'USR-003', name: 'Priya Sharma', email: 'priya@iterp.com', role: 'Project Manager', branch: 'Bengaluru', status: 'Active' },
+    { id: 'USR-004', name: 'Suresh Kumar', email: 'suresh@iterp.com', role: 'Team Lead', branch: 'Chennai HQ', status: 'Active' },
+    { id: 'USR-005', name: 'Vikram Nair', email: 'vikram@iterp.com', role: 'Finance', branch: 'Mumbai', status: 'Active' },
+    { id: 'USR-006', name: 'Kanisha R', email: 'kanisha@iterp.com', role: 'Employee', branch: 'Chennai HQ', status: 'Active' },
+  ];
   const ops = safeStorage.getItem<{ teams: any[]; projects: any[]; tasks: any[] }>('tech_erp_ops_hub_v1', {
     teams: [],
     projects: [],
