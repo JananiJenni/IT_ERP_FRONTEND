@@ -522,14 +522,13 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
           <span style={{ fontSize: 12, fontWeight: 600, color: '#64748B' }}>Role:</span>
           <Select
             size="small"
-            defaultValue={localStorage.getItem('erp_it_active_role') || 'Super Admin'}
+            defaultValue={localStorage.getItem('erp_it_active_role') || 'Admin'}
             variant="borderless" style={{ width: 145, fontWeight: 700, color: '#0b1b3f' }}
             onChange={(val) => {
               localStorage.setItem('erp_it_active_role', val);
               window.dispatchEvent(new Event('erp-role-changed'));
             }}
             options={[
-              { value: 'Super Admin', label: 'Super Admin' },
               { value: 'Admin', label: 'Admin' },
               { value: 'HR Manager', label: 'HR Manager' },
               { value: 'Recruiter', label: 'Recruiter' },

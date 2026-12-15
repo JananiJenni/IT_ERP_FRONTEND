@@ -58,12 +58,83 @@ export interface ResourceAllocationRecord {
 
 const STORAGE_KEY = 'erp_it_resource_allocations_v1';
 
+const DEFAULT_ALLOCATIONS: ResourceAllocationRecord[] = [
+  {
+    id: 'ALC-101',
+    employeeId: 'EMP-101',
+    employeeName: 'Arun Kumar',
+    department: 'Platform Engineering',
+    designation: 'Tech Lead',
+    clientName: 'Freshworks Technologies',
+    projectId: 'OP-101',
+    projectName: 'Core Banking API Gateway',
+    projectManager: 'Arun Kumar',
+    assignedRole: 'Backend Architect',
+    milestone: 'API Security & OAuth2',
+    allocationType: 'Full-time',
+    allocationPercentage: 80,
+    startDate: '2026-12-01',
+    endDate: '2026-12-31',
+    availabilityStatus: 'Partially Allocated',
+    hoursPerDay: 6.5,
+    estimatedHours: 140,
+    hourlyCost: 600,
+    resourceCost: 85000,
+  },
+  {
+    id: 'ALC-102',
+    employeeId: 'EMP-102',
+    employeeName: 'Vikram Seth',
+    department: 'Platform Engineering',
+    designation: 'Senior Developer',
+    clientName: 'Zoho Corp India',
+    projectId: 'OP-102',
+    projectName: 'Patient Telemetry Portal',
+    projectManager: 'Priya Sharma',
+    assignedRole: 'Full-Stack Developer',
+    milestone: 'Dashboard & Real-time Streams',
+    allocationType: 'Full-time',
+    allocationPercentage: 100,
+    startDate: '2026-12-01',
+    endDate: '2027-01-15',
+    availabilityStatus: 'Fully Allocated',
+    hoursPerDay: 8,
+    estimatedHours: 160,
+    hourlyCost: 470,
+    resourceCost: 75000,
+  },
+  {
+    id: 'ALC-103',
+    employeeId: 'EMP-103',
+    employeeName: 'Divya Menon',
+    department: 'Product & UI/UX',
+    designation: 'UI/UX Designer',
+    clientName: 'Freshworks Technologies',
+    projectId: 'OP-101',
+    projectName: 'Core Banking API Gateway',
+    projectManager: 'Arun Kumar',
+    assignedRole: 'UI/UX Lead',
+    milestone: 'Developer Portal UI',
+    allocationType: 'Part-time',
+    allocationPercentage: 50,
+    startDate: '2026-12-05',
+    endDate: '2026-12-28',
+    availabilityStatus: 'Partially Allocated',
+    hoursPerDay: 4,
+    estimatedHours: 80,
+    hourlyCost: 560,
+    resourceCost: 45000,
+  },
+];
+
 function readAllocations(): ResourceAllocationRecord[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as ResourceAllocationRecord[]) : [];
+    if (!raw) return DEFAULT_ALLOCATIONS;
+    const parsed = JSON.parse(raw) as ResourceAllocationRecord[];
+    return parsed.length > 0 ? parsed : DEFAULT_ALLOCATIONS;
   } catch {
-    return [];
+    return DEFAULT_ALLOCATIONS;
   }
 }
 
@@ -215,22 +286,26 @@ export const ResourceAllocationPage: React.FC = () => {
       {/* 1. Dashboard Summary Cards */}
       <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
         {[
-          { label: 'Allocated Employees', val: stats.uniqueEmps, icon: Users, color: THEME_PURPLE.primary },
-          { label: 'Partially Allocated', val: stats.partial, icon: UserCheck, color: '#2563EB' },
-          { label: 'Fully Allocated', val: stats.full, icon: UserCheck, color: '#D97706' },
-          { label: 'Overallocated', val: stats.over, icon: AlertTriangle, color: '#DC2626' },
-          { label: 'Active Projects', val: stats.activeProjects, icon: Users, color: THEME_PURPLE.navy },
-          { label: 'Total Resource Cost', val: `₹${stats.totalCost.toLocaleString('en-IN')}`, icon: IndianRupee, color: '#159B72' },
+          { label: 'Allocated Employees', val: stats.uniqueEmps, icon: Users, color: '#6D28D9', bg: 'linear-gradient(135deg, #F5F3FF 0%, #EDE9FE 100%)', border: '#DDD6FE' },
+          { label: 'Partially Allocated', val: stats.partial, icon: UserCheck, color: '#1D4ED8', bg: 'linear-gradient(135deg, #EFF6FF 0%, #DBEAFE 100%)', border: '#BFDBFE' },
+          { label: 'Fully Allocated', val: stats.full, icon: UserCheck, color: '#B45309', bg: 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)', border: '#FDE68A' },
+          { label: 'Overallocated', val: stats.over, icon: AlertTriangle, color: '#BE123C', bg: 'linear-gradient(135deg, #FFF1F2 0%, #FFE4E6 100%)', border: '#FECDD3' },
+          { label: 'Active Projects', val: stats.activeProjects, icon: Users, color: '#4338CA', bg: 'linear-gradient(135deg, #EEF2FF 0%, #E0E7FF 100%)', border: '#C7D2FE' },
+          { label: 'Total Resource Cost', val: `₹${stats.totalCost.toLocaleString('en-IN')}`, icon: IndianRupee, color: '#047857', bg: 'linear-gradient(135deg, #ECFDF5 0%, #D1FAE5 100%)', border: '#A7F3D0' },
         ].map((k) => {
           const Icon = k.icon;
           return (
             <Col xs={12} sm={8} lg={4} key={k.label}>
-              <Card style={{ borderRadius: 12, border: `1px solid ${THEME_PURPLE.border}` }} bodyStyle={{ padding: 16 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                  <Text type="secondary" style={{ fontSize: 12 }}>{k.label}</Text>
-                  <Icon size={15} color={k.color} />
+              <Card
+                variant="borderless"
+                style={{ borderRadius: 14, background: k.bg, border: `1px solid ${k.border}`, height: '100%', boxShadow: '0 4px 12px rgba(15, 23, 42, 0.04)' }}
+                styles={{ body: { padding: 16, background: k.bg, borderRadius: 14, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' } }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                  <Text style={{ fontSize: 12, fontWeight: 700, color: '#475569' }}>{k.label}</Text>
+                  <Icon size={16} color={k.color} />
                 </div>
-                <Title level={4} style={{ margin: 0, color: THEME_PURPLE.navy }}>{k.val}</Title>
+                <Title level={4} style={{ margin: 0, color: k.color, fontWeight: 800 }}>{k.val}</Title>
               </Card>
             </Col>
           );
@@ -266,9 +341,10 @@ export const ResourceAllocationPage: React.FC = () => {
                   </Row>
 
                   <Table
+                    className="deep-purple-table"
                     dataSource={filtered}
                     rowKey="id"
-                    scroll={{ x: 1100 }}
+                    scroll={{ x: 'max-content' }}
                     pagination={{ pageSize: 10 }}
                     columns={[
                       { title: 'Allocation ID', dataIndex: 'id' },
@@ -308,25 +384,54 @@ export const ResourceAllocationPage: React.FC = () => {
             },
             {
               key: 'workload',
-              label: 'Employee Workload & Cost',
+              label: 'Employee-wise Projects & Workload',
               children: (
                 <Table
-                  dataSource={allocations}
-                  rowKey="id"
+                  className="deep-purple-table"
+                  dataSource={Array.from(
+                    allocations.reduce((map, a) => {
+                      const cur = map.get(a.employeeName) || {
+                        employeeName: a.employeeName,
+                        employeeId: a.employeeId,
+                        department: a.department,
+                        projects: [] as string[],
+                        totalPct: 0,
+                        totalCost: 0,
+                      };
+                      if (!cur.projects.includes(a.projectName)) cur.projects.push(a.projectName);
+                      cur.totalPct += a.allocationPercentage || 0;
+                      cur.totalCost += a.resourceCost || 0;
+                      map.set(a.employeeName, cur);
+                      return map;
+                    }, new Map<string, any>()).values(),
+                  )}
+                  rowKey="employeeName"
                   columns={[
-                    { title: 'Employee', dataIndex: 'employeeName' },
-                    { title: 'Project', dataIndex: 'projectName' },
-                    { title: 'Allocation %', dataIndex: 'allocationPercentage', render: (v: number) => `${v}%` },
+                    { title: 'Emp ID', dataIndex: 'employeeId', render: (v: string) => <Text strong style={{ color: '#2563EB' }}>{v}</Text> },
+                    { title: 'Employee', dataIndex: 'employeeName', render: (v: string) => <strong>{v}</strong> },
+                    { title: 'Department', dataIndex: 'department' },
+                    {
+                      title: 'Working Projects',
+                      dataIndex: 'projects',
+                      render: (projs: string[]) => (
+                        <Space wrap size={4}>
+                          {projs.map((p) => (
+                            <Tag key={p} color="blue" style={{ margin: 0 }}>{p}</Tag>
+                          ))}
+                        </Space>
+                      ),
+                    },
+                    { title: 'Total Allocation %', dataIndex: 'totalPct', render: (v: number) => <strong>{v}%</strong> },
                     {
                       title: 'Workload Band',
-                      dataIndex: 'allocationPercentage',
+                      dataIndex: 'totalPct',
                       render: (v: number) => (
                         <Tag color={v > 100 ? 'red' : v >= 80 ? 'orange' : v >= 50 ? 'blue' : 'green'}>
                           {v > 100 ? 'Overallocated' : v >= 80 ? 'High Workload' : v >= 50 ? 'Balanced' : 'Low Workload'}
                         </Tag>
                       ),
                     },
-                    { title: 'Est. Cost', dataIndex: 'resourceCost', render: (v: number) => `₹${(v || 0).toLocaleString('en-IN')}` },
+                    { title: 'Est. Cost', dataIndex: 'totalCost', render: (v: number) => `₹${(v || 0).toLocaleString('en-IN')}` },
                   ]}
                 />
               ),
@@ -380,18 +485,75 @@ export const ResourceAllocationPage: React.FC = () => {
         width={520}
       >
         {viewing && (
-          <Space direction="vertical" style={{ width: '100%' }}>
-            <Text><strong>Employee:</strong> {viewing.employeeName} ({viewing.employeeId})</Text>
-            <Text><strong>Department:</strong> {viewing.department}</Text>
-            <Text><strong>Client:</strong> {viewing.clientName}</Text>
-            <Text><strong>Project:</strong> {viewing.projectName}</Text>
-            <Text><strong>Role:</strong> {viewing.assignedRole}</Text>
-            <Text><strong>Milestone:</strong> {viewing.milestone || '—'}</Text>
-            <Text><strong>Allocation:</strong> {viewing.allocationPercentage}% ({viewing.allocationType})</Text>
-            <Text><strong>Duration:</strong> {viewing.startDate} to {viewing.endDate}</Text>
-            <Text><strong>Estimated Hours:</strong> {viewing.estimatedHours}h</Text>
-            <Text><strong>Estimated Resource Cost:</strong> ₹{(viewing.resourceCost || 0).toLocaleString('en-IN')}</Text>
-          </Space>
+          <div>
+            <div
+              style={{
+                background: 'linear-gradient(135deg, #0F295C 0%, #1D4ED8 100%)',
+                color: '#FFFFFF',
+                borderRadius: 14,
+                padding: '16px 18px',
+                marginBottom: 14,
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <Tag color="cyan" style={{ margin: 0, fontWeight: 700 }}>{viewing.id}</Tag>
+                <Tag color={availabilityColor[viewing.availabilityStatus]} style={{ margin: 0, fontWeight: 700 }}>
+                  {viewing.availabilityStatus}
+                </Tag>
+              </div>
+              <div style={{ fontSize: 16, fontWeight: 800 }}>
+                {viewing.employeeName} <span style={{ opacity: 0.85, fontSize: 13 }}>({viewing.employeeId})</span>
+              </div>
+              <div style={{ fontSize: 12.5, opacity: 0.85, marginTop: 2 }}>{viewing.department} • {viewing.assignedRole}</div>
+            </div>
+
+            <Row gutter={[10, 10]} style={{ marginBottom: 14 }}>
+              <Col span={12}>
+                <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 10, padding: '10px 12px' }}>
+                  <div style={{ fontSize: 11, color: '#64748B' }}>Client</div>
+                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{viewing.clientName}</div>
+                </div>
+              </Col>
+              <Col span={12}>
+                <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 10, padding: '10px 12px' }}>
+                  <div style={{ fontSize: 11, color: '#64748B' }}>Project</div>
+                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{viewing.projectName}</div>
+                </div>
+              </Col>
+              <Col span={12}>
+                <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 10, padding: '10px 12px' }}>
+                  <div style={{ fontSize: 11, color: '#64748B' }}>Milestone</div>
+                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{viewing.milestone || '—'}</div>
+                </div>
+              </Col>
+              <Col span={12}>
+                <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 10, padding: '10px 12px' }}>
+                  <div style={{ fontSize: 11, color: '#64748B' }}>Duration</div>
+                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{viewing.startDate} → {viewing.endDate}</div>
+                </div>
+              </Col>
+              <Col span={12}>
+                <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 10, padding: '10px 12px' }}>
+                  <div style={{ fontSize: 11, color: '#64748B' }}>Estimated Hours</div>
+                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{viewing.estimatedHours}h</div>
+                </div>
+              </Col>
+              <Col span={12}>
+                <div style={{ background: '#ECFDF5', border: '1px solid #A7F3D0', borderRadius: 10, padding: '10px 12px' }}>
+                  <div style={{ fontSize: 11, color: '#065F46' }}>Estimated Resource Cost</div>
+                  <div style={{ fontWeight: 800, color: '#047857' }}>₹{(viewing.resourceCost || 0).toLocaleString('en-IN')}</div>
+                </div>
+              </Col>
+            </Row>
+
+            <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 10, padding: '10px 12px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 4 }}>
+                <span style={{ color: '#64748B', fontWeight: 600 }}>Allocation ({viewing.allocationType})</span>
+                <strong style={{ color: '#2563EB' }}>{viewing.allocationPercentage}%</strong>
+              </div>
+              <Progress percent={viewing.allocationPercentage} showInfo={false} strokeColor="#2563EB" />
+            </div>
+          </div>
         )}
       </Drawer>
     </div>

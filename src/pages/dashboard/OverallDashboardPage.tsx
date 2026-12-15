@@ -3,7 +3,7 @@ import { Card, Row, Col, Typography, Tag, Button, Space } from 'antd';
 import { HrDashboardPage } from '../hr/HrDashboardPage';
 import { ClientDashboardPage } from '../clients/ClientDashboardPage';
 import { Users, Briefcase, IndianRupee, CheckSquare, Calendar, ArrowRight, Activity } from 'lucide-react';
-import { ResponsiveContainer, PieChart, Pie, Cell, AreaChart, Area, XAxis, Tooltip } from 'recharts';
+import { ResponsiveContainer, PieChart, Pie, Cell, AreaChart, Area, BarChart, Bar, XAxis, Tooltip } from 'recharts';
 import { useNavigate } from 'react-router-dom';
 import { clientStore } from '../clients/clientStore';
 import { AdminMonitoringPanel } from './AdminMonitoringPanel';
@@ -53,19 +53,21 @@ export const OverallDashboardPage: React.FC = () => {
   ];
 
   const cardStyle: React.CSSProperties = {
-    borderRadius: 16,
-    border: '1px solid #E2E8F0',
-    boxShadow: '0 4px 16px rgba(15, 23, 42, 0.04)',
+    borderRadius: 20,
+    border: '1px solid rgba(255, 255, 255, 0.85)',
+    background: 'rgba(255, 255, 255, 0.72)',
+    backdropFilter: 'blur(14px)',
+    boxShadow: '0 8px 28px rgba(30, 58, 138, 0.07)',
   };
 
   return (
-    <div style={{ padding: 24, background: '#F5F9FF', minHeight: '100%' }}>
+    <div style={{ padding: 24, background: 'linear-gradient(135deg, #EEF2FF 0%, #DBEAFE 52%, #E0E7FF 100%)', minHeight: '100%', borderRadius: 20 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
         <div>
-          <Title level={3} style={{ margin: 0, color: '#1E1B4B', fontWeight: 700 }}>Welcome back!</Title>
-          <Text style={{ color: '#64748B' }}>Here's what's happening with your organization today.</Text>
+          <Title level={3} style={{ margin: 0, color: '#0F172A', fontWeight: 800 }}>Welcome back!</Title>
+          <Text style={{ color: '#475569' }}>Here's what's happening with your organization today.</Text>
         </div>
-        <Tag icon={<Calendar size={13} style={{ marginRight: 6, verticalAlign: 'middle' }} />} style={{ padding: '6px 12px', borderRadius: 10, background: '#FFFFFF', border: '1px solid #E2E8F0' }}>
+        <Tag icon={<Calendar size={13} style={{ marginRight: 6, verticalAlign: 'middle' }} />} style={{ padding: '6px 14px', borderRadius: 20, background: 'rgba(255, 255, 255, 0.8)', border: '1px solid rgba(255, 255, 255, 0.9)', fontWeight: 600 }}>
           Mon, 09 Dec 2026
         </Tag>
       </div>
@@ -73,31 +75,35 @@ export const OverallDashboardPage: React.FC = () => {
       {/* 4 KPI Cards */}
       <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
         {[
-          { title: 'Total Employees', val: '176', delta: '↑ 12%', color: '#2563EB', bg: '#EAF2FF', icon: Users },
-          { title: 'Active Projects', val: String(projects.length), delta: '↑ 8%', color: '#10B981', bg: '#DCFCE7', icon: Briefcase },
-          { title: 'Total Revenue', val: `₹${(totalRevenue / 100000).toFixed(1)} L`, delta: '↑ 15%', color: '#F59E0B', bg: '#FEF3C7', icon: IndianRupee },
-          { title: 'Pending Tasks', val: '18', delta: '↓ 5%', color: '#EF4444', bg: '#FEE2E2', icon: CheckSquare },
+          { title: 'Total Employees', val: '176', delta: '↑ 12%', color: '#2563EB', bg: 'linear-gradient(135deg, #EFF6FF 0%, #DBEAFE 100%)', border: '#BFDBFE', iconBg: '#2563EB', fill: 'rgba(37, 99, 235, 0.16)', icon: Users },
+          { title: 'Active Projects', val: String(projects.length), delta: '↑ 8%', color: '#059669', bg: 'linear-gradient(135deg, #ECFDF5 0%, #D1FAE5 100%)', border: '#A7F3D0', iconBg: '#10B981', fill: 'rgba(16, 185, 129, 0.16)', icon: Briefcase },
+          { title: 'Total Revenue', val: `₹${(totalRevenue / 100000).toFixed(1)} L`, delta: '↑ 15%', color: '#D97706', bg: 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)', border: '#FDE68A', iconBg: '#F59E0B', fill: 'rgba(245, 158, 11, 0.16)', icon: IndianRupee },
+          { title: 'Pending Tasks', val: '18', delta: '↓ 5%', color: '#E11D48', bg: 'linear-gradient(135deg, #FFF1F2 0%, #FFE4E6 100%)', border: '#FECDD3', iconBg: '#F43F5E', fill: 'rgba(244, 63, 94, 0.16)', icon: CheckSquare },
         ].map((k) => {
           const Icon = k.icon;
           return (
             <Col xs={24} sm={12} lg={6} key={k.title}>
-              <Card style={cardStyle} bodyStyle={{ padding: 18 }}>
+              <Card
+                variant="borderless"
+                style={{ borderRadius: 18, background: k.bg, border: `1px solid ${k.border}`, boxShadow: '0 4px 14px rgba(15, 23, 42, 0.04)' }}
+                styles={{ body: { padding: 18, background: k.bg, borderRadius: 18 } }}
+              >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
-                  <div style={{ width: 40, height: 40, borderRadius: 12, background: k.bg, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Icon size={18} color={k.color} />
+                  <div style={{ width: 40, height: 40, borderRadius: 12, background: k.iconBg, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Icon size={18} color="#FFFFFF" />
                   </div>
                   <div>
-                    <Text style={{ fontSize: 12, color: '#64748B', display: 'block' }}>{k.title}</Text>
+                    <Text style={{ fontSize: 12, color: '#475569', display: 'block', fontWeight: 600 }}>{k.title}</Text>
                     <Space size={6}>
-                      <Title level={4} style={{ margin: 0, color: '#1E1B4B' }}>{k.val}</Title>
-                      <Text style={{ fontSize: 11, color: k.color, fontWeight: 600 }}>{k.delta}</Text>
+                      <Title level={4} style={{ margin: 0, color: '#0F172A', fontWeight: 800 }}>{k.val}</Title>
+                      <Text style={{ fontSize: 11, color: k.color, fontWeight: 700 }}>{k.delta}</Text>
                     </Space>
                   </div>
                 </div>
                 <div style={{ height: 36 }}>
                   <ResponsiveContainer width="100%" height="100%">
                     <AreaChart data={SPARK_DATA}>
-                      <Area type="monotone" dataKey="v" stroke={k.color} fill={k.bg} strokeWidth={2} />
+                      <Area type="monotone" dataKey="v" stroke={k.color} fill={k.fill} strokeWidth={2} />
                     </AreaChart>
                   </ResponsiveContainer>
                 </div>
@@ -116,15 +122,29 @@ export const OverallDashboardPage: React.FC = () => {
             style={{ ...cardStyle, height: '100%' }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-              <div style={{ width: 140, height: 140 }}>
+              <div style={{ width: 145, height: 120, position: 'relative' }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
-                    <Pie data={hrDonut} dataKey="value" innerRadius={42} outerRadius={62}>
+                    <Pie
+                      data={hrDonut}
+                      dataKey="value"
+                      startAngle={180}
+                      endAngle={0}
+                      cy="82%"
+                      innerRadius={44}
+                      outerRadius={64}
+                      paddingAngle={3}
+                      stroke="none"
+                    >
                       {hrDonut.map((d, i) => <Cell key={i} fill={d.color} />)}
                     </Pie>
                     <Tooltip />
                   </PieChart>
                 </ResponsiveContainer>
+                <div style={{ position: 'absolute', bottom: 12, left: 0, right: 0, textAlign: 'center', pointerEvents: 'none' }}>
+                  <div style={{ fontSize: 18, fontWeight: 800, color: '#0F172A', lineHeight: 1 }}>92%</div>
+                  <div style={{ fontSize: 10, color: '#64748B', fontWeight: 600 }}>Present</div>
+                </div>
               </div>
               <Space direction="vertical" size={6}>
                 {hrDonut.map((d) => (
@@ -144,25 +164,16 @@ export const OverallDashboardPage: React.FC = () => {
             extra={<Button type="link" onClick={() => navigate('/app/clients/projects')}>View Details <ArrowRight size={13} /></Button>}
             style={{ ...cardStyle, height: '100%' }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-              <div style={{ width: 140, height: 140 }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie data={projDonut} dataKey="value" innerRadius={42} outerRadius={62}>
-                      {projDonut.map((d, i) => <Cell key={i} fill={d.color} />)}
-                    </Pie>
-                    <Tooltip />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-              <Space direction="vertical" size={6}>
-                {projDonut.map((d) => (
-                  <div key={d.name} style={{ fontSize: 13 }}>
-                    <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: d.color, marginRight: 8 }} />
-                    <Text>{d.name}: </Text><Text strong>{d.value}</Text>
-                  </div>
-                ))}
-              </Space>
+            <div style={{ height: 135 }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={projDonut} barSize={28} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
+                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} />
+                  <Tooltip cursor={{ fill: 'rgba(148, 163, 184, 0.08)' }} />
+                  <Bar dataKey="value" radius={[8, 8, 8, 8]}>
+                    {projDonut.map((d, i) => <Cell key={i} fill={d.color} />)}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
             </div>
           </Card>
         </Col>
@@ -173,13 +184,24 @@ export const OverallDashboardPage: React.FC = () => {
             extra={<Button type="link" onClick={() => navigate('/app/clients/payments')}>View Details <ArrowRight size={13} /></Button>}
             style={{ ...cardStyle, height: '100%' }}
           >
-            <Title level={3} style={{ margin: '0 0 8px 0', color: '#1E1B4B' }}>₹{totalRevenue.toLocaleString('en-IN')}</Title>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+              <Title level={3} style={{ margin: 0, color: '#1E1B4B' }}>₹{totalRevenue.toLocaleString('en-IN')}</Title>
+              <Tag color="green" style={{ margin: 0, borderRadius: 12, fontWeight: 700 }}>+15%</Tag>
+            </div>
             <div style={{ height: 110 }}>
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={FINANCE_DATA}>
-                  <XAxis dataKey="m" tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <XAxis dataKey="m" tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} />
                   <Tooltip />
-                  <Area type="monotone" dataKey="v" stroke="#2563EB" fill="#EAF2FF" strokeWidth={2} />
+                  <Area
+                    type="monotone"
+                    dataKey="v"
+                    stroke="#2563EB"
+                    fill="#DBEAFE"
+                    strokeWidth={2.5}
+                    dot={{ r: 3.5, fill: '#2563EB', stroke: '#FFFFFF', strokeWidth: 2 }}
+                    activeDot={{ r: 5.5, fill: '#2563EB', stroke: '#FFFFFF', strokeWidth: 2.5 }}
+                  />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
@@ -196,16 +218,17 @@ export const OverallDashboardPage: React.FC = () => {
           >
             <Space direction="vertical" style={{ width: '100%' }} size={10}>
               {[
-                { time: '10:45 AM', text: 'New client project added: Cloud ERP Migration', tag: 'Project', color: 'purple' },
-                { time: '09:30 AM', text: 'Employee attendance marked', tag: 'HR', color: 'green' },
-                { time: 'Yesterday', text: 'Payment received: ₹6,25,000', tag: 'Payment', color: 'cyan' },
+                { time: '10:45 AM', text: 'New client project added: Cloud ERP Migration', tag: 'Project', color: 'purple', dot: '#7C3AED' },
+                { time: '09:30 AM', text: 'Employee attendance marked', tag: 'HR', color: 'green', dot: '#10B981' },
+                { time: 'Yesterday', text: 'Payment received: ₹6,25,000', tag: 'Payment', color: 'cyan', dot: '#06B6D4' },
               ].map((a, i) => (
-                <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 0', borderBottom: '1px solid #F1F5F9' }}>
-                  <Space>
-                    <Text type="secondary" style={{ fontSize: 12, width: 70 }}>{a.time}</Text>
-                    <Text>{a.text}</Text>
+                <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', borderRadius: 12, background: 'rgba(248, 250, 252, 0.85)', border: '1px solid #F1F5F9' }}>
+                  <Space size={10}>
+                    <span style={{ width: 8, height: 8, borderRadius: '50%', background: a.dot, display: 'inline-block' }} />
+                    <Text type="secondary" style={{ fontSize: 12, width: 68, fontWeight: 600 }}>{a.time}</Text>
+                    <Text style={{ fontWeight: 600, color: '#0F172A' }}>{a.text}</Text>
                   </Space>
-                  <Tag color={a.color}>{a.tag}</Tag>
+                  <Tag color={a.color} style={{ margin: 0, borderRadius: 12, fontWeight: 700 }}>{a.tag}</Tag>
                 </div>
               ))}
             </Space>

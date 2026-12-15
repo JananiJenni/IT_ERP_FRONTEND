@@ -180,7 +180,6 @@ export const SERVICE_SIDEBAR_MENU_GROUPS: MenuGroupConfig[] = [
     allowedPackages: ['SERVICE', 'COMPLETE'],
     children: [
       { key: 'set-company-profile', label: 'Company Profile', path: '/app/settings', iconName: 'Briefcase' },
-      { key: 'set-branch-mgmt', label: 'Branch Management', path: '/app/settings/branches', iconName: 'Building2' },
       { key: 'set-user-mgmt', label: 'User Management', path: '/app/settings/users', iconName: 'Users' },
       { key: 'set-roles-perm', label: 'Roles & Permissions', path: '/app/settings/roles', iconName: 'ShieldCheck' },
       { key: 'set-tax-settings', label: 'Tax Settings', path: '/app/settings/tax', iconName: 'Receipt' },

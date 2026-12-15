@@ -729,13 +729,35 @@ export const ReportsAnalyticsPage: React.FC = () => {
                 <Row gutter={[14, 14]}>
                   {kpiCards.map((item) => (
                     <Col xs={24} sm={12} md={8} lg={6} key={item.label}>
-                      <Card variant='borderless' className="reports-kpi-card">
+                      <Card
+                        variant='borderless'
+                        className="reports-kpi-card"
+                        style={{
+                          borderRadius: 16,
+                          background: `linear-gradient(135deg, ${item.accent}12 0%, ${item.accent}24 100%)`,
+                          border: `1px solid ${item.accent}33`,
+                          boxShadow: '0 4px 14px rgba(15, 23, 42, 0.04)',
+                        }}
+                      >
                         <Space align="center" style={{ width: '100%', justifyContent: 'space-between' }}>
                           <div>
-                            <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>{item.label}</Text>
-                            <Title level={4} style={{ margin: '4px 0 0', color: '#0b1b3f', fontWeight: 800 }}>{item.value}</Title>
+                            <Text style={{ fontSize: 12, fontWeight: 700, color: '#475569' }}>{item.label}</Text>
+                            <Title level={4} style={{ margin: '4px 0 0', color: '#0F172A', fontWeight: 800 }}>{item.value}</Title>
                           </div>
-                          <div className="reports-kpi-card__icon" style={{ color: item.accent }}>
+                          <div
+                            className="reports-kpi-card__icon"
+                            style={{
+                              background: item.accent,
+                              color: '#FFFFFF',
+                              borderRadius: 12,
+                              width: 40,
+                              height: 40,
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              boxShadow: `0 4px 10px ${item.accent}40`,
+                            }}
+                          >
                             {item.icon}
                           </div>
                         </Space>
