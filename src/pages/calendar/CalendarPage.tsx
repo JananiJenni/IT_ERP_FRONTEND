@@ -1,5 +1,6 @@
 import './CalendarPage.css';
 import React, { useEffect, useMemo, useState } from 'react';
+import { eventService } from '../../services/eventService';
 import {
   Avatar,
   Badge,
@@ -242,7 +243,7 @@ export const CalendarPage: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const notifications = useAppNotification();
-  const [events, setEvents] = useState<CalendarEvent[]>(() => safeStorage.getItem(STORAGE_KEY, createSeedCalendarEvents()));
+  const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [section, setSection] = useState<SectionKey>(() => routeToSection(location.pathname));
   const [selectedDate, setSelectedDate] = useState<Dayjs>(() => dayjs());
   const [view, setView] = useState<CalendarView>('Month');
@@ -259,6 +260,28 @@ export const CalendarPage: React.FC = () => {
   useEffect(() => {
     setSection(routeToSection(location.pathname));
   }, [location.pathname]);
+
+  useEffect(() => {
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const [eventsRes] = await Promise.all([
+          eventService.getAll({ search: searchText.trim() || undefined }),
+          eventService.getOverviewStats(),
+          eventService.getFormOptions(),
+        ]);
+        if (active && Array.isArray(eventsRes?.items)) {
+          setEvents(eventsRes.items);
+        }
+      } catch {
+        // Keep existing state if backend is unreachable
+      }
+    }, 250);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [searchText]);
 
   useEffect(() => {
     safeStorage.setItem(STORAGE_KEY, events);
@@ -332,7 +355,7 @@ export const CalendarPage: React.FC = () => {
     form.resetFields();
   };
 
-  const saveEvent = (values: any) => {
+  const saveEvent = async (values: any) => {
     const existing = events.find((event) => event.id === editingId);
     const attachments = (values.attachments || [])
       .map((file: { name?: string; originFileObj?: { name?: string } }) => file.originFileObj?.name || file.name || '')
@@ -361,6 +384,15 @@ export const CalendarPage: React.FC = () => {
       status: existing?.status || 'Scheduled',
       attachments,
     };
+    try {
+      if (existing) {
+        await eventService.update(existing.id, nextEvent as unknown as Record<string, unknown>);
+      } else {
+        await eventService.create(nextEvent as unknown as Record<string, unknown>);
+      }
+    } catch {
+      // Keep local state updated even if backend validation/network fails
+    }
     setEvents((current) => existing
       ? current.map((event) => event.id === existing.id ? nextEvent : event)
       : [nextEvent, ...current]);
@@ -376,7 +408,12 @@ export const CalendarPage: React.FC = () => {
       okText: 'Delete event',
       okButtonProps: { danger: true },
       cancelText: 'Keep event',
-      onOk: () => {
+      onOk: async () => {
+        try {
+          await eventService.remove(event.id);
+        } catch {
+          // ignore if local-only
+        }
         setEvents((current) => current.filter((item) => item.id !== event.id));
         setDetailEvent(null);
         notifications.success('Event deleted');

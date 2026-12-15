@@ -517,27 +517,12 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
 
         {/* Company Switcher Pill */}
 
-        {/* ERP Package Switcher Pill */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, height: 36, borderRadius: 20, background: 'linear-gradient(135deg, #F8F5FF 0%, #F1ECFA 100%)', border: '1px solid #DDD1F5', padding: '0 12px', boxShadow: '0 2px 8px rgba(109, 40, 217, 0.08)' }}>
+        {/* Logged-in Role Pill */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, height: 36, borderRadius: 20, background: 'linear-gradient(135deg, #F8F5FF 0%, #F1ECFA 100%)', border: '1px solid #DDD1F5', padding: '0 14px', boxShadow: '0 2px 8px rgba(109, 40, 217, 0.08)' }}>
           <span style={{ fontSize: 12, fontWeight: 600, color: '#64748B' }}>Role:</span>
-          <Select
-            size="small"
-            defaultValue={localStorage.getItem('erp_it_active_role') || 'Admin'}
-            variant="borderless" style={{ width: 145, fontWeight: 700, color: '#0b1b3f' }}
-            onChange={(val) => {
-              localStorage.setItem('erp_it_active_role', val);
-              window.dispatchEvent(new Event('erp-role-changed'));
-            }}
-            options={[
-              { value: 'Admin', label: 'Admin' },
-              { value: 'HR Manager', label: 'HR Manager' },
-              { value: 'Recruiter', label: 'Recruiter' },
-              { value: 'Project Manager', label: 'Project Manager' },
-              { value: 'Team Lead', label: 'Team Lead' },
-              { value: 'Finance', label: 'Finance' },
-              { value: 'Employee', label: 'Employee' },
-            ]}
-          />
+          <span style={{ fontWeight: 700, fontSize: 13, color: '#0b1b3f' }}>
+            {String(user?.role || 'Employee').replace(/_/g, ' ')}
+          </span>
         </div>
         {/* Divider */}
         <div style={{ width: 1, height: 20, backgroundColor: '#E2E8F0', margin: '0 2px' }} />

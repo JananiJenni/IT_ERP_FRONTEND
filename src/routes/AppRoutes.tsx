@@ -2,6 +2,7 @@ import { Tabs } from 'antd';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { MainLayout } from '../layouts/MainLayout';
 import { useAuth } from '../context/AuthContext';
+import { LoginPage } from '../pages/auth/LoginPage';
 
 // HR & Employee Management Pages
 import { EmployeeManagementPage } from '../pages/hr/EmployeeManagementPage';
@@ -37,6 +38,7 @@ import { ResourceAllocationPage } from '../pages/projects/ResourceAllocationPage
 import { TaskResourceManagementPage } from '../pages/projects/TaskResourceManagementPage';
 import { CalendarPage } from '../pages/calendar/CalendarPage';
 import { OverallDashboardPage } from '../pages/dashboard/OverallDashboardPage';
+import { SuperAdminDashboardPage } from '../pages/dashboard/SuperAdminDashboardPage';
 import { ReportsAnalyticsPage } from '../pages/reports/ReportsAnalyticsPage';
 import { ItModuleWorkspacePage } from '../pages/operations/ItModuleWorkspacePage';
 import { SettingsPage } from '../pages/settings/SettingsPage';
@@ -96,11 +98,24 @@ const TaskRouteView: React.FC = () => {
   return <TaskResourceManagementPage />;
 };
 
+const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { isAuthenticated, authLoading } = useAuth();
+  if (authLoading) return null;
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+  return <>{children}</>;
+};
+
 export const AppRoutes: React.FC = () => {
   return (
     <Routes>
-      <Route path="/" element={<Navigate to="/app/hr/employees" replace />} />
-      <Route path="/app" element={<EmployeeRouteGuard><MainLayout /></EmployeeRouteGuard>}>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/super-admin/dashboard" element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
+        <Route index element={<SuperAdminDashboardPage />} />
+      </Route>
+      <Route path="/" element={<Navigate to="/app/dashboard" replace />} />
+      <Route path="/app" element={<ProtectedRoute><EmployeeRouteGuard><MainLayout /></EmployeeRouteGuard></ProtectedRoute>}>
         <Route index element={<Navigate to="/app/dashboard" replace />} />
         <Route path="dashboard" element={<OverallDashboardPage />} />
         <Route path="hr">

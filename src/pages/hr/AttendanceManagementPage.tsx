@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { attendanceService } from '../../services/attendanceService';
 import {
   Card,
   Table,
@@ -925,6 +926,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
   // (Changes instantly sync to HR Table and Employee Table)
   // --------------------------------------------------------------------------
   const handleEmployeePunchIn = () => {
+    void attendanceService.checkIn({ location: 'Web Portal', notes: 'Employee Punch In' });
     const nowTimeStr = dayjs().format('hh:mm A');
     const nowTimestamp = Date.now();
     setRecords((prev) => {
@@ -981,6 +983,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
   };
 
   const handleEmployeePunchOut = () => {
+    void attendanceService.checkOut({ location: 'Web Portal', notes: 'Employee Punch Out' });
     const nowTimeStr = dayjs().format('hh:mm A');
     const nowTimestamp = Date.now();
     setRecords((prev) =>

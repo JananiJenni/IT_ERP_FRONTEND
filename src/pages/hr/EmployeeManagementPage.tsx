@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { employeeService } from '../../services/employeeService';
 import {
   Card,
   Table,
@@ -103,15 +104,37 @@ const STORAGE_PAYROLL_KEY = 'erp_payroll_records_master_v1';
 export const EmployeeManagementPage: React.FC = () => {
   const navigate = useNavigate();
 
-  // Master Employee State
-  const [employees, setEmployees] = useState<EmployeeItem[]>(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_EMPLOYEES_KEY);
-      return raw ? JSON.parse(raw) : INITIAL_EMPLOYEES;
-    } catch {
-      return INITIAL_EMPLOYEES;
-    }
-  });
+  // Master Employee State (loaded from backend API)
+  const [employees, setEmployees] = useState<EmployeeItem[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    const loadEmployees = async () => {
+      const res = await employeeService.getAll({ limit: 100 });
+      if (active && Array.isArray(res?.items)) {
+        setEmployees(
+          res.items.map((e: any) => ({
+            key: e.id || e.key,
+            id: e.empId || e.id,
+            name: e.name || `${e.firstName || ''} ${e.lastName || ''}`.trim(),
+            email: e.email,
+            phone: e.phone || '',
+            department: e.department || 'General',
+            designation: e.designation || 'Employee',
+            branch: e.branch || 'Head Office',
+            status: e.status || 'Active',
+            joiningDate: e.joiningDate || '',
+            salary: e.salary || '₹0',
+            avatarColor: '#6E56CF',
+          })),
+        );
+      }
+    };
+    void loadEmployees();
+    return () => {
+      active = false;
+    };
+  }, []);
   const [transferEmp, setTransferEmp] = useState<EmployeeItem | null>(null);
   const [transferModalOpen, setTransferModalOpen] = useState(false);
   const [transferForm] = Form.useForm();
@@ -368,11 +391,45 @@ export const EmployeeManagementPage: React.FC = () => {
     });
   }, [employees, searchTerm, activeTab, selectedDept, selectedBranch]);
 
+  // Auto-generate Employee ID when Add New Employee modal opens
+  useEffect(() => {
+    if (isAddModalOpen) {
+      const nextCode = `EMP-${String(employees.length + 1).padStart(3, '0')}`;
+      form.setFieldsValue({ id: nextCode });
+    }
+  }, [isAddModalOpen, employees.length, form]);
+
   // Handle Add Employee
-  const handleAddEmployee = (values: any) => {
+  const handleAddEmployee = async (values: any) => {
+    const nameParts = String(values.name || '').trim().split(/\s+/);
+    const firstName = nameParts[0] || '';
+    const lastName = nameParts.slice(1).join(' ') || '-';
+    const employeeCode =
+      values.id?.trim() || `EMP-${String(employees.length + 1).padStart(3, '0')}`;
+
+    try {
+      await employeeService.create({
+        employeeCode,
+        firstName,
+        lastName,
+        email: values.email,
+        phone: values.phone,
+        joiningDate: values.joiningDate || new Date().toISOString().split('T')[0],
+        teamAssignment: values.teamAssignment,
+        reportingManagerId: values.reportingManagerId,
+      });
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message ||
+        (err as { message?: string })?.message ||
+        'This email is already registered';
+      message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+      return;
+    }
+
     const newEmp: EmployeeItem = {
       key: String(Date.now()),
-      id: values.id?.trim() || `EMP-00${employees.length + 1}`,
+      id: employeeCode,
       name: values.name,
       email: values.email,
       phone: values.phone,
@@ -1106,7 +1163,7 @@ export const EmployeeManagementPage: React.FC = () => {
             const list = deptManagers.length ? deptManagers : employees;
             return (
               <Form.Item label='Reporting Manager' name='reportingManager'>
-                <Select placeholder='Select Reporting Manager' options={list.map((e) => ({ value: e.name, label: `${e.id} · ${e.name} (${e.department})` }))} />
+                <Select placeholder='Select Reporting Manager' options={list.map((e) => ({ key: e.id, value: e.name, label: `${e.id} · ${e.name} (${e.department})` }))} />
               </Form.Item>
             );
           }}</Form.Item></Col></Row>

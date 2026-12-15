@@ -254,7 +254,7 @@ export function getFilteredNavigation(userRole?: string, userPermissions?: strin
   let effectiveRole = userRole;
   try { const r = localStorage.getItem("erp_it_active_role"); if (r) effectiveRole = r; } catch {}
   userRole = effectiveRole;
-  const roleNorm = (userRole || '').trim().toLowerCase();
+  const roleNorm = (userRole || '').trim().toLowerCase().replace(/_/g, ' ');
 
   if (roleNorm === 'employee') {
     return EMPLOYEE_SIDEBAR_NAVIGATION;
@@ -270,6 +270,21 @@ export function getFilteredNavigation(userRole?: string, userPermissions?: strin
     'client relationship manager': ['client-dashboard', 'clients-master', 'client-projects', 'project-tracking', 'client-payments'],
     'employee': ['hr-attendance', 'hr-leaves', 'hr-tasks'],
   };
+
+  if (roleNorm === 'hr manager') {
+    const hrAllowed = new Set(ROLE_ALLOWED_KEYS['hr manager']);
+    return SIDEBAR_NAVIGATION_CONFIG.map((sec) => {
+      if (sec.key !== 'hr-management' || !sec.children) return null;
+      const children = sec.children.filter((c) => hrAllowed.has(c.key));
+      return children.length > 0 ? { ...sec, children } : null;
+    }).filter((s): s is NonNullable<typeof s> => s !== null);
+  }
+
+  if (roleNorm === 'finance' || roleNorm === 'team lead') {
+    return SIDEBAR_NAVIGATION_CONFIG.filter(
+      (sec) => sec.key === 'finance' || sec.key === 'asset-management',
+    );
+  }
 
   const dynamicKeys = roleService.getAllowedSidebarKeysForRole(userRole);
   if (dynamicKeys) {
