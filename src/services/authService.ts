@@ -12,6 +12,15 @@ export interface ChangePasswordPayload {
 }
 
 export const authService = {
+  login: async (email: string, password: string, selectedRole?: string) => {
+    const res = await apiClient.post<any>('/auth/login', {
+      email,
+      password,
+      ...(selectedRole ? { selectedRole } : {}),
+    });
+    return res.data?.data || res.data;
+  },
+
   employeeLogin: async (payload: EmployeeLoginPayload) => {
     const res = await apiClient.post<any>('/auth/employee/login', payload);
     return res.data?.data || res.data;

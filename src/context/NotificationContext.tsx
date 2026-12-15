@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext } from 'react';
 import { message } from 'antd';
 
 interface NotificationContextType {
@@ -11,13 +11,24 @@ interface NotificationContextType {
 const NotificationContext = createContext<NotificationContextType | undefined>(undefined);
 
 export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const success = (msg: string) => message.success(msg);
-  const error = (msg: string) => message.error(msg);
-  const info = (msg: string) => message.info(msg);
-  const warning = (msg: string) => message.warning(msg);
+  const [messageApi, contextHolder] = message.useMessage();
+
+  const success = (msg: string) => {
+    void messageApi.success(msg);
+  };
+  const error = (msg: string) => {
+    void messageApi.error(msg);
+  };
+  const info = (msg: string) => {
+    void messageApi.info(msg);
+  };
+  const warning = (msg: string) => {
+    void messageApi.warning(msg);
+  };
 
   return (
     <NotificationContext.Provider value={{ success, error, info, warning }}>
+      {contextHolder}
       {children}
     </NotificationContext.Provider>
   );

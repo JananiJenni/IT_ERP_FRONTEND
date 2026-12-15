@@ -13,7 +13,11 @@ export const apiClient = axios.create({
 // Interceptor to attach Authorization Bearer token from localStorage or cookie
 apiClient.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('access_token') || localStorage.getItem('universal_erp_token');
+    const token =
+      localStorage.getItem('access_token') ||
+      localStorage.getItem('universal_erp_token') ||
+      localStorage.getItem('erp_token') ||
+      localStorage.getItem('token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
