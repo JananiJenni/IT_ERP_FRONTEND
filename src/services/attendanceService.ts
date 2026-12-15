@@ -233,3 +233,39 @@ export const attendanceService = {
 };
 
 export default attendanceService;
+
+export const shiftService = {
+  getAll: async () => {
+    const res = await apiClient.get('/shifts');
+    return res.data?.data || res.data || [];
+  },
+  create: async (payload: Record<string, unknown>) => {
+    const res = await apiClient.post('/shifts', payload);
+    return res.data?.data || res.data;
+  },
+  update: async (id: string, payload: Record<string, unknown>) => {
+    const res = await apiClient.patch(`/shifts/${id}`, payload);
+    return res.data?.data || res.data;
+  },
+  remove: async (id: string) => {
+    const res = await apiClient.delete(`/shifts/${id}`);
+    return res.data?.data || res.data;
+  },
+};
+
+export const employeeShiftService = {
+  getAll: async (employeeId?: string) => {
+    const res = await apiClient.get('/employee-shifts', {
+      params: employeeId ? { employeeId } : undefined,
+    });
+    return res.data?.data || res.data || [];
+  },
+  assign: async (payload: Record<string, unknown>) => {
+    const res = await apiClient.post('/employee-shifts', payload);
+    return res.data?.data || res.data;
+  },
+  update: async (id: string, payload: Record<string, unknown>) => {
+    const res = await apiClient.patch(`/employee-shifts/${id}`, payload);
+    return res.data?.data || res.data;
+  },
+};

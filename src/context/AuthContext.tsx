@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { Spin } from 'antd';
 import apiClient from '../services/apiClient';
+import { authService } from '../services/authService';
 import type { Company } from '../mocks/companies.mock';
 import type { User } from '../mocks/users.mock';
 import { SAMPLE_COMPANIES } from '../mocks/companies.mock';
@@ -12,6 +13,12 @@ interface AuthContextType {
   selectedCompany: Company | null;
   companies: Company[];
   login: (email: string, role?: User['role'], companyId?: string) => boolean;
+  loginWithCredentials: (
+    email: string,
+    password: string,
+    selectedRole?: string,
+    remember?: boolean,
+  ) => Promise<User>;
   logout: () => void;
   selectCompany: (companyId: string) => void;
   updateCompanyPackage: (companyId: string, newPackage: ErpPackageId) => void;
@@ -45,7 +52,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // ignore
       }
     }
-    return MOCK_USERS[1]; // Default to ABC Traders admin
+    return null;
   });
 
   const [allowedModules, setAllowedModules] = useState<string[]>([]);
@@ -94,6 +101,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           localStorage.removeItem('access_token');
           localStorage.removeItem('universal_erp_token');
           localStorage.removeItem('refresh_token');
+    localStorage.removeItem('erp_it_active_role');
           localStorage.removeItem('universal_erp_user_v2');
         }
       })
@@ -176,12 +184,39 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return true;
   };
 
+  const loginWithCredentials = async (
+    email: string,
+    password: string,
+    selectedRole?: string,
+    _remember = true,
+  ): Promise<User> => {
+    const res = await authService.login(email, password, selectedRole);
+    if (!res?.accessToken || !res?.user) {
+      throw new Error('Invalid login response from server');
+    }
+    localStorage.removeItem('erp_it_active_role');
+    localStorage.setItem('access_token', res.accessToken);
+    if (res.refreshToken) {
+      localStorage.setItem('refresh_token', res.refreshToken);
+    }
+    localStorage.setItem('universal_erp_user_v2', JSON.stringify(res.user));
+    if (res.user.companyId) {
+      localStorage.setItem('universal_erp_company_id_v2', res.user.companyId);
+    }
+    setUser(res.user);
+    if (Array.isArray(res.allowedModules)) {
+      setAllowedModules(res.allowedModules);
+    }
+    return res.user;
+  };
+
   const logout = () => {
     setUser(null);
     localStorage.removeItem('universal_erp_user_v2');
     localStorage.removeItem('access_token');
     localStorage.removeItem('universal_erp_token');
     localStorage.removeItem('refresh_token');
+    localStorage.removeItem('erp_it_active_role');
   };
 
   const updateCompanyPackage = (companyId: string, newPackage: ErpPackageId) => {
@@ -236,6 +271,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         selectedCompany,
         companies,
         login,
+        loginWithCredentials,
         logout,
         selectCompany,
         updateCompanyPackage,
@@ -267,6 +303,7 @@ export const useAuth = () => {
       selectedCompany: SAMPLE_COMPANIES[0],
       companies: SAMPLE_COMPANIES,
       login: () => true,
+      loginWithCredentials: async () => MOCK_USERS[1],
       logout: () => { },
       selectCompany: () => { },
       updateCompanyPackage: () => { },
@@ -274,6 +311,8 @@ export const useAuth = () => {
       addCompany: () => SAMPLE_COMPANIES[0],
       isAuthenticated: true,
       isSuperAdmin: false,
+      allowedModules: [],
+      authLoading: false,
     };
   }
   return context;

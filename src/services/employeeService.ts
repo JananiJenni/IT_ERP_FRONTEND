@@ -141,3 +141,61 @@ export const employeeService = {
     }
   },
 };
+
+export const employeeProfileService = {
+  getProfile: async (id: string) => {
+    const res = await apiClient.get<any>(`/employees/${id}/profile`);
+    return res.data?.data || res.data;
+  },
+  updateProfile: async (id: string, payload: Record<string, unknown>) => {
+    const res = await apiClient.patch<any>(`/employees/${id}/profile`, payload);
+    return res.data?.data || res.data;
+  },
+  getAddress: async (id: string) => {
+    const res = await apiClient.get<any>(`/employees/${id}/address`);
+    return res.data?.data || res.data;
+  },
+  updateAddress: async (id: string, payload: Record<string, unknown>) => {
+    const res = await apiClient.patch<any>(`/employees/${id}/address`, payload);
+    return res.data?.data || res.data;
+  },
+  getBankDetails: async (id: string) => {
+    const res = await apiClient.get<any>(`/employees/${id}/bank-details`);
+    return res.data?.data || res.data;
+  },
+  updateBankDetails: async (id: string, payload: Record<string, unknown>) => {
+    const res = await apiClient.patch<any>(`/employees/${id}/bank-details`, payload);
+    return res.data?.data || res.data;
+  },
+  getEmergencyContact: async (id: string) => {
+    const res = await apiClient.get<any>(`/employees/${id}/emergency-contact`);
+    return res.data?.data || res.data;
+  },
+  updateEmergencyContact: async (id: string, payload: Record<string, unknown>) => {
+    const res = await apiClient.patch<any>(`/employees/${id}/emergency-contact`, payload);
+    return res.data?.data || res.data;
+  },
+  uploadPhoto: async (id: string, fileUrl: string) => {
+    const res = await apiClient.post<any>(`/employees/${id}/photo`, { fileUrl });
+    return res.data?.data || res.data;
+  },
+  removePhoto: async (id: string) => {
+    const res = await apiClient.delete<any>(`/employees/${id}/photo`);
+    return res.data?.data || res.data;
+  },
+  getDocuments: async (id: string) => {
+    const res = await apiClient.get<any>(`/employees/${id}/documents`);
+    return res.data?.data || res.data;
+  },
+  addDocument: async (
+    id: string,
+    payload: { documentType: string; documentName: string; fileUrl: string },
+  ) => {
+    const res = await apiClient.post<any>(`/employees/${id}/documents`, payload);
+    return res.data?.data || res.data;
+  },
+  deleteDocument: async (id: string, documentId: string) => {
+    const res = await apiClient.delete<any>(`/employees/${id}/documents/${documentId}`);
+    return res.data?.data || res.data;
+  },
+};
