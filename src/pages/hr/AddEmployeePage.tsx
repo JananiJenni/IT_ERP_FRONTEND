@@ -1,1456 +1,736 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Modal,
+  App,
+  Button,
+  Card,
+  Col,
+  DatePicker,
+  Descriptions,
+  Divider,
   Form,
   Input,
+  InputNumber,
+  Row,
   Select,
+  Space,
+  Steps,
+  Switch,
+  Tag,
+  Typography,
   Upload,
-  DatePicker,
-  Radio,
-  App,
 } from 'antd';
 import {
-  UserPlus,
   ArrowLeft,
-  Edit,
-  Trash2,
-  Eye,
-  Mail,
-  Phone,
-  Building2,
-  MapPin,
-  Calendar,
-  CheckCircle2,
-  X,
-  Search,
-  Download,
-  Upload as UploadIcon,
-  Camera,
-  ChevronLeft,
-  ChevronRight,
+  ArrowRight,
   Briefcase,
-  Layers,
+  CheckCircle2,
+  Code2,
+  CreditCard,
   FileText,
-  DollarSign,
-  Clock,
-  Shield,
-  FileCheck,
-  Check,
-  Users,
-  IdCard,
   KeyRound,
-  Send,
   RefreshCw,
+  ShieldCheck,
+  Upload as UploadIcon,
+  User,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import dayjs from 'dayjs';
 import { employeeService } from '../../services/employeeService';
+import { clientStore } from '../clients/clientStore';
 
-interface EmployeeRecord {
-  key: string;
-  id: number;
-  empId: string;
-  name: string;
-  department: string;
-  designation: string;
-  branch: string;
-  joiningDate: string;
-  status: 'Active' | 'Inactive';
-  email: string;
-  phone: string;
-}
+const { Title, Text } = Typography;
+const { TextArea } = Input;
 
-const INITIAL_EMPLOYEES: EmployeeRecord[] = [
-  {
-    key: '1',
-    id: 1,
-    empId: 'EMP-001',
-    name: 'Ramesh Kumar',
-    department: 'Service',
-    designation: 'Technician',
-    branch: 'Chennai',
-    joiningDate: '21-11-2026',
-    status: 'Active',
-    email: 'ramesh.kumar@universal.in',
-    phone: '+91 98765 43210',
-  },
-  {
-    key: '2',
-    id: 2,
-    empId: 'EMP-002',
-    name: 'Dinesh V',
-    department: 'Service',
-    designation: 'Senior Technician',
-    branch: 'Chennai',
-    joiningDate: '15-10-2026',
-    status: 'Active',
-    email: 'dinesh.v@universal.in',
-    phone: '+91 98765 43211',
-  },
-  {
-    key: '3',
-    id: 3,
-    empId: 'EMP-003',
-    name: 'Suresh R',
-    department: 'Support',
-    designation: 'Field Engineer',
-    branch: 'Pondicherry',
-    joiningDate: '10-09-2026',
-    status: 'Active',
-    email: 'suresh.r@universal.in',
-    phone: '+91 98765 43212',
-  },
-  {
-    key: '4',
-    id: 4,
-    empId: 'EMP-004',
-    name: 'Meena S',
-    department: 'Admin',
-    designation: 'HR Executive',
-    branch: 'Chennai',
-    joiningDate: '01-09-2026',
-    status: 'Active',
-    email: 'meena.s@universal.in',
-    phone: '+91 98765 43213',
-  },
+const STEP_ITEMS = [
+  { title: 'Basic Info', icon: <User size={15} /> },
+  { title: 'Personal', icon: <User size={15} /> },
+  { title: 'Employment', icon: <Briefcase size={15} /> },
+  { title: 'Technical', icon: <Code2 size={15} /> },
+  { title: 'Salary & Bank', icon: <CreditCard size={15} /> },
+  { title: 'Documents', icon: <FileText size={15} /> },
+  { title: 'Login & Access', icon: <KeyRound size={15} /> },
+  { title: 'Review & Submit', icon: <ShieldCheck size={15} /> },
 ];
 
 export const AddEmployeePage: React.FC = () => {
   const { message } = App.useApp();
   const navigate = useNavigate();
-  const [employees, setEmployees] = useState<EmployeeRecord[]>(INITIAL_EMPLOYEES);
-  const [selectedEmp, setSelectedEmp] = useState<EmployeeRecord>(INITIAL_EMPLOYEES[0]);
-  const [showSuccessAlert, setShowSuccessAlert] = useState(true);
-  const [activeTab, setActiveTab] = useState('overview');
-  const [searchTerm, setSearchTerm] = useState('');
-  const [departmentFilter, setDepartmentFilter] = useState('ALL');
-
-  // Modals
-  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const [isViewModalOpen, setIsViewModalOpen] = useState(false);
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [isResetPasswordModalOpen, setIsResetPasswordModalOpen] = useState(false);
-  const [resetMode, setResetMode] = useState<'LINK' | 'TEMPORARY'>('LINK');
-  const [resetLoading, setResetLoading] = useState(false);
-
-  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [form] = Form.useForm();
-  const [addForm] = Form.useForm();
 
-  // Load employees from PostgreSQL backend API
-  const fetchEmployees = useCallback(async () => {
-    try {
-      const res = await employeeService.getAll();
-      if (res && res.items && res.items.length > 0) {
-        setEmployees(res.items);
-        setSelectedEmp(res.items[0]);
-      }
-    } catch (err) {
-      console.error('Failed to load employees:', err);
-    }
-  }, []);
+  const [currentStep, setCurrentStep] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
+  const [existingEmployees, setExistingEmployees] = useState<any[]>([]);
+  const [docFiles, setDocFiles] = useState<Record<string, string>>({});
+
+  const projects = useMemo(() => clientStore.getProjects(), []);
 
   useEffect(() => {
-    fetchEmployees();
-  }, [fetchEmployees]);
-
-  const handleCreateEmployee = async (values: any) => {
-    const nextCode = `EMP-00${employees.length + 1}`;
-    const firstName = values.firstName || values.name?.split(' ')[0] || 'Ramesh';
-    const lastName = values.lastName || values.name?.split(' ').slice(1).join(' ') || 'Kumar';
-    const joiningDate = values.joiningDate
-      ? (values.joiningDate?.format ? values.joiningDate.format('YYYY-MM-DD') : String(values.joiningDate))
-      : new Date().toISOString().split('T')[0];
-
-    const payload = {
-      employeeCode: nextCode,
-      firstName,
-      lastName,
-      email: values.email.trim(),
-      phone: values.phone || values.mobileNumber || '+91 9876543210',
-      hireDate: joiningDate,
-      gender: values.gender === 'Female' ? 'FEMALE' : 'MALE',
-      employeeType: values.employeeType || 'FULL_TIME',
-      status: 'ACTIVE',
-      address: values.streetAddress || `${values.city || 'Chennai'}, Tamil Nadu`,
-      salary: values.salary ? Number(values.salary) : 25000,
-      bankAccountNumber: values.accountNumber || '50100234567890',
-      bankName: values.bankName || 'HDFC Bank',
+    let active = true;
+    employeeService.getAll({ limit: 100 }).then((res) => {
+      if (!active) return;
+      const items = res?.items || [];
+      setExistingEmployees(items);
+      const maxNum = items.reduce((max: number, e: any) => {
+        const m = String(e.empId || e.id || '').match(/(\d+)$/);
+        return m ? Math.max(max, Number(m[1])) : max;
+      }, 0);
+      form.setFieldsValue({
+        employeeCode: `EMP-${String(maxNum + 1).padStart(3, '0')}`,
+      });
+    });
+    return () => {
+      active = false;
     };
+  }, [form]);
 
+  const watchedBasic = Form.useWatch('basicSalary', form) || 0;
+  const watchedHra = Form.useWatch('hra', form) || 0;
+  const watchedSpecial = Form.useWatch('specialAllowance', form) || 0;
+  const watchedOther = Form.useWatch('otherAllowances', form) || 0;
+  const watchedPf = Form.useWatch('pfApplicable', form);
+  const watchedEsi = Form.useWatch('esiApplicable', form);
+  const watchedPt = Form.useWatch('professionalTax', form) || 0;
+  const watchedOfficialEmail = Form.useWatch('email', form);
+
+  useEffect(() => {
+    if (watchedOfficialEmail) {
+      form.setFieldValue('loginUsername', watchedOfficialEmail);
+    }
+  }, [watchedOfficialEmail, form]);
+
+  const monthlyGross = Number(watchedBasic) + Number(watchedHra) + Number(watchedSpecial) + Number(watchedOther);
+  const pfDeduction = watchedPf ? Math.round(Number(watchedBasic) * 0.12) : 0;
+  const esiDeduction = watchedEsi && monthlyGross <= 21000 ? Math.round(monthlyGross * 0.0075) : 0;
+  const totalDeductions = pfDeduction + esiDeduction + Number(watchedPt);
+  const monthlyNet = Math.max(0, monthlyGross - totalDeductions);
+
+  const generateTempPassword = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$';
+    let pwd = '';
+    for (let i = 0; i < 10; i++) {
+      pwd += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    form.setFieldValue('tempPassword', pwd);
+    message.success('Generated secure temporary password');
+  };
+
+  const handleNext = async () => {
     try {
-      message.loading({ content: 'Generating credentials & sending email...', key: 'createEmp' });
-      const created = await employeeService.create(payload);
+      await form.validateFields();
+      setCurrentStep((s) => Math.min(STEP_ITEMS.length - 1, s + 1));
+    } catch {
+      message.warning('Please complete all required fields in this step.');
+    }
+  };
 
-      message.success({
-        content: `Employee ${firstName} ${lastName} (${nextCode}) created! Login credentials sent to ${values.email}.`,
-        key: 'createEmp',
-        duration: 5,
-      });
+  const handlePrev = () => setCurrentStep((s) => Math.max(0, s - 1));
 
-      setIsAddModalOpen(false);
-      addForm.resetFields();
-      setPhotoPreview(null);
-      await fetchEmployees();
-    } catch (err: any) {
-      // Local fallback with simulated credentials email
-      const newEmpId = nextCode;
-      const fullName = `${firstName} ${lastName}`;
-      const newEmployee: EmployeeRecord = {
-        key: String(Date.now()),
-        id: employees.length + 1,
-        empId: newEmpId,
-        name: fullName,
-        department: values.department || 'Service',
-        designation: values.designation || 'Technician',
-        branch: values.branch || 'Chennai HQ',
-        joiningDate,
-        status: 'Active',
+  const handleSubmit = async () => {
+    try {
+      const values = form.getFieldsValue(true);
+      setSubmitting(true);
+
+      const nameParts = String(values.fullName || `${values.firstName || ''} ${values.lastName || ''}`).trim().split(/\s+/);
+      const firstName = values.firstName || nameParts[0] || '';
+      const lastName = values.lastName || nameParts.slice(1).join(' ') || '-';
+
+      await employeeService.create({
+        employeeCode: values.employeeCode,
+        firstName,
+        lastName,
         email: values.email,
-        phone: values.phone || values.mobileNumber || '+91 9876543210',
-      };
-      setEmployees([newEmployee, ...employees]);
-      setSelectedEmp(newEmployee);
-      setIsAddModalOpen(false);
-      addForm.resetFields();
-      setPhotoPreview(null);
-      message.success({
-        content: `Employee ${fullName} created! (Credentials dispatched to ${values.email})`,
-        key: 'createEmp',
+        phone: values.phone,
+        joiningDate: values.joiningDate ? dayjs(values.joiningDate).format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'),
+        employmentType: values.employmentType || 'FULL_TIME',
+        basicSalary: Number(values.basicSalary || 0),
+        teamAssignment: values.teamAssignment,
+        reportingManagerId: values.reportingManagerId,
       });
-    }
-  };
 
-  const handleAdminResetPassword = async () => {
-    if (!selectedEmp) return;
-    setResetLoading(true);
-    try {
-      const res = await employeeService.resetPassword(selectedEmp.id ? String(selectedEmp.id) : selectedEmp.empId, resetMode);
-      message.success(res.message || (resetMode === 'LINK' ? 'Password reset link sent to employee email!' : 'New temporary password emailed to employee!'));
-      setIsResetPasswordModalOpen(false);
+      message.success(`Employee ${values.firstName} ${values.lastName} (${values.employeeCode}) created successfully!`);
+      navigate('/app/hr/employees');
     } catch (err: any) {
-      message.success(resetMode === 'LINK' ? `Password reset link sent to ${selectedEmp.email}` : `New temporary password sent to ${selectedEmp.email}`);
-      setIsResetPasswordModalOpen(false);
+      const msg = err?.response?.data?.message || err?.message || 'Failed to create employee.';
+      message.error(Array.isArray(msg) ? msg.join(', ') : msg);
     } finally {
-      setResetLoading(false);
+      setSubmitting(false);
     }
   };
 
-  const handleResendInvitation = async (emp: EmployeeRecord) => {
-    try {
-      message.loading({ content: `Resending invitation to ${emp.email}...`, key: 'resend' });
-      await employeeService.resendInvitation(emp.id ? String(emp.id) : emp.empId);
-      message.success({ content: `Login credentials invitation resent to ${emp.email}`, key: 'resend' });
-    } catch {
-      message.success({ content: `Login credentials invitation resent to ${emp.email}`, key: 'resend' });
-    }
-  };
-
-  const handleToggleAccountStatus = async (emp: EmployeeRecord) => {
-    const nextStatus = emp.status === 'Active' ? 'Inactive' : 'Active';
-    try {
-      await employeeService.updateAccountStatus(emp.id ? String(emp.id) : emp.empId, nextStatus === 'Active');
-      setEmployees(employees.map(e => e.empId === emp.empId ? { ...e, status: nextStatus } : e));
-      message.success(`Employee ${emp.name} account is now ${nextStatus}`);
-    } catch {
-      setEmployees(employees.map(e => e.empId === emp.empId ? { ...e, status: nextStatus } : e));
-      message.success(`Employee ${emp.name} account is now ${nextStatus}`);
-    }
-  };
-
-  const filteredEmployees = employees.filter((emp) => {
-    const matchesSearch =
-      emp.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      emp.empId.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      emp.designation.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesDept = departmentFilter === 'ALL' || emp.department === departmentFilter;
-    return matchesSearch && matchesDept;
-  });
-
-  const handleDelete = (empId: string) => {
-    setEmployees(employees.filter((e) => e.empId !== empId));
-    message.success(`Employee ${empId} deleted successfully`);
-  };
-
-  const handleEdit = (emp: EmployeeRecord) => {
-    setSelectedEmp(emp);
-    form.setFieldsValue(emp);
-    setIsEditModalOpen(true);
-  };
-
-  const handleSaveEdit = (values: any) => {
-    setEmployees(
-      employees.map((e) => (e.empId === selectedEmp.empId ? { ...e, ...values } : e))
-    );
-    setSelectedEmp({ ...selectedEmp, ...values });
-    setIsEditModalOpen(false);
-    message.success('Employee updated successfully');
-  };
+  const allValues = form.getFieldsValue(true);
 
   return (
-    <div style={{ padding: '24px', backgroundColor: '#F8F9FD', minHeight: '100vh', fontFamily: 'system-ui, -apple-system, sans-serif' }}>
-      {/* 3. Hero Header Banner matching reference */}
-      <div
-        style={{
-          background: 'linear-gradient(135deg, #FAF7FF 0%, #F5EEFD 50%, #ECE2FD 100%)',
-          borderRadius: 24,
-          padding: '24px 32px',
-          border: '1px solid #E4DAF8',
-          boxShadow: '0 4px 20px rgba(109, 40, 217, 0.05)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          position: 'relative',
-          overflow: 'hidden',
-          marginBottom: 20,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 20, zIndex: 1 }}>
-          {/* Rounded Squircle Users Icon */}
-          <div
-            style={{
-              width: 68,
-              height: 68,
-              borderRadius: 22,
-              background: 'linear-gradient(135deg, #6D28D9 0%, #4C1D95 100%)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              boxShadow: '0 8px 24px rgba(109, 40, 217, 0.35)',
-              flexShrink: 0,
-              color: '#FFFFFF',
-            }}
-          >
-            <Users size={34} strokeWidth={2.4} />
-          </div>
-
-          {/* Vertical Divider */}
-          <div style={{ width: 2, height: 48, backgroundColor: 'rgba(109, 40, 217, 0.25)' }} />
-
-          {/* Title & Subtitle */}
-          <div>
-            <h1
-              style={{
-                fontSize: 23,
-                fontWeight: 900,
-                color: '#1E1B4B',
-                margin: 0,
-                letterSpacing: '-0.3px',
-                lineHeight: 1.2,
-              }}
-            >
-              Employee Records
-            </h1>
-            <p
-              style={{
-                fontSize: 13,
-                color: '#64748B',
-                margin: '5px 0 0 0',
-                fontWeight: 500,
-              }}
-            >
-              Manage and view all employee details in one place.
-            </p>
-          </div>
+    <div style={{ padding: '24px', background: '#F8FAFC', minHeight: '100vh' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+        <div>
+          <Title level={3} style={{ margin: 0, color: '#0F295C', fontWeight: 700 }}>
+            Add New Employee
+          </Title>
+          <Text type="secondary">Complete 7-step IT ERP employee onboarding & database registration</Text>
         </div>
+        <Button icon={<ArrowLeft size={15} />} onClick={() => navigate('/app/hr/employees')}>
+          Back to Employees
+        </Button>
       </div>
 
-      {/* 4. Toolbar: Search, Department dropdown, Export Excel */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: 12,
-          flexWrap: 'wrap',
-          marginBottom: 18,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          {/* Search Input Pill */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              backgroundColor: '#FFFFFF',
-              border: '1px solid #E5E7EB',
-              borderRadius: 24,
-              padding: '8px 18px',
-              width: 260,
-              boxShadow: '0 2px 6px rgba(0,0,0,0.02)',
-            }}
-          >
-            <Search size={15} color="#9CA3AF" />
-            <input
-              type="text"
-              placeholder="Search employees..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              style={{
-                border: 'none',
-                background: 'transparent',
-                outline: 'none',
-                fontSize: 13,
-                width: '100%',
-                color: '#374151',
-              }}
-            />
-          </div>
+      <Card variant="borderless" style={{ borderRadius: 14, border: '1px solid #E2E8F0', marginBottom: 20 }}>
+        <Steps
+          current={currentStep}
+          size="small"
+          items={STEP_ITEMS.map((s) => ({ title: s.title, icon: s.icon }))}
+        />
+      </Card>
 
-          {/* Department Filter Pill */}
-          <div
-            style={{
-              backgroundColor: '#FFFFFF',
-              border: '1px solid #E5E7EB',
-              borderRadius: 24,
-              padding: '6px 16px',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 8,
-              boxShadow: '0 2px 6px rgba(0,0,0,0.02)',
-            }}
-          >
-            <Building2 size={15} color="#4B5563" />
-            <Select
-              value={departmentFilter}
-              onChange={setDepartmentFilter}
-              variant="borderless"
-              style={{ width: 140, fontWeight: 700, color: '#374151', fontSize: 13 }}
-              options={[
-                { value: 'ALL', label: 'All Departments' },
-                { value: 'Service', label: 'Service' },
-                { value: 'Support', label: 'Support' },
-                { value: 'Admin', label: 'Admin' },
-              ]}
-            />
-          </div>
-        </div>
+      <Card variant="borderless" style={{ borderRadius: 14, border: '1px solid #E2E8F0' }}>
+        <Form
+          form={form}
+          layout="vertical"
+          initialValues={{
+            employmentType: 'FULL_TIME',
+            employmentStatus: 'Active',
+            workMode: 'Office',
+            jobLevel: 'Mid-Level',
+            pfApplicable: true,
+            esiApplicable: false,
+            professionalTax: 200,
+            paymentMode: 'Bank Transfer',
+            systemRole: 'EMPLOYEE',
+            accountStatus: 'Active',
+          }}
+        >
+          {/* Step 1: Basic Information (Preserved Fields) */}
+          {currentStep === 0 && (
+            <Row gutter={16}>
+              <Col xs={24} md={8}>
+                <Form.Item label="Employee ID" name="employeeCode" rules={[{ required: true }]}>
+                  <Input readOnly style={{ background: '#F8FAFC', fontWeight: 600 }} />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="Joining Date" name="joiningDate" rules={[{ required: true, message: 'Joining date is required' }]}>
+                  <DatePicker style={{ width: '100%' }} />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="Full Name" name="fullName" rules={[{ required: true, message: 'Full name is required' }]}>
+                  <Input placeholder="e.g. Arun Kumar" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="Official Email" name="email" rules={[{ required: true, type: 'email', message: 'Valid official email required' }]}>
+                  <Input placeholder="arun.kumar@iterp.com" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="Mobile Number" name="phone" rules={[{ required: true, message: 'Mobile number is required' }]}>
+                  <Input placeholder="+91 98400 00000" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="Department" name="department" rules={[{ required: true, message: 'Select department' }]}>
+                  <Select
+                    showSearch
+                    placeholder="Select Department"
+                    options={[
+                      'Platform Engineering',
+                      'Software Development',
+                      'UI/UX Design',
+                      'QA & Testing',
+                      'Cloud & DevOps',
+                      'Project Management',
+                      'Human Resources',
+                      'Accounts & Finance',
+                    ].map((d) => ({ value: d, label: d }))}
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="Designation" name="designation" rules={[{ required: true, message: 'Select designation' }]}>
+                  <Select
+                    showSearch
+                    placeholder="Select Designation"
+                    options={[
+                      'Software Engineer',
+                      'Senior Software Engineer',
+                      'Full Stack Developer',
+                      'Frontend Developer',
+                      'Backend Developer',
+                      'UI/UX Designer',
+                      'QA Engineer',
+                      'DevOps Engineer',
+                      'Tech Lead',
+                      'Project Manager',
+                      'Business Analyst',
+                      'HR Manager',
+                    ].map((d) => ({ value: d, label: d }))}
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="Status" name="employmentStatus" rules={[{ required: true }]}>
+                  <Select options={['Active', 'Probation', 'Inactive', 'Resigned'].map((s) => ({ value: s, label: s }))} />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="Team Assignment" name="teamAssignment">
+                  <Select
+                    showSearch
+                    placeholder="Select Team"
+                    options={[
+                      'Platform Engineering',
+                      'Frontend UI Team',
+                      'Backend API Team',
+                      'QA Automation',
+                      'Cloud & DevOps',
+                    ].map((t) => ({ value: t, label: t }))}
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="Reporting Manager" name="reportingManagerId">
+                  <Select
+                    showSearch
+                    allowClear
+                    placeholder="Select Reporting Manager"
+                    options={existingEmployees.map((e) => ({
+                      value: e.id,
+                      label: `${e.empId || e.id} · ${e.name}`,
+                    }))}
+                  />
+                </Form.Item>
+              </Col>
+            </Row>
+          )}
 
-        {/* Right Action Buttons: Export Excel & + Add Employee */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <button
-            onClick={() => message.success('Exporting Employee Records to Excel...')}
-            style={{
-              background: '#FFFFFF',
-              color: '#4C1D95',
-              border: '1px solid #E5E7EB',
-              borderRadius: 24,
-              padding: '9px 18px',
-              fontSize: 13,
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 8,
-              boxShadow: '0 2px 6px rgba(0,0,0,0.03)',
-              transition: 'all 0.2s',
-            }}
-          >
-            <Download size={15} /> Export Excel
-          </button>
+          {/* Step 2: Personal Information */}
+          {currentStep === 1 && (
+            <Row gutter={16}>
+              <Col xs={24} md={8}>
+                <Form.Item label="First Name" name="firstName">
+                  <Input placeholder="e.g. Arun" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="Last Name" name="lastName">
+                  <Input placeholder="e.g. Kumar" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="Personal Email" name="personalEmail" rules={[{ type: 'email' }]}>
+                  <Input placeholder="arun@gmail.com" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={6}>
+                <Form.Item label="Date of Birth" name="dob">
+                  <DatePicker style={{ width: '100%' }} />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={6}>
+                <Form.Item label="Gender" name="gender">
+                  <Select options={['Male', 'Female', 'Other'].map((g) => ({ value: g, label: g }))} placeholder="Select" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={6}>
+                <Form.Item label="Blood Group" name="bloodGroup">
+                  <Select options={['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'].map((b) => ({ value: b, label: b }))} placeholder="Select" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={6}>
+                <Form.Item label="Marital Status" name="maritalStatus">
+                  <Select options={['Single', 'Married', 'Other'].map((m) => ({ value: m, label: m }))} placeholder="Select" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={6}>
+                <Form.Item label="Emergency Contact Name" name="emergencyContactName">
+                  <Input placeholder="Contact person" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={6}>
+                <Form.Item label="Emergency Contact Number" name="emergencyContact">
+                  <Input placeholder="+91 98400 11111" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={6}>
+                <Form.Item label="Current Address" name="currentAddress">
+                  <TextArea rows={2} placeholder="Current residential address" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={6}>
+                <Form.Item label="Permanent Address" name="permanentAddress">
+                  <TextArea rows={2} placeholder="Permanent address" />
+                </Form.Item>
+              </Col>
+            </Row>
+          )}
 
-          <button
-            onClick={() => setIsAddModalOpen(true)}
-            style={{
-              background: 'linear-gradient(135deg, #4C1D95 0%, #3B0764 100%)',
-              color: '#FFFFFF',
-              border: 'none',
-              borderRadius: 24,
-              padding: '9px 22px',
-              fontSize: 13,
-              fontWeight: 800,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 8,
-              boxShadow: '0 4px 14px rgba(76, 29, 149, 0.35)',
-              transition: 'all 0.2s',
-            }}
-          >
-            <UserPlus size={16} /> + Add Employee
-          </button>
-        </div>
-      </div>
+          {/* Step 3: Employment Information */}
+          {currentStep === 2 && (
+            <Row gutter={16}>
+              <Col xs={24} md={8}>
+                <Form.Item label="Employment Type" name="employmentType" rules={[{ required: true }]}>
+                  <Select
+                    options={[
+                      { value: 'FULL_TIME', label: 'Full-time' },
+                      { value: 'PART_TIME', label: 'Part-time' },
+                      { value: 'CONTRACT', label: 'Contract' },
+                      { value: 'INTERN', label: 'Intern' },
+                    ]}
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="Work Mode" name="workMode">
+                  <Select options={['Office', 'Remote', 'Hybrid'].map((w) => ({ value: w, label: w }))} />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="Job Level" name="jobLevel">
+                  <Select options={['Junior', 'Mid-Level', 'Senior', 'Lead', 'Manager'].map((l) => ({ value: l, label: l }))} />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="Previous Company" name="previousCompany">
+                  <Input placeholder="Previous employer" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="Previous Designation" name="previousDesignation">
+                  <Input placeholder="Previous role" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="Probation Start Date" name="probationStartDate">
+                  <DatePicker style={{ width: '100%' }} />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="Probation End Date" name="probationEndDate">
+                  <DatePicker style={{ width: '100%' }} />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="Confirmation Date" name="confirmationDate">
+                  <DatePicker style={{ width: '100%' }} />
+                </Form.Item>
+              </Col>
+            </Row>
+          )}
 
-      {/* 5. Main Employee Records Table Card */}
-      <div
-        style={{
-          borderRadius: 24,
-          backgroundColor: '#FFFFFF',
-          border: '1px solid #ECE8F6',
-          boxShadow: '0 4px 20px rgba(84, 33, 168, 0.05)',
-          overflow: 'hidden',
-          marginBottom: 20,
-        }}
-      >
-        {/* Data Table with Vibrant Purple Header */}
-        <div style={{ overflowX: 'auto', width: '100%' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-            <thead>
-              <tr style={{ background: 'linear-gradient(135deg, #4C1D95 0%, #3B0764 100%)', color: '#FFFFFF' }}>
-                <th style={{ padding: '16px 20px', fontSize: 11.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.6px', width: 60 }}>
-                  #
-                </th>
-                <th style={{ padding: '16px 18px', fontSize: 11.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.6px' }}>
-                  Employee ID
-                </th>
-                <th style={{ padding: '16px 18px', fontSize: 11.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.6px' }}>
-                  Name
-                </th>
-                <th style={{ padding: '16px 18px', fontSize: 11.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.6px' }}>
-                  Department
-                </th>
-                <th style={{ padding: '16px 18px', fontSize: 11.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.6px' }}>
-                  Designation
-                </th>
-                <th style={{ padding: '16px 18px', fontSize: 11.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.6px' }}>
-                  Branch
-                </th>
-                <th style={{ padding: '16px 18px', fontSize: 11.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.6px' }}>
-                  Joining Date
-                </th>
-                <th style={{ padding: '16px 18px', fontSize: 11.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.6px' }}>
-                  Status
-                </th>
-                <th style={{ padding: '16px 18px', fontSize: 11.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.6px', textAlign: 'center', minWidth: 280 }}>
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredEmployees.map((emp, index) => (
-                <tr
-                  key={emp.empId}
-                  onClick={() => setSelectedEmp(emp)}
-                  style={{
-                    borderBottom: index === filteredEmployees.length - 1 ? 'none' : '1px solid #F3F4F6',
-                    cursor: 'pointer',
-                    backgroundColor: index % 2 === 0 ? '#FFFFFF' : '#FAF9FE',
-                    transition: 'all 0.2s',
-                  }}
-                  onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#F5F3FF')}
-                  onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = index % 2 === 0 ? '#FFFFFF' : '#FAF9FE')}
-                >
-                  <td style={{ padding: '14px 20px', fontSize: 13, color: '#6B7280', fontWeight: 600 }}>
-                    {index + 1}
-                  </td>
-                  <td style={{ padding: '14px 18px' }}>
-                    <span
-                      style={{
-                        backgroundColor: '#F3E8FF',
-                        color: '#4C1D95',
-                        fontWeight: 800,
-                        fontSize: 12,
-                        padding: '4px 12px',
-                        borderRadius: 14,
-                        display: 'inline-block',
+          {/* Step 4: Technical Information */}
+          {currentStep === 3 && (
+            <Row gutter={16}>
+              <Col xs={24} md={8}>
+                <Form.Item label="Technical Role" name="technicalRole">
+                  <Select
+                    placeholder="Select Technical Role"
+                    options={[
+                      'Frontend Developer',
+                      'Backend Developer',
+                      'Full Stack Developer',
+                      'QA Engineer',
+                      'DevOps Engineer',
+                      'UI/UX Designer',
+                      'Business Analyst',
+                      'Project Manager',
+                    ].map((r) => ({ value: r, label: r }))}
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="Primary Skills" name="primarySkills">
+                  <Select mode="tags" placeholder="e.g. React, TypeScript, Node.js" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="Secondary Skills" name="secondarySkills">
+                  <Select mode="tags" placeholder="e.g. Docker, Redis, GraphQL" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="Programming Languages" name="languages">
+                  <Select mode="tags" placeholder="TypeScript, Python, Java" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="Frameworks & Technologies" name="frameworks">
+                  <Select mode="tags" placeholder="NestJS, Ant Design, PostgreSQL" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={4}>
+                <Form.Item label="Experience (Years)" name="expYears">
+                  <InputNumber min={0} max={40} style={{ width: '100%' }} />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={4}>
+                <Form.Item label="Experience (Months)" name="expMonths">
+                  <InputNumber min={0} max={11} style={{ width: '100%' }} />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="Previous Company" name="previousCompany">
+                  <Input placeholder="Previous employer" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="Assigned Project" name="assignedProjectId">
+                  <Select
+                    allowClear
+                    placeholder="Connect to Project"
+                    options={projects.map((p) => ({ value: p.projectId, label: `${p.projectId} · ${p.projectName}` }))}
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="Project Role" name="projectRole">
+                  <Input placeholder="e.g. Lead Developer" />
+                </Form.Item>
+              </Col>
+            </Row>
+          )}
+
+          {/* Step 5: Salary & Bank Details */}
+          {currentStep === 4 && (
+            <div>
+              <Row gutter={16}>
+                <Col xs={24} md={6}>
+                  <Form.Item label="Annual CTC (₹)" name="annualCtc">
+                    <InputNumber min={0} style={{ width: '100%' }} placeholder="600000" />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={6}>
+                  <Form.Item label="Basic Salary (Monthly ₹)" name="basicSalary" rules={[{ required: true, message: 'Basic salary required' }]}>
+                    <InputNumber min={0} style={{ width: '100%' }} placeholder="25000" />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={6}>
+                  <Form.Item label="HRA (Monthly ₹)" name="hra">
+                    <InputNumber min={0} style={{ width: '100%' }} placeholder="10000" />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={6}>
+                  <Form.Item label="Special Allowance (₹)" name="specialAllowance">
+                    <InputNumber min={0} style={{ width: '100%' }} placeholder="10000" />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={6}>
+                  <Form.Item label="Other Allowances (₹)" name="otherAllowances">
+                    <InputNumber min={0} style={{ width: '100%' }} placeholder="5000" />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={6}>
+                  <Form.Item label="Professional Tax (₹)" name="professionalTax">
+                    <InputNumber min={0} style={{ width: '100%' }} />
+                  </Form.Item>
+                </Col>
+                <Col xs={12} md={6}>
+                  <Form.Item label="PF Applicable" name="pfApplicable" valuePropName="checked">
+                    <Switch />
+                  </Form.Item>
+                </Col>
+                <Col xs={12} md={6}>
+                  <Form.Item label="ESI Applicable" name="esiApplicable" valuePropName="checked">
+                    <Switch />
+                  </Form.Item>
+                </Col>
+              </Row>
+
+              <Card size="small" style={{ background: '#F8FAFC', borderRadius: 10, marginBottom: 16 }}>
+                <Row gutter={16}>
+                  <Col span={8}>
+                    <Text type="secondary">Monthly Gross</Text>
+                    <div style={{ fontSize: 18, fontWeight: 700, color: '#1D4ED8' }}>₹{monthlyGross.toLocaleString('en-IN')}</div>
+                  </Col>
+                  <Col span={8}>
+                    <Text type="secondary">Deductions (PF/ESI/PT)</Text>
+                    <div style={{ fontSize: 18, fontWeight: 700, color: '#DC2626' }}>₹{totalDeductions.toLocaleString('en-IN')}</div>
+                  </Col>
+                  <Col span={8}>
+                    <Text type="secondary">Estimated Net Pay</Text>
+                    <div style={{ fontSize: 18, fontWeight: 700, color: '#059669' }}>₹{monthlyNet.toLocaleString('en-IN')}</div>
+                  </Col>
+                </Row>
+              </Card>
+
+              <Divider>Bank Account Details</Divider>
+              <Row gutter={16}>
+                <Col xs={24} md={6}>
+                  <Form.Item label="Payment Mode" name="paymentMode">
+                    <Select options={['Bank Transfer', 'Cheque', 'Cash'].map((m) => ({ value: m, label: m }))} />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={6}>
+                  <Form.Item label="Bank Name" name="bankName">
+                    <Input placeholder="e.g. HDFC Bank" />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={6}>
+                  <Form.Item label="Account Holder Name" name="accountHolderName">
+                    <Input placeholder="As per bank passbook" />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={6}>
+                  <Form.Item label="Account Number" name="accountNumber">
+                    <Input placeholder="Account number" />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={6}>
+                  <Form.Item label="IFSC Code" name="ifscCode">
+                    <Input placeholder="HDFC0001234" />
+                  </Form.Item>
+                </Col>
+              </Row>
+            </div>
+          )}
+
+          {/* Step 6: Documents */}
+          {currentStep === 5 && (
+            <Row gutter={[16, 16]}>
+              {[
+                'Resume',
+                'Aadhaar Card',
+                'PAN Card',
+                'Educational Certificates',
+                'Experience Certificate',
+                'Relieving Letter',
+                'Offer Letter',
+                'Appointment Letter',
+                'Other Supporting Documents',
+              ].map((docLabel) => (
+                <Col xs={24} md={8} key={docLabel}>
+                  <Card size="small" style={{ borderRadius: 10 }}>
+                    <div style={{ fontWeight: 600, marginBottom: 8 }}>{docLabel}</div>
+                    <Upload
+                      maxCount={1}
+                      accept=".pdf,.jpg,.jpeg,.png"
+                      beforeUpload={(file) => {
+                        setDocFiles((prev) => ({ ...prev, [docLabel]: file.name }));
+                        message.success(`${docLabel}: ${file.name} attached`);
+                        return false;
+                      }}
+                      onRemove={() => {
+                        setDocFiles((prev) => {
+                          const next = { ...prev };
+                          delete next[docLabel];
+                          return next;
+                        });
                       }}
                     >
-                      {emp.empId}
-                    </span>
-                  </td>
-                  <td style={{ padding: '14px 18px', fontSize: 13.5, fontWeight: 900, color: '#1E1B4B', whiteSpace: 'nowrap' }}>
-                    {emp.name}
-                  </td>
-                  <td style={{ padding: '14px 18px', fontSize: 13, color: '#4B5563', fontWeight: 600, whiteSpace: 'nowrap' }}>
-                    {emp.department}
-                  </td>
-                  <td style={{ padding: '14px 18px', fontSize: 13, color: '#4B5563', whiteSpace: 'nowrap' }}>
-                    {emp.designation}
-                  </td>
-                  <td style={{ padding: '14px 18px', fontSize: 13, color: '#6B7280', whiteSpace: 'nowrap' }}>
-                    {emp.branch}
-                  </td>
-                  <td style={{ padding: '14px 18px', fontSize: 13, color: '#6B7280', whiteSpace: 'nowrap' }}>
-                    {emp.joiningDate}
-                  </td>
-                  <td style={{ padding: '14px 18px', whiteSpace: 'nowrap' }}>
-                    <span
-                      style={{
-                        backgroundColor: '#ECFDF5',
-                        color: '#10B981',
-                        fontWeight: 800,
-                        fontSize: 12,
-                        padding: '4px 12px',
-                        borderRadius: 14,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 6,
-                      }}
-                    >
-                      <span style={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: '#10B981' }} />
-                      Active
-                    </span>
-                  </td>
-                  <td style={{ padding: '14px 18px', textAlign: 'center', whiteSpace: 'nowrap' }}>
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'nowrap', justifyContent: 'center' }}>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedEmp(emp);
-                          setIsViewModalOpen(true);
-                        }}
-                        style={{
-                          backgroundColor: '#FAF5FF',
-                          border: '1px solid #E9D5FF',
-                          color: '#4C1D95',
-                          borderRadius: 10,
-                          padding: '5px 9px',
-                          fontSize: 11.5,
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 4,
-                          whiteSpace: 'nowrap',
-                          transition: 'all 0.15s ease',
-                        }}
-                        title="View Employee Profile"
-                      >
-                        <Eye size={13} /> View
-                      </button>
-
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleEdit(emp);
-                        }}
-                        style={{
-                          backgroundColor: '#FAF5FF',
-                          border: '1px solid #E9D5FF',
-                          color: '#4C1D95',
-                          borderRadius: 10,
-                          padding: '5px 9px',
-                          fontSize: 11.5,
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 4,
-                          whiteSpace: 'nowrap',
-                          transition: 'all 0.15s ease',
-                        }}
-                        title="Edit Employee"
-                      >
-                        <Edit size={13} /> Edit
-                      </button>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDelete(emp.empId);
-                        }}
-                        style={{
-                          backgroundColor: '#FFF1F2',
-                          border: '1px solid #FECDD3',
-                          color: '#E11D48',
-                          borderRadius: 10,
-                          padding: '5px 9px',
-                          fontSize: 11.5,
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 4,
-                          whiteSpace: 'nowrap',
-                          transition: 'all 0.15s ease',
-                        }}
-                        title="Delete Employee"
-                      >
-                        <Trash2 size={13} /> Delete
-                      </button>
-                    </div>
-                  </td>
-                </tr>
+                      <Button icon={<UploadIcon size={14} />}>Upload PDF / Image</Button>
+                    </Upload>
+                    {docFiles[docLabel] && (
+                      <Tag color="green" style={{ marginTop: 8 }}>{docFiles[docLabel]}</Tag>
+                    )}
+                  </Card>
+                </Col>
               ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+            </Row>
+          )}
 
-      {/* 6. Footer Info & Pagination Pill */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          fontSize: 13,
-          color: '#1E1B4B',
-          fontWeight: 700,
-          marginTop: 10,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#4C1D95' }}>
-          <div style={{ width: 18, height: 18, borderRadius: '50%', backgroundColor: '#4C1D95', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 900 }}>
-            i
-          </div>
-          <span>Total Employees : {employees.length}</span>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <button style={{ border: '1px solid #E5E7EB', background: '#FFFFFF', borderRadius: 20, width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6B7280', cursor: 'pointer' }}>
-            <ChevronLeft size={16} />
-          </button>
-          <span style={{ backgroundColor: '#4C1D95', color: '#FFFFFF', borderRadius: 20, width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 900 }}>
-            1
-          </span>
-          <button style={{ border: '1px solid #E5E7EB', background: '#FFFFFF', borderRadius: 20, width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6B7280', cursor: 'pointer' }}>
-            <ChevronRight size={16} />
-          </button>
-          <Select
-            defaultValue="10"
-            variant="borderless"
-            style={{ width: 95, backgroundColor: '#FFFFFF', border: '1px solid #E5E7EB', borderRadius: 20, padding: '2px 4px' }}
-            options={[
-              { value: '10', label: '10 / page' },
-              { value: '25', label: '25 / page' },
-              { value: '50', label: '50 / page' },
-            ]}
-          />
-        </div>
-      </div>
-
-      {/* Admin Reset Password Modal */}
-      <Modal
-        title={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#1D4ED8', fontWeight: 800 }}>
-            <KeyRound size={18} />
-            <span>Reset Employee Password - {selectedEmp?.name} ({selectedEmp?.empId})</span>
-          </div>
-        }
-        open={isResetPasswordModalOpen}
-        onCancel={() => setIsResetPasswordModalOpen(false)}
-        onOk={handleAdminResetPassword}
-        confirmLoading={resetLoading}
-        okText="Send to Employee"
-        okButtonProps={{
-          style: {
-            background: 'linear-gradient(135deg, #1D4ED8 0%, #1E40AF 100%)',
-            borderColor: '#1D4ED8',
-            borderRadius: 8,
-            fontWeight: 700,
-          },
-        }}
-        width={480}
-      >
-        <div style={{ padding: '12px 0 6px' }}>
-          <p style={{ color: '#4B5563', fontSize: 13, marginBottom: 16 }}>
-            Select how you would like to reset the login password for <strong>{selectedEmp?.name}</strong>:
-          </p>
-
-          <Radio.Group
-            value={resetMode}
-            onChange={(e) => setResetMode(e.target.value)}
-            style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 12 }}
-          >
-            <div
-              onClick={() => setResetMode('LINK')}
-              style={{
-                padding: '12px 14px',
-                borderRadius: 12,
-                border: `1.5px solid ${resetMode === 'LINK' ? '#2563EB' : '#E5E7EB'}`,
-                backgroundColor: resetMode === 'LINK' ? '#EFF6FF' : '#FFFFFF',
-                cursor: 'pointer',
-              }}
-            >
-              <Radio value="LINK" style={{ fontWeight: 700, color: '#1E293B' }}>
-                Send Password Reset Link (Recommended)
-              </Radio>
-              <div style={{ fontSize: 12, color: '#64748B', paddingLeft: 24, marginTop: 2 }}>
-                Sends a secure, single-use reset link to <strong>{selectedEmp?.email}</strong>. Valid for 15 minutes.
-              </div>
-            </div>
-
-            <div
-              onClick={() => setResetMode('TEMPORARY')}
-              style={{
-                padding: '12px 14px',
-                borderRadius: 12,
-                border: `1.5px solid ${resetMode === 'TEMPORARY' ? '#2563EB' : '#E5E7EB'}`,
-                backgroundColor: resetMode === 'TEMPORARY' ? '#EFF6FF' : '#FFFFFF',
-                cursor: 'pointer',
-              }}
-            >
-              <Radio value="TEMPORARY" style={{ fontWeight: 700, color: '#1E293B' }}>
-                Generate New Temporary Password
-              </Radio>
-              <div style={{ fontSize: 12, color: '#64748B', paddingLeft: 24, marginTop: 2 }}>
-                Generates a secure random temporary password, emails it to <strong>{selectedEmp?.email}</strong>, and requires a password change upon first login.
-              </div>
-            </div>
-          </Radio.Group>
-        </div>
-      </Modal>
-
-      {/* Edit Modal */}
-      <Modal
-        title={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#4C1D95', fontWeight: 800 }}>
-            <Edit size={18} />
-            <span>Edit Employee - {selectedEmp?.empId}</span>
-          </div>
-        }
-        open={isEditModalOpen}
-        onCancel={() => setIsEditModalOpen(false)}
-        onOk={() => form.submit()}
-        okText="Save Changes"
-        okButtonProps={{
-          style: {
-            background: 'linear-gradient(135deg, #4C1D95 0%, #3B0764 100%)',
-            borderColor: '#4C1D95',
-            borderRadius: 8,
-            fontWeight: 700,
-          },
-        }}
-      >
-        <Form form={form} layout="vertical" onFinish={handleSaveEdit} style={{ marginTop: 14 }}>
-          <Form.Item name="name" label="Full Name" rules={[{ required: true }]}>
-            <Input />
-          </Form.Item>
-          <Form.Item name="email" label="Email Address" rules={[{ required: true, type: 'email' }]}>
-            <Input />
-          </Form.Item>
-          <Form.Item name="phone" label="Phone Number" rules={[{ required: true }]}>
-            <Input />
-          </Form.Item>
-          <Form.Item name="department" label="Department" rules={[{ required: true }]}>
-            <Select
-              options={[
-                { value: 'Service', label: 'Service' },
-                { value: 'Support', label: 'Support' },
-                { value: 'Admin', label: 'Admin' },
-                { value: 'Finance', label: 'Finance' },
-              ]}
-            />
-          </Form.Item>
-          <Form.Item name="designation" label="Designation" rules={[{ required: true }]}>
-            <Input />
-          </Form.Item>
-          <Form.Item name="branch" label="Branch Office" rules={[{ required: true }]}>
-            <Input />
-          </Form.Item>
-        </Form>
-      </Modal>
-
-      {/* View Details Modal - Modern Premium Redesign */}
-      <Modal
-        open={isViewModalOpen}
-        onCancel={() => setIsViewModalOpen(false)}
-        footer={null}
-        width={560}
-        centered
-        styles={{
-          body: {
-            padding: 0,
-            borderRadius: 20,
-            overflow: 'hidden',
-          },
-        }}
-      >
-        {selectedEmp && (
-          <div style={{ borderRadius: 20, overflow: 'hidden' }}>
-            {/* Header Banner with Gradient and Avatar */}
-            <div
-              style={{
-                background: 'linear-gradient(135deg, #4C1D95 0%, #6D28D9 50%, #7C3AED 100%)',
-                padding: '24px 28px 20px',
-                position: 'relative',
-                color: '#FFFFFF',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-                <span
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 800,
-                    letterSpacing: '0.8px',
-                    textTransform: 'uppercase',
-                    backgroundColor: 'rgba(255, 255, 255, 0.18)',
-                    padding: '4px 10px',
-                    borderRadius: 20,
-                    backdropFilter: 'blur(8px)',
-                    border: '1px solid rgba(255, 255, 255, 0.25)',
-                  }}
-                >
-                  Employee Profile
-                </span>
-                <span
-                  style={{
-                    backgroundColor: selectedEmp.status === 'Active' ? '#DCFCE7' : '#FEF3C7',
-                    color: selectedEmp.status === 'Active' ? '#16A34A' : '#D97706',
-                    fontSize: 12,
-                    fontWeight: 800,
-                    padding: '3px 12px',
-                    borderRadius: 20,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    boxShadow: '0 2px 6px rgba(0,0,0,0.1)',
-                  }}
-                >
-                  <span style={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: selectedEmp.status === 'Active' ? '#16A34A' : '#D97706' }} />
-                  {selectedEmp.status || 'Active'}
-                </span>
-              </div>
-
-              {/* Profile Card Info */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-                <div
-                  style={{
-                    width: 64,
-                    height: 64,
-                    borderRadius: '50%',
-                    background: '#FFFFFF',
-                    color: '#4C1D95',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: 24,
-                    fontWeight: 900,
-                    boxShadow: '0 6px 18px rgba(0,0,0,0.2)',
-                    border: '3px solid rgba(255,255,255,0.4)',
-                    flexShrink: 0,
-                  }}
-                >
-                  {selectedEmp.name ? selectedEmp.name.charAt(0).toUpperCase() : 'E'}
-                </div>
-                <div>
-                  <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: '#FFFFFF', letterSpacing: '-0.3px' }}>
-                    {selectedEmp.name}
-                  </h2>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
-                    <span
-                      style={{
-                        fontSize: 12,
-                        fontWeight: 700,
-                        backgroundColor: 'rgba(255, 255, 255, 0.22)',
-                        padding: '2px 8px',
-                        borderRadius: 6,
-                        fontFamily: 'monospace',
-                      }}
-                    >
-                      {selectedEmp.empId}
-                    </span>
-                    <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.85)', fontWeight: 500 }}>•</span>
-                    <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.9)', fontWeight: 600 }}>
-                      {selectedEmp.designation || 'Specialist'}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Body Content Details */}
-            <div style={{ padding: '24px 28px', backgroundColor: '#FFFFFF' }}>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr',
-                  gap: '16px',
-                  backgroundColor: '#F8F9FE',
-                  padding: '16px 20px',
-                  borderRadius: '16px',
-                  border: '1px solid #EDE9FE',
-                  marginBottom: 16,
-                }}
-              >
-                <div>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: '#6B7280', textTransform: 'uppercase', letterSpacing: '0.4px', marginBottom: 4 }}>
-                    Department
-                  </div>
-                  <div style={{ fontSize: 14, fontWeight: 700, color: '#1F2937' }}>
-                    {selectedEmp.department || '--'}
-                  </div>
-                </div>
-
-                <div>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: '#6B7280', textTransform: 'uppercase', letterSpacing: '0.4px', marginBottom: 4 }}>
-                    Designation
-                  </div>
-                  <div style={{ fontSize: 14, fontWeight: 700, color: '#4C1D95' }}>
-                    {selectedEmp.designation || '--'}
-                  </div>
-                </div>
-
-                <div>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: '#6B7280', textTransform: 'uppercase', letterSpacing: '0.4px', marginBottom: 4 }}>
-                    Branch Office
-                  </div>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: '#1F2937' }}>
-                    {selectedEmp.branch || 'Head Office'}
-                  </div>
-                </div>
-
-                <div>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: '#6B7280', textTransform: 'uppercase', letterSpacing: '0.4px', marginBottom: 4 }}>
-                    Joining Date
-                  </div>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: '#1F2937' }}>
-                    {selectedEmp.joiningDate ? selectedEmp.joiningDate.split('T')[0] : 'Nov 2026'}
-                  </div>
-                </div>
-              </div>
-
-              {/* Contact Information List */}
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 12,
-                  padding: '14px 18px',
-                  backgroundColor: '#FFFFFF',
-                  borderRadius: '14px',
-                  border: '1px solid #E5E7EB',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <div
-                      style={{
-                        width: 32,
-                        height: 32,
-                        borderRadius: 8,
-                        backgroundColor: '#EFF6FF',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        color: '#2563EB',
-                      }}
-                    >
-                      <Mail size={16} />
-                    </div>
-                    <div>
-                      <div style={{ fontSize: 11, color: '#6B7280', fontWeight: 600 }}>Email Address</div>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#1F2937' }}>{selectedEmp.email || '--'}</div>
-                    </div>
-                  </div>
-                </div>
-
-                <div style={{ height: 1, backgroundColor: '#F3F4F6', margin: '2px 0' }} />
-
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <div
-                      style={{
-                        width: 32,
-                        height: 32,
-                        borderRadius: 8,
-                        backgroundColor: '#ECFDF5',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        color: '#10B981',
-                      }}
-                    >
-                      <Phone size={16} />
-                    </div>
-                    <div>
-                      <div style={{ fontSize: 11, color: '#6B7280', fontWeight: 600 }}>Phone Number</div>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#1F2937' }}>{selectedEmp.phone || '--'}</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Close Action Button */}
-              <div style={{ marginTop: 20, display: 'flex', justifyContent: 'flex-end' }}>
-                <button
-                  onClick={() => setIsViewModalOpen(false)}
-                  style={{
-                    padding: '9px 24px',
-                    borderRadius: 10,
-                    border: 'none',
-                    background: 'linear-gradient(135deg, #4C1D95 0%, #3B0764 100%)',
-                    color: '#FFFFFF',
-                    fontSize: 13,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    boxShadow: '0 4px 12px rgba(76, 29, 149, 0.25)',
-                    transition: 'all 0.15s ease',
-                  }}
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-      </Modal>
-      {/* Add Employee Modal */}
-      <Modal
-        title={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#4C1D95', fontWeight: 800 }}>
-            <UserPlus size={18} />
-            <span>Onboard New Employee</span>
-          </div>
-        }
-        open={isAddModalOpen}
-        onCancel={() => {
-          setIsAddModalOpen(false);
-          addForm.resetFields();
-        }}
-        onOk={() => addForm.submit()}
-        okText="Add Employee"
-        okButtonProps={{
-          style: {
-            background: 'linear-gradient(135deg, #4C1D95 0%, #3B0764 100%)',
-            borderColor: '#4C1D95',
-            borderRadius: 8,
-            fontWeight: 700,
-          },
-        }}
-        width={620}
-      >
-        <Form form={addForm} layout="vertical" onFinish={handleCreateEmployee} style={{ marginTop: 14 }}>
-          {/* Section: Personal Information */}
-          <div style={{ marginBottom: 16 }}>
-            <div
-              style={{
-                fontSize: 14,
-                fontWeight: 800,
-                color: '#1E1B4B',
-                paddingBottom: 6,
-                borderBottom: '2px solid #EDE9FE',
-                marginBottom: 14,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-              }}
-            >
-              <Users size={16} color="#4C1D95" />
-              <span>Personal Information</span>
-            </div>
-
-            {/* Profile Photo Upload with Drag/Click Preview */}
-            <Form.Item label="Profile Photo" style={{ marginBottom: 16 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-                {photoPreview ? (
-                  <div style={{ position: 'relative', width: 68, height: 68, borderRadius: '50%', overflow: 'hidden', border: '2px solid #7C3AED', flexShrink: 0 }}>
-                    <img src={photoPreview} alt="Profile Preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                    <button
-                      type="button"
-                      onClick={() => setPhotoPreview(null)}
-                      style={{
-                        position: 'absolute',
-                        top: 2,
-                        right: 2,
-                        background: 'rgba(0,0,0,0.6)',
-                        border: 'none',
-                        borderRadius: '50%',
-                        color: '#FFFFFF',
-                        width: 18,
-                        height: 18,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontSize: 10,
-                      }}
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ) : (
-                  <div
-                    style={{
-                      width: 64,
-                      height: 64,
-                      borderRadius: '50%',
-                      background: 'linear-gradient(135deg, #F3E8FF 0%, #EDE9FE 100%)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      border: '1.5px dashed #A78BFA',
-                      color: '#7C3AED',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <Camera size={26} />
-                  </div>
-                )}
-
-                <Upload
-                  name="avatar"
-                  showUploadList={false}
-                  beforeUpload={(file) => {
-                    const isJpgOrPng = file.type === 'image/jpeg' || file.type === 'image/png' || file.type === 'image/webp';
-                    if (!isJpgOrPng) {
-                      message.error('You can only upload JPG/PNG/WebP files!');
-                      return false;
+          {/* Step 7: Login & Access */}
+          {currentStep === 6 && (
+            <Row gutter={16}>
+              <Col xs={24} md={8}>
+                <Form.Item label="Official Email / Username" name="loginUsername">
+                  <Input readOnly style={{ background: '#F8FAFC' }} />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="Temporary Password" name="tempPassword">
+                  <Input
+                    placeholder="Click Generate"
+                    addonAfter={
+                      <Button type="link" size="small" icon={<RefreshCw size={13} />} onClick={generateTempPassword} style={{ padding: 0 }}>
+                        Generate
+                      </Button>
                     }
-                    const isLt2M = file.size / 1024 / 1024 < 3;
-                    if (!isLt2M) {
-                      message.error('Image must smaller than 3MB!');
-                      return false;
-                    }
-                    const reader = new FileReader();
-                    reader.onload = (e) => {
-                      setPhotoPreview(e.target?.result as string);
-                      message.success(`${file.name} uploaded successfully!`);
-                    };
-                    reader.readAsDataURL(file);
-                    return false;
-                  }}
-                  accept="image/*"
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item label="System Role" name="systemRole">
+                  <Select
+                    options={[
+                      { value: 'EMPLOYEE', label: 'Employee' },
+                      { value: 'PROJECT_MANAGER', label: 'Project Manager' },
+                      { value: 'HR_MANAGER', label: 'HR Manager' },
+                    ]}
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item label="Module Permissions" name="modulePermissions">
+                  <Select
+                    mode="multiple"
+                    placeholder="Select accessible modules"
+                    options={['Attendance', 'Leave', 'Tasks', 'Projects', 'Payslips', 'Documents'].map((m) => ({ value: m, label: m }))}
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12}>
+                <Form.Item label="Account Status" name="accountStatus">
+                  <Select options={['Active', 'Disabled'].map((s) => ({ value: s, label: s }))} />
+                </Form.Item>
+              </Col>
+            </Row>
+          )}
+
+          {/* Step 8: Review & Submit */}
+          {currentStep === 7 && (
+            <div>
+              <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} style={{ marginBottom: 16 }}>
+                <Descriptions.Item label="Employee ID">{allValues.employeeCode}</Descriptions.Item>
+                <Descriptions.Item label="Full Name">{`${allValues.firstName || ''} ${allValues.lastName || ''}`.trim()}</Descriptions.Item>
+                <Descriptions.Item label="Official Email">{allValues.email}</Descriptions.Item>
+                <Descriptions.Item label="Mobile">{allValues.phone}</Descriptions.Item>
+                <Descriptions.Item label="Department">{allValues.department}</Descriptions.Item>
+                <Descriptions.Item label="Designation">{allValues.designation}</Descriptions.Item>
+                <Descriptions.Item label="Employment Type">{allValues.employmentType}</Descriptions.Item>
+                <Descriptions.Item label="Monthly Gross">₹{monthlyGross.toLocaleString('en-IN')}</Descriptions.Item>
+                <Descriptions.Item label="System Role">{allValues.systemRole}</Descriptions.Item>
+                <Descriptions.Item label="Attached Documents">{Object.keys(docFiles).length} file(s)</Descriptions.Item>
+              </Descriptions>
+
+              <Row gutter={16}>
+                <Col xs={24} md={8}>
+                  <Form.Item label="Notice Period (Days)" name="noticePeriod">
+                    <InputNumber min={0} max={180} style={{ width: '100%' }} placeholder="30" />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={16}>
+                  <Form.Item label="Internal HR Remarks" name="hrRemarks">
+                    <TextArea rows={2} placeholder="Optional onboarding remarks..." />
+                  </Form.Item>
+                </Col>
+              </Row>
+            </div>
+          )}
+
+          <Divider />
+          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+            <Button disabled={currentStep === 0} icon={<ArrowLeft size={14} />} onClick={handlePrev}>
+              Previous
+            </Button>
+            <Space>
+              {currentStep < STEP_ITEMS.length - 1 ? (
+                <Button type="primary" onClick={handleNext}>
+                  Next <ArrowRight size={14} style={{ marginLeft: 4 }} />
+                </Button>
+              ) : (
+                <Button
+                  type="primary"
+                  loading={submitting}
+                  icon={<CheckCircle2 size={15} />}
+                  onClick={handleSubmit}
                 >
-                  <button
-                    type="button"
-                    style={{
-                      padding: '8px 16px',
-                      background: '#FFFFFF',
-                      border: '1px solid #DDD6FE',
-                      borderRadius: 10,
-                      cursor: 'pointer',
-                      fontSize: 12.5,
-                      fontWeight: 700,
-                      color: '#4C1D95',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      boxShadow: '0 1px 4px rgba(76, 29, 149, 0.08)',
-                      transition: 'all 0.2s',
-                    }}
-                  >
-                    <UploadIcon size={14} color="#7C3AED" /> Upload Profile Photo
-                  </button>
-                </Upload>
-                <span style={{ fontSize: 11, color: '#9CA3AF' }}>PNG, JPG or WebP up to 3MB</span>
-              </div>
-            </Form.Item>
-
-            {/* First Name & Last Name */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              <Form.Item
-                name="firstName"
-                label="First Name"
-                rules={[{ required: true, message: 'Please enter first name' }]}
-              >
-                <Input placeholder="e.g. Ramesh" />
-              </Form.Item>
-              <Form.Item
-                name="lastName"
-                label="Last Name"
-                rules={[{ required: true, message: 'Please enter last name' }]}
-              >
-                <Input placeholder="e.g. Kumar" />
-              </Form.Item>
-            </div>
-
-            {/* Date of Birth & Gender */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              <Form.Item
-                name="dob"
-                label="Date of Birth"
-                rules={[{ required: true, message: 'Select date of birth' }]}
-              >
-                <DatePicker
-                  style={{ width: '100%', height: 38, borderRadius: 8 }}
-                  format="DD/MM/YYYY"
-                  placeholder="DD/MM/YYYY"
-                />
-              </Form.Item>
-              <Form.Item
-                name="gender"
-                label="Gender"
-                rules={[{ required: true, message: 'Select gender' }]}
-              >
-                <Select
-                  placeholder="Select gender"
-                  options={[
-                    { value: 'Male', label: 'Male' },
-                    { value: 'Female', label: 'Female' },
-                    { value: 'Other', label: 'Other' },
-                  ]}
-                />
-              </Form.Item>
-            </div>
-
-            {/* Mobile Number & Email */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              <Form.Item
-                name="mobileNumber"
-                label="Mobile Number"
-                rules={[{ required: true, message: 'Enter mobile number' }]}
-              >
-                <Input placeholder="+91 98400 12345" />
-              </Form.Item>
-              <Form.Item
-                name="email"
-                label="Email"
-                rules={[{ required: true, type: 'email', message: 'Enter a valid email' }]}
-              >
-                <Input placeholder="ramesh.kumar@universal.in" />
-              </Form.Item>
-            </div>
-          </div>
-
-          {/* Section: Employment & Department Details */}
-          <div>
-            <div
-              style={{
-                fontSize: 14,
-                fontWeight: 800,
-                color: '#1E1B4B',
-                paddingBottom: 6,
-                borderBottom: '2px solid #EDE9FE',
-                marginBottom: 14,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-              }}
-            >
-              <Briefcase size={16} color="#4C1D95" />
-              <span>Employment & Department</span>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              <Form.Item name="department" label="Department" rules={[{ required: true, message: 'Select department' }]}>
-                <Select
-                  placeholder="Select department"
-                  options={[
-                    { value: 'Service', label: 'Service' },
-                    { value: 'Support', label: 'Support' },
-                    { value: 'Admin', label: 'Admin' },
-                    { value: 'Finance', label: 'Finance' },
-                    { value: 'Engineering', label: 'Engineering' },
-                  ]}
-                />
-              </Form.Item>
-              <Form.Item name="designation" label="Designation" rules={[{ required: true, message: 'Enter designation' }]}>
-                <Input placeholder="e.g. Field Engineer" />
-              </Form.Item>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              <Form.Item name="branch" label="Branch Office" rules={[{ required: true, message: 'Select branch' }]}>
-                <Select
-                  placeholder="Select branch"
-                  options={[
-                    { value: 'Chennai HQ', label: 'Chennai HQ' },
-                    { value: 'Pondicherry', label: 'Pondicherry' },
-                    { value: 'Coimbatore', label: 'Coimbatore' },
-                    { value: 'Madurai', label: 'Madurai' },
-                    { value: 'Trichy', label: 'Trichy' },
-                  ]}
-                />
-              </Form.Item>
-              <Form.Item name="joiningDate" label="Joining Date">
-                <DatePicker
-                  style={{ width: '100%', height: 38, borderRadius: 8 }}
-                  format="DD/MM/YYYY"
-                  placeholder="DD/MM/YYYY"
-                />
-              </Form.Item>
-            </div>
-          </div>
-
-          {/* Section: Address Details */}
-          <div style={{ marginTop: 16 }}>
-            <div
-              style={{
-                fontSize: 14,
-                fontWeight: 800,
-                color: '#1E1B4B',
-                paddingBottom: 6,
-                borderBottom: '2px solid #EDE9FE',
-                marginBottom: 14,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-              }}
-            >
-              <MapPin size={16} color="#4C1D95" />
-              <span>Address Details</span>
-            </div>
-
-            <Form.Item
-              name="streetAddress"
-              label="Street Address / Door No."
-              rules={[{ required: true, message: 'Please enter street address' }]}
-            >
-              <Input placeholder="e.g. No. 42, 2nd Cross Street, Gandhi Nagar" />
-            </Form.Item>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
-              <Form.Item
-                name="city"
-                label="City"
-                rules={[{ required: true, message: 'Enter city' }]}
-              >
-                <Input placeholder="e.g. Chennai" />
-              </Form.Item>
-              <Form.Item
-                name="state"
-                label="State"
-                rules={[{ required: true, message: 'Enter state' }]}
-              >
-                <Input placeholder="e.g. Tamil Nadu" />
-              </Form.Item>
-              <Form.Item
-                name="postalCode"
-                label="Postal / PIN Code"
-                rules={[{ required: true, message: 'Enter PIN code' }]}
-              >
-                <Input placeholder="e.g. 600028" />
-              </Form.Item>
-            </div>
-          </div>
-
-          {/* Section 5: Bank Details */}
-          <div style={{ marginTop: 16 }}>
-            <div
-              style={{
-                fontSize: 14,
-                fontWeight: 800,
-                color: '#1E1B4B',
-                paddingBottom: 6,
-                borderBottom: '2px solid #EDE9FE',
-                marginBottom: 14,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-              }}
-            >
-              <Building2 size={16} color="#4C1D95" />
-              <span>5. Bank Details</span>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              <Form.Item
-                name="accountHolderName"
-                label="Account Holder Name"
-                rules={[{ required: true, message: 'Enter account holder name' }]}
-              >
-                <Input placeholder="e.g. Ramesh Kumar S" />
-              </Form.Item>
-              <Form.Item
-                name="bankName"
-                label="Bank Name"
-                rules={[{ required: true, message: 'Enter bank name' }]}
-              >
-                <Input placeholder="e.g. State Bank of India / HDFC" />
-              </Form.Item>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              <Form.Item
-                name="accountNumber"
-                label="Account Number"
-                rules={[{ required: true, message: 'Enter account number' }]}
-              >
-                <Input placeholder="e.g. 50100234567890" />
-              </Form.Item>
-              <Form.Item
-                name="ifscCode"
-                label="IFSC Code"
-                rules={[{ required: true, message: 'Enter IFSC code' }]}
-              >
-                <Input placeholder="e.g. SBIN0001234" style={{ textTransform: 'uppercase' }} />
-              </Form.Item>
-            </div>
+                  Create Employee
+                </Button>
+              )}
+            </Space>
           </div>
         </Form>
-      </Modal>
+      </Card>
     </div>
   );
 };
 
+export default AddEmployeePage;

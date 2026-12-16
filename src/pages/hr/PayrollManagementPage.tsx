@@ -213,6 +213,39 @@ export const PayrollManagementPage: React.FC = () => {
   }, [payrollList]);
 
   const [activeTab, setActiveTab] = useState('overview');
+  const [pendingSalaries, setPendingSalaries] = useState<any[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('erp_pending_salary_approvals_v1') || '[]');
+    } catch {
+      return [];
+    }
+  });
+  const [rejectTarget, setRejectTarget] = useState<any | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+
+  const handleApproveSalary = (rec: any) => {
+    const next = pendingSalaries.map((s) =>
+      s.key === rec.key ? { ...s, approvalStatus: 'APPROVED', approvedDate: new Date().toISOString().split('T')[0] } : s,
+    );
+    setPendingSalaries(next);
+    localStorage.setItem('erp_pending_salary_approvals_v1', JSON.stringify(next));
+    message.success(`Approved salary structure for ${rec.employeeName} (${rec.employeeId})`);
+  };
+
+  const handleConfirmRejectSalary = () => {
+    if (!rejectReason.trim()) {
+      message.error('Please enter a rejection reason.');
+      return;
+    }
+    const next = pendingSalaries.map((s) =>
+      s.key === rejectTarget.key ? { ...s, approvalStatus: 'REJECTED', rejectionReason: rejectReason.trim() } : s,
+    );
+    setPendingSalaries(next);
+    localStorage.setItem('erp_pending_salary_approvals_v1', JSON.stringify(next));
+    message.warning(`Rejected salary structure for ${rejectTarget.employeeName}`);
+    setRejectTarget(null);
+    setRejectReason('');
+  };
   const [entryFilter, setEntryFilter] = useState<'all' | 'Automatic' | 'Manual Entry'>('all');
   const [selectedPayslip, setSelectedPayslip] = useState<PayrollItem | null>(null);
   const [isProcessModal, setIsProcessModal] = useState(false);
@@ -785,13 +818,80 @@ export const PayrollManagementPage: React.FC = () => {
           tabBarGutter={24}
           items={[
             { key: 'overview', label: `Monthly Payroll Roster (${payrollList.length})` },
+            {
+              key: 'pending-approvals',
+              label: `Pending Salary Approvals (${pendingSalaries.filter((s) => s.approvalStatus === 'PENDING_APPROVAL').length})`,
+            },
             { key: 'components', label: 'Salary Components & Allowances' },
             { key: 'loans', label: 'Advances & Loans' },
             { key: 'statutory', label: 'Tax & Statutory PF/ESI' },
           ]}
         />
 
-        {activeTab === 'overview' ? (
+        {activeTab === 'pending-approvals' ? (
+          <div>
+            <Table
+              className="deep-purple-table"
+              rowKey="key"
+              dataSource={pendingSalaries}
+              pagination={{ pageSize: 8 }}
+              scroll={{ x: 'max-content' }}
+              columns={[
+                { title: 'Employee ID', dataIndex: 'employeeId', key: 'employeeId', render: (v: string) => <Text strong style={{ color: '#2563EB' }}>{v}</Text> },
+                { title: 'Employee Name', dataIndex: 'employeeName', key: 'employeeName', render: (v: string) => <strong>{v}</strong> },
+                { title: 'Department', dataIndex: 'department', key: 'department' },
+                { title: 'Designation', dataIndex: 'designation', key: 'designation' },
+                { title: 'Basic Salary', dataIndex: 'basicSalary', key: 'basicSalary', render: (v: number) => `₹${Number(v || 0).toLocaleString('en-IN')}` },
+                { title: 'Monthly Gross', dataIndex: 'monthlyGross', key: 'monthlyGross', render: (v: number) => <strong>₹{Number(v || 0).toLocaleString('en-IN')}</strong> },
+                { title: 'Annual CTC', dataIndex: 'annualCtc', key: 'annualCtc', render: (v: number) => `₹${Number(v || 0).toLocaleString('en-IN')}` },
+                { title: 'Submitted Date', dataIndex: 'submittedDate', key: 'submittedDate' },
+                {
+                  title: 'Approval Status',
+                  dataIndex: 'approvalStatus',
+                  key: 'approvalStatus',
+                  render: (s: string) => (
+                    <Tag color={s === 'APPROVED' ? 'green' : s === 'REJECTED' ? 'red' : 'orange'}>{s}</Tag>
+                  ),
+                },
+                {
+                  title: 'Actions',
+                  key: 'actions',
+                  render: (_: any, r: any) =>
+                    r.approvalStatus === 'PENDING_APPROVAL' ? (
+                      <Space>
+                        <Button size="small" type="primary" onClick={() => handleApproveSalary(r)}>
+                          Approve
+                        </Button>
+                        <Button size="small" danger onClick={() => setRejectTarget(r)}>
+                          Reject
+                        </Button>
+                      </Space>
+                    ) : (
+                      <Text type="secondary">{r.rejectionReason || 'Processed'}</Text>
+                    ),
+                },
+              ]}
+            />
+            <Modal
+              title={rejectTarget ? `Reject Salary — ${rejectTarget.employeeName}` : 'Reject Salary'}
+              open={!!rejectTarget}
+              onCancel={() => {
+                setRejectTarget(null);
+                setRejectReason('');
+              }}
+              onOk={handleConfirmRejectSalary}
+              okText="Confirm Reject"
+              okButtonProps={{ danger: true }}
+            >
+              <Input.TextArea
+                rows={3}
+                placeholder="Enter mandatory rejection reason..."
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+              />
+            </Modal>
+          </div>
+        ) : activeTab === 'overview' ? (
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
               <Space>
