@@ -216,21 +216,29 @@ export const SIDEBAR_NAVIGATION_CONFIG: NavSectionConfig[] = [
     iconName: 'SlidersHorizontal',
     permissionKey: 'settings.view',
     children: [
-      { key: 'set-org', label: 'Organization', children: [
-        { key: 'set-company', label: 'Company Profile', route: '/app/settings', icon: Briefcase, permissionKey: 'settings.company' },
-      ] },
-      { key: 'set-access', label: 'Access Control', children: [
-        { key: 'set-users', label: 'User Management', route: '/app/settings/users', icon: UserCheck, permissionKey: 'settings.users' },
-        { key: 'set-roles', label: 'Roles & Permissions', route: '/app/settings/roles', icon: ShieldAlert, permissionKey: 'settings.roles' },
-      ] },
-      { key: 'set-financial', label: 'Financial Configuration', children: [
-        { key: 'set-tax', label: 'Tax Settings (GST)', route: '/app/settings/tax', icon: Receipt, permissionKey: 'settings.tax' },
-        { key: 'set-payment', label: 'Payment Settings', route: '/app/settings/payments', icon: CreditCard, permissionKey: 'settings.payments' },
-      ] },
-      { key: 'set-system', label: 'System Configuration', children: [
-        { key: 'set-notifications', label: 'Notification Settings', route: '/app/settings/notifications', icon: MessageSquare, permissionKey: 'settings.notifications' },
-        { key: 'set-audit', label: 'Audit Logs', route: '/app/settings/audit-logs', icon: History, permissionKey: 'settings.audit' },
-      ] },
+      {
+        key: 'set-org', label: 'Organization', children: [
+          { key: 'set-company', label: 'Company Profile', route: '/app/settings', icon: Briefcase, permissionKey: 'settings.company' },
+        ]
+      },
+      {
+        key: 'set-access', label: 'Access Control', children: [
+          { key: 'set-users', label: 'User Management', route: '/app/settings/users', icon: UserCheck, permissionKey: 'settings.users' },
+          { key: 'set-roles', label: 'Roles & Permissions', route: '/app/settings/roles', icon: ShieldAlert, permissionKey: 'settings.roles' },
+        ]
+      },
+      {
+        key: 'set-financial', label: 'Financial Configuration', children: [
+          { key: 'set-tax', label: 'Tax Settings (GST)', route: '/app/settings/tax', icon: Receipt, permissionKey: 'settings.tax' },
+          { key: 'set-payment', label: 'Payment Settings', route: '/app/settings/payments', icon: CreditCard, permissionKey: 'settings.payments' },
+        ]
+      },
+      {
+        key: 'set-system', label: 'System Configuration', children: [
+          { key: 'set-notifications', label: 'Notification Settings', route: '/app/settings/notifications', icon: MessageSquare, permissionKey: 'settings.notifications' },
+          { key: 'set-audit', label: 'Audit Logs', route: '/app/settings/audit-logs', icon: History, permissionKey: 'settings.audit' },
+        ]
+      },
     ],
   },
 ];
@@ -252,7 +260,7 @@ export const EMPLOYEE_SIDEBAR_NAVIGATION: NavSectionConfig[] = [
 
 export function getFilteredNavigation(userRole?: string, userPermissions?: string[]): NavSectionConfig[] {
   let effectiveRole = userRole;
-  try { const r = localStorage.getItem("erp_it_active_role"); if (r) effectiveRole = r; } catch {}
+  try { const r = localStorage.getItem("erp_it_active_role"); if (r) effectiveRole = r; } catch { }
   userRole = effectiveRole;
   const roleNorm = (userRole || '').trim().toLowerCase().replace(/_/g, ' ');
 
@@ -283,6 +291,12 @@ export function getFilteredNavigation(userRole?: string, userPermissions?: strin
   if (roleNorm === 'finance' || roleNorm === 'team lead') {
     return SIDEBAR_NAVIGATION_CONFIG.filter(
       (sec) => sec.key === 'finance' || sec.key === 'asset-management',
+    );
+  }
+
+  if (roleNorm === 'project manager') {
+    return SIDEBAR_NAVIGATION_CONFIG.filter(
+      (sec) => sec.key === 'client-management' || sec.key === 'project-operations',
     );
   }
 

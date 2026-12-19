@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Card, Row, Col, Typography, Tag, Progress, Button, Empty } from 'antd';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Alert, Card, Row, Col, Typography, Tag, Progress, Button, Empty, Skeleton } from 'antd';
 import {
   Users,
   Briefcase,
@@ -24,31 +24,62 @@ import {
 } from 'recharts';
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
-import { clientStore } from './clientStore';
+import {
+  clientDashboardService,
+  ClientDashboardSummary,
+} from '../../services/clientDashboardService';
 
 const { Title, Text } = Typography;
 
 export const ClientDashboardPage: React.FC = () => {
   const navigate = useNavigate();
-  const clients = clientStore.getClients();
-  const projects = clientStore.getProjects();
-  const payments = clientStore.getPayments();
-
+  const [summary, setSummary] = useState<ClientDashboardSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [projectTab, setProjectTab] = useState<'All' | 'In Progress' | 'Completed'>('All');
 
+  useEffect(() => {
+    let active = true;
+    const loadSummary = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await clientDashboardService.getSummary();
+        if (active) setSummary(data);
+      } catch (err: unknown) {
+        if (active) {
+          const msg =
+            (err as { response?: { data?: { message?: string } }; message?: string })
+              ?.response?.data?.message ||
+            (err as { message?: string })?.message ||
+            'Failed to load client dashboard';
+          setError(Array.isArray(msg) ? msg.join(', ') : msg);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void loadSummary();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const stats = useMemo(() => {
-    const activeClients = clients.filter((c) => c.clientStatus === 'Active').length;
-    const ongoingProjects = projects.filter((p) => p.projectStatus === 'In Progress').length;
-    const completedProjects = projects.filter((p) => p.projectStatus === 'Completed').length;
-    const otherProjects = Math.max(0, projects.length - ongoingProjects - completedProjects);
-    const totalValue = projects.reduce((s, p) => s + (p.projectValue || 0), 0);
-    const totalReceived = payments.reduce((s, p) => s + (p.amountReceived || 0), 0);
-    const outstanding = Math.max(0, totalValue - totalReceived);
-    const collectionPct = totalValue > 0 ? Math.min(100, Math.round((totalReceived / totalValue) * 100)) : 0;
+    const totalClients = summary?.totalClients ?? 0;
+    const activeClients = summary?.activeClients ?? 0;
+    const totalProjects = summary?.totalProjects ?? 0;
+    const ongoingProjects = summary?.activeProjects ?? 0;
+    const completedProjects = summary?.completedProjects ?? 0;
+    const otherProjects = Math.max(0, totalProjects - ongoingProjects - completedProjects);
+    const totalReceived = summary?.totalReceived ?? 0;
+    const outstanding = summary?.outstandingAmount ?? 0;
+    const totalValue = totalReceived + outstanding;
+    const collectionPct = summary?.collectionPct ?? 0;
     return {
-      totalClients: clients.length,
+      totalClients,
       activeClients,
-      totalProjects: projects.length,
+      totalProjects,
       ongoingProjects,
       completedProjects,
       otherProjects,
@@ -57,16 +88,12 @@ export const ClientDashboardPage: React.FC = () => {
       outstanding,
       collectionPct,
     };
-  }, [clients, projects, payments]);
+  }, [summary]);
 
-  const monthlyChartData = useMemo(() => {
-    const map: Record<string, number> = {};
-    projects.forEach((p) => {
-      const m = p.startDate ? p.startDate.slice(0, 7) : 'Unknown';
-      map[m] = (map[m] || 0) + p.projectValue;
-    });
-    return Object.entries(map).map(([month, value]) => ({ month, value }));
-  }, [projects]);
+  const monthlyChartData = useMemo(
+    () => summary?.monthlyProjectValues ?? [],
+    [summary],
+  );
 
   const priorityDonut = useMemo(
     () => [
@@ -77,21 +104,38 @@ export const ClientDashboardPage: React.FC = () => {
     [stats],
   );
 
+  const projects = useMemo(
+    () =>
+      (summary?.recentProjects ?? []).map((p) => ({
+        projectId: p.id,
+        projectName: p.projectName,
+        clientId: p.clientId ?? '',
+        clientName: p.clientName,
+        startDate: p.startDate ?? '',
+        endDate: p.deadline ?? '',
+        deadline: p.deadline ?? '',
+        projectStatus: p.projectStatus,
+        projectValue: p.projectValue,
+      })),
+    [summary],
+  );
+
   const filteredProjects = useMemo(() => {
     if (projectTab === 'All') return projects.slice(0, 5);
     return projects.filter((p) => p.projectStatus === projectTab).slice(0, 5);
   }, [projects, projectTab]);
 
-  const pendingProjects = useMemo(() => {
-    return projects
-      .map((p) => {
-        const paid = payments.filter((pay) => pay.projectId === p.projectId).reduce((s, pay) => s + pay.amountReceived, 0);
-        const balance = Math.max(0, p.projectValue - paid);
-        return { ...p, paid, balance };
-      })
-      .filter((p) => p.balance > 0)
-      .slice(0, 3);
-  }, [projects, payments]);
+  const pendingProjects = useMemo(
+    () =>
+      (summary?.pendingBalances ?? []).slice(0, 3).map((b) => ({
+        projectId: b.projectId,
+        projectName: b.projectName,
+        clientName: b.clientName,
+        paid: b.paidAmount,
+        balance: b.outstandingAmount,
+      })),
+    [summary],
+  );
 
   const today = dayjs();
   const daysInMonth = today.daysInMonth();
@@ -106,6 +150,22 @@ export const ClientDashboardPage: React.FC = () => {
     boxShadow: '0 4px 18px rgba(15, 23, 42, 0.04)',
     background: '#FFFFFF',
   };
+
+  if (loading) {
+    return (
+      <div style={{ padding: '4px 2px 24px' }}>
+        <Skeleton active paragraph={{ rows: 8 }} />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div style={{ padding: '4px 2px 24px' }}>
+        <Alert type="error" showIcon title={error} />
+      </div>
+    );
+  }
 
   return (
     <div style={{ padding: '4px 2px 24px' }}>
@@ -274,9 +334,8 @@ export const ClientDashboardPage: React.FC = () => {
               </Text>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {clients.slice(0, 4).map((c, idx) => {
-                const clientProjects = projects.filter((p) => p.clientId === c.clientId || p.clientName === c.clientName);
-                const clientVal = clientProjects.reduce((s, p) => s + (p.projectValue || 0), 0);
+              {(summary?.topClients ?? []).slice(0, 4).map((c, idx) => {
+                const clientVal = c.totalValue || 0;
                 const maxVal = Math.max(1, stats.totalValue);
                 const pct = Math.min(100, Math.round((clientVal / maxVal) * 100));
                 const colors = ['#6366F1', '#10B981', '#F59E0B', '#EC4899'];

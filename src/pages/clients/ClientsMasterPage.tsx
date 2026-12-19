@@ -1,13 +1,20 @@
-import React, { useMemo, useState } from 'react';
-import { Card, Table, Button, Input, Select, Tag, Modal, Form, Space, Typography, Drawer, Tabs, Row, Col, Popconfirm, message } from 'antd';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Alert, Card, Table, Button, Input, Select, Tag, Modal, Form, Space, Typography, Drawer, Tabs, Row, Col, Popconfirm, message } from 'antd';
 import { Plus, Search, Eye, Edit, Trash2, Users, Phone, Mail } from 'lucide-react';
 import { clientStore, THEME, type ClientItem, type RequirementItem } from './clientStore';
+import { clientService, type BackendClient } from '../../services/clientService';
+import { employeeService } from '../../services/employeeService';
 
 const { Title, Text } = Typography;
 
 export const ClientsMasterPage: React.FC = () => {
-  const [clients, setClients] = useState<ClientItem[]>(() => clientStore.getClients());
-  const [requirements, setRequirements] = useState<RequirementItem[]>(() => clientStore.getRequirements());
+  const [clients, setClients] = useState<ClientItem[]>([]);
+  const [clientUuidMap, setClientUuidMap] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [employees, setEmployees] = useState<Array<{ id: string; name: string }>>([]);
+  const [requirements, setRequirements] = useState<RequirementItem[]>([]);
   const [projects, setProjects] = useState(() => clientStore.getProjects());
   const payments = clientStore.getPayments();
   const [reqModalOpen, setReqModalOpen] = useState(false);
@@ -20,9 +27,94 @@ export const ClientsMasterPage: React.FC = () => {
   const [viewingClient, setViewingClient] = useState<ClientItem | null>(null);
   const [form] = Form.useForm<ClientItem>();
 
-  const persist = (next: ClientItem[]) => {
-    setClients(next);
-    clientStore.saveClients(next);
+  const mapBackendClient = (c: BackendClient): ClientItem => ({
+    clientId: c.code || c.id,
+    clientName: c.name,
+    contactPerson: c.contactPerson || '',
+    mobileNumber: c.phone || '',
+    email: c.email || '',
+    gstNumber: c.gstNumber || '',
+    panNumber: c.panNumber || '',
+    category: (c.category as ClientItem['category']) || 'Enterprise',
+    billingAddress: c.address || '',
+    city: c.city || '',
+    state: c.state || '',
+    country: c.country || 'India',
+    pincode: c.pincode || '',
+    relationshipManager: c.relationshipManager
+      ? `${c.relationshipManager.firstName} ${c.relationshipManager.lastName}`.trim()
+      : '',
+    clientStatus: (c.status as ClientItem['clientStatus']) || 'Active',
+    createdAt: new Date().toISOString(),
+  });
+
+  const loadClients = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await clientService.getAll({ limit: 100 });
+      const uuidMap: Record<string, string> = {};
+      const mapped = res.items.map((c) => {
+        const key = c.code || c.id;
+        uuidMap[key] = c.id;
+        return mapBackendClient(c);
+      });
+      setClientUuidMap(uuidMap);
+      setClients(mapped);
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message ||
+        (err as { message?: string })?.message ||
+        'Failed to load clients';
+      setError(Array.isArray(msg) ? msg.join(', ') : msg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadClients();
+    const loadAllActiveEmployees = async () => {
+      const all: Array<{ id: string; name: string }> = [];
+      let page = 1;
+      let total = 0;
+      do {
+        const res = await employeeService.getAll({ page, limit: 100, status: 'Active' });
+        const items = Array.isArray(res?.items) ? res.items : [];
+        all.push(...items.map((e: any) => ({ id: e.id, name: e.name })));
+        total = res?.total ?? all.length;
+        page += 1;
+        if (items.length === 0) break;
+      } while (all.length < total);
+      setEmployees(all);
+    };
+    void loadAllActiveEmployees();
+  }, []);
+
+  const openViewDrawer = async (record: ClientItem) => {
+    setViewingClient(record);
+    try {
+      const uuid = clientUuidMap[record.clientId] || record.clientId;
+      const fresh = await clientService.getById(uuid);
+      setViewingClient(mapBackendClient(fresh));
+    } catch {
+      // Keep current record if detail fetch fails
+    }
+  };
+
+  const handleStatusChange = async (clientId: string, status: string) => {
+    try {
+      const uuid = clientUuidMap[clientId] || clientId;
+      await clientService.updateStatus(uuid, status);
+      message.success(`Client status updated to ${status}`);
+      await loadClients();
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message ||
+        (err as { message?: string })?.message ||
+        'Failed to update client status';
+      message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+    }
   };
 
   const enrichedClients = useMemo(() => {
@@ -67,24 +159,63 @@ export const ClientsMasterPage: React.FC = () => {
     setModalOpen(true);
   };
 
-  const handleSave = (values: ClientItem) => {
-    if (editingClient) {
-      persist(clients.map((c) => (c.clientId === editingClient.clientId ? { ...c, ...values } : c)));
-      message.success('Client updated');
-    } else {
-      persist([{ ...values, createdAt: new Date().toISOString() }, ...clients]);
-      message.success('Client registered');
+  const handleSave = async (values: ClientItem) => {
+    setSaving(true);
+    try {
+      const matchedEmp = employees.find(
+        (e) => e.id === values.relationshipManager || e.name === values.relationshipManager,
+      );
+      const payload = {
+        name: values.clientName,
+        contactPerson: values.contactPerson,
+        email: values.email || undefined,
+        phone: values.mobileNumber,
+        gstNumber: values.gstNumber,
+        panNumber: values.panNumber,
+        category: values.category,
+        address: values.billingAddress,
+        city: values.city,
+        state: values.state,
+        country: values.country || 'India',
+        pincode: values.pincode,
+        relationshipManagerId: matchedEmp?.id,
+        status: values.clientStatus || 'Active',
+      };
+
+      if (editingClient) {
+        const uuid = clientUuidMap[editingClient.clientId] || editingClient.clientId;
+        await clientService.update(uuid, payload);
+        message.success('Client updated');
+      } else {
+        await clientService.create(payload);
+        message.success('Client registered');
+      }
+      setModalOpen(false);
+      await loadClients();
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message ||
+        (err as { message?: string })?.message ||
+        'Failed to save client';
+      message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+    } finally {
+      setSaving(false);
     }
-    setModalOpen(false);
   };
 
-  const handleDelete = (clientId: string) => {
-    if (projects.some((p) => p.clientId === clientId)) {
-      message.warning('Client has linked projects. Mark Inactive instead.');
-      return;
+  const handleDelete = async (clientId: string) => {
+    try {
+      const uuid = clientUuidMap[clientId] || clientId;
+      await clientService.archive(uuid);
+      message.success('Client archived');
+      await loadClients();
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message ||
+        (err as { message?: string })?.message ||
+        'Failed to archive client';
+      message.error(Array.isArray(msg) ? msg.join(', ') : msg);
     }
-    persist(clients.filter((c) => c.clientId !== clientId));
-    message.success('Client deleted');
   };
 
   return (
@@ -153,7 +284,7 @@ export const ClientsMasterPage: React.FC = () => {
         <Table
           dataSource={filtered}
           rowKey="clientId"
-          scroll={{ x: 980 }}
+          scroll={{ x: 1350 }}
           pagination={{ pageSize: 10 }}
           columns={[
             {

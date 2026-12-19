@@ -39,7 +39,9 @@ import {
   Search,
 } from 'lucide-react';
 import { clientStore, type ClientItem, type EnquiryFollowUpItem, type ProjectItem } from './clientStore';
-import { buildSeedEnquiries } from './clientSeed';
+import { enquiryService, type BackendEnquiry } from '../../services/enquiryService';
+import { clientService } from '../../services/clientService';
+import { followUpService, type BackendFollowUp } from '../../services/followUpService';
 import { safeStorage } from '../../utils/safeStorage';
 import '../reports/ReportsAnalyticsPage.css';
 
@@ -157,12 +159,136 @@ const formatINR = (v: number) =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(v);
 
 export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = ({ section }) => {
-  const [clients] = useState<ClientItem[]>(() => clientStore.getClients());
+  const [clients, setClients] = useState<ClientItem[]>([]);
   const [projects, setProjects] = useState<ProjectItem[]>(() => clientStore.getProjects());
   const [payments] = useState(() => clientStore.getPayments());
-  const [enquiries, setEnquiries] = useState<CrmEnquiry[]>(() => safeStorage.getItem('crm_enquiries_v1', buildSeedEnquiries()));
-  const [followUps, setFollowUps] = useState<EnquiryFollowUpItem[]>(() => clientStore.getEnquiries());
+  const [enquiries, setEnquiries] = useState<CrmEnquiry[]>([]);
+  const [enquiryUuidMap, setEnquiryUuidMap] = useState<Record<string, string>>({});
+  const [followUps, setFollowUps] = useState<EnquiryFollowUpItem[]>([]);
+  const [followUpUuidMap, setFollowUpUuidMap] = useState<Record<string, string>>({});
   const [invoices, setInvoices] = useState<CrmInvoice[]>(() => safeStorage.getItem('crm_invoices_v1', SEED_CRM_INVOICES));
+
+  const mapBackendEnquiry = (e: BackendEnquiry): CrmEnquiry => ({
+    id: e.code || e.id,
+    clientId: e.clientId || '',
+    clientName: e.client?.name || e.prospectName,
+    date: e.createdAt ? e.createdAt.split('T')[0] : dayjs().format('YYYY-MM-DD'),
+    contactPerson: e.prospectName,
+    source: e.source || 'Website',
+    serviceCategory: 'Web & Cloud',
+    title: e.subject,
+    requirements: e.requirements || '',
+    expectedBudget: 0,
+    expectedStartDate: e.followUpDate ? e.followUpDate.split('T')[0] : dayjs().format('YYYY-MM-DD'),
+    expectedEndDate: dayjs().add(30, 'day').format('YYYY-MM-DD'),
+    nextFollowUpDate: e.followUpDate ? e.followUpDate.split('T')[0] : '',
+    quotationAmount: 0,
+    assignedEmployee: e.assignedEmployee
+      ? `${e.assignedEmployee.firstName} ${e.assignedEmployee.lastName}`.trim()
+      : 'Unassigned',
+    priority: 'Medium',
+    status:
+      e.status === 'CONVERTED'
+        ? 'Converted'
+        : e.status === 'IN_PROGRESS'
+          ? 'Discussion'
+          : e.status === 'LOST'
+            ? 'Lost'
+            : 'New',
+  });
+
+  const loadEnquiries = async () => {
+    try {
+      const res = await enquiryService.getAll({ limit: 100 });
+      const map: Record<string, string> = {};
+      const mapped = res.items.map((item) => {
+        const key = item.code || item.id;
+        map[key] = item.id;
+        return mapBackendEnquiry(item);
+      });
+      setEnquiryUuidMap(map);
+      setEnquiries(mapped);
+    } catch {
+      // Keep empty state on API error
+    }
+  };
+
+  React.useEffect(() => {
+    void clientService.getAll({ limit: 100, status: 'Active' }).then((res) => {
+      setClients(
+        res.items.map((c) => ({
+          clientId: c.id,
+          clientName: c.name,
+          contactPerson: c.contactPerson || '',
+          mobileNumber: c.phone || '',
+          email: c.email || '',
+          gstNumber: c.gstNumber || '',
+          panNumber: c.panNumber || '',
+          category: (c.category as ClientItem['category']) || 'Enterprise',
+          billingAddress: c.address || '',
+          city: c.city || '',
+          state: c.state || '',
+          country: c.country || 'India',
+          pincode: c.pincode || '',
+          relationshipManager: '',
+          clientStatus: (c.status as ClientItem['clientStatus']) || 'Active',
+          createdAt: '',
+        })),
+      );
+    }).catch(() => {});
+
+    if (section === 'enquiries') {
+      void loadEnquiries();
+    }
+    if (section === 'followups') {
+      void loadFollowUps();
+    }
+  }, [section]);
+
+  const mapBackendFollowUp = (f: BackendFollowUp): EnquiryFollowUpItem =>
+    ({
+      id: f.id,
+      clientId: f.clientId,
+      clientName: f.client?.name || 'Client',
+      contactPerson: f.client?.name || '',
+      phone: f.client?.phone || '',
+      email: f.client?.email || '',
+      date: f.followUpDate ? f.followUpDate.split('T')[0] : dayjs().format('YYYY-MM-DD'),
+      mode: f.followUpType,
+      asked: f.subject,
+      response: f.notes || '',
+      enquiryDate: f.followUpDate ? f.followUpDate.split('T')[0] : dayjs().format('YYYY-MM-DD'),
+      source: f.followUpType,
+      subject: f.subject,
+      requirementsSummary: f.notes || '',
+      nextFollowUpDate: f.followUpDate ? f.followUpDate.split('T')[0] : '',
+      assignedTo: f.assignedEmployee
+        ? `${f.assignedEmployee.firstName} ${f.assignedEmployee.lastName}`.trim()
+        : 'Unassigned',
+      enquiryStatus:
+        f.status === 'COMPLETED'
+          ? 'Converted'
+          : f.status === 'CANCELLED'
+            ? 'Lost'
+            : 'Follow-up Required',
+      communicationLogs: [],
+    }) as unknown as EnquiryFollowUpItem;
+
+  const loadFollowUps = async () => {
+    try {
+      const res = await followUpService.getAll({ limit: 100 });
+      const map: Record<string, string> = {};
+      const mapped = res.items.map((item) => {
+        const key = item.enquiry?.code || item.id;
+        map[key] = item.id;
+        return mapBackendFollowUp(item);
+      });
+      setFollowUpUuidMap(map);
+      setFollowUps(mapped);
+    } catch {
+      // Keep empty state on API error
+    }
+  };
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -171,34 +297,44 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
   const [profileClient, setProfileClient] = useState<ClientItem | null>(null);
   const [form] = Form.useForm();
 
-  const handleConvertEnquiry = (enq: CrmEnquiry) => {
-    const newProj: ProjectItem = {
-      projectId: `PRJ-${Math.floor(200 + Math.random() * 700)}`,
-      projectName: enq.title,
-      clientId: enq.clientId,
-      clientName: enq.clientName,
-      description: enq.requirements,
-      projectValue: enq.quotationAmount || enq.expectedBudget,
-      startDate: enq.expectedStartDate,
-      endDate: enq.expectedEndDate,
-      projectManager: enq.assignedEmployee,
-      priority: enq.priority,
-      projectStatus: 'Not Started',
-      paymentStatus: 'Pending',
-    };
-    const nextProjects = [newProj, ...projects];
-    setProjects(nextProjects);
-    clientStore.saveProjects(nextProjects);
-
-    const nextEnq = enquiries.map((e) => (e.id === enq.id ? { ...e, status: 'Converted' as const } : e));
-    setEnquiries(nextEnq);
-    safeStorage.setItem('crm_enquiries_v1', nextEnq);
-    message.success(`Converted ${enq.id} into Project ${newProj.projectId}`);
+  const handleConvertEnquiry = async (enq: CrmEnquiry) => {
+    try {
+      const uuid = enquiryUuidMap[enq.id] || enq.id;
+      const res = await enquiryService.convertToProject(uuid);
+      message.success(
+        res?.alreadyConverted
+          ? `Enquiry ${enq.id} was already converted`
+          : `Converted ${enq.id} into Project ${res?.project?.name || ''}`,
+      );
+      await loadEnquiries();
+    } catch {
+      message.error('Failed to convert enquiry to project');
+    }
   };
 
   const handleAddEnquiry = async () => {
     const vals = await form.validateFields();
     const client = clients.find((c) => c.clientId === vals.clientId);
+    try {
+      await enquiryService.create({
+        clientId: vals.clientId || undefined,
+        prospectName: vals.contactPerson || client?.clientName || 'Prospect',
+        email: vals.email || client?.email || undefined,
+        phone: vals.phone || client?.mobileNumber || undefined,
+        subject: vals.title,
+        requirements: vals.requirements,
+        source: vals.source || 'Website',
+        followUpDate: vals.expectedStartDate,
+      });
+      message.success('Enquiry created');
+      setModalOpen(false);
+      form.resetFields();
+      await loadEnquiries();
+      return;
+    } catch {
+      message.error('Failed to create enquiry');
+      return;
+    }
     const next: CrmEnquiry = {
       id: `ENQ-${Math.floor(110 + Math.random() * 800)}`,
       clientId: vals.clientId,
@@ -240,12 +376,30 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
       nextFollowUpDate: vals.nextFollowUpDate,
       reminderNote: vals.reminderNote,
     };
-    const updated = [next, ...followUps];
-    setFollowUps(updated);
-    clientStore.saveEnquiries(updated);
-    setModalOpen(false);
-    form.resetFields();
-    message.success('Follow-up logged');
+    try {
+      const modeMap: Record<string, string> = {
+        Call: 'CALL',
+        Email: 'EMAIL',
+        Meeting: 'MEETING',
+        WhatsApp: 'WHATSAPP',
+        Other: 'OTHER',
+      };
+      await followUpService.create({
+        clientId: vals.clientId,
+        followUpType: modeMap[String(vals.mode || 'Call')] || 'CALL',
+        subject: vals.asked,
+        notes: vals.response,
+        followUpDate: vals.nextFollowUpDate
+          ? new Date(`${vals.nextFollowUpDate}T10:00:00.000Z`).toISOString()
+          : new Date().toISOString(),
+      });
+      setModalOpen(false);
+      form.resetFields();
+      message.success('Follow-up logged');
+      await loadFollowUps();
+    } catch {
+      message.error('Failed to log follow-up');
+    }
   };
 
   const handleAddInvoice = async () => {
@@ -346,7 +500,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
               clientStore.resetDemoData();
               setProjects(clientStore.getProjects());
               setFollowUps(clientStore.getEnquiries());
-              setEnquiries(buildSeedEnquiries());
+              void loadEnquiries();
               message.success('Demo data reset to seeded dataset');
             }}
           >
