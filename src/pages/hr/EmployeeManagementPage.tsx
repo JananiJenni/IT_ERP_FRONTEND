@@ -146,6 +146,19 @@ export const EmployeeManagementPage: React.FC = () => {
             salary: e.salary || '₹0',
             _count: e._count,
             documents: e.documents,
+            technicalRole: e.technicalRole,
+            technicalSkills: e.technicalSkills,
+            primarySkills: e.primarySkills ?? e.technicalSkills,
+            annualCtc: e.annualCtc,
+            hra: e.hra,
+            previousCompany: e.previousCompany,
+            previousDesignation: e.previousDesignation,
+            jobLevel: e.jobLevel,
+            workMode: e.workMode,
+            teamAssignment: e.teamAssignment,
+            assignedProject: e.assignedProject,
+            projectRole: e.projectRole,
+            noticePeriodDays: e.noticePeriodDays,
             avatarColor: '#6E56CF',
           })),
         );
@@ -979,16 +992,22 @@ export const EmployeeManagementPage: React.FC = () => {
       title: 'Primary Skills',
       dataIndex: 'primarySkills',
       key: 'primarySkills',
-      render: (skills: string[]) =>
-        Array.isArray(skills) && skills.length ? (
+      render: (skills: string[], record: any) => {
+        const list = Array.isArray(skills) && skills.length
+          ? skills
+          : Array.isArray(record?.technicalSkills)
+            ? record.technicalSkills
+            : [];
+        return list.length ? (
           <Space size={4} wrap>
-            {skills.map((s) => (
+            {list.map((s: string) => (
               <Tag key={s} color="blue">{s}</Tag>
             ))}
           </Space>
         ) : (
           '—'
-        ),
+        );
+      },
     },
     {
       title: 'Annual CTC',
