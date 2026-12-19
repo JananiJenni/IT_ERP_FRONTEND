@@ -39,6 +39,7 @@ import {
   Search,
 } from 'lucide-react';
 import { clientStore, type ClientItem, type EnquiryFollowUpItem, type ProjectItem } from './clientStore';
+import { useAppNotification } from '../../context/NotificationContext';
 import { enquiryService, type BackendEnquiry } from '../../services/enquiryService';
 import { clientService } from '../../services/clientService';
 import { followUpService, type BackendFollowUp } from '../../services/followUpService';
@@ -159,6 +160,7 @@ const formatINR = (v: number) =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(v);
 
 export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = ({ section }) => {
+  const notify = useAppNotification();
   const [clients, setClients] = useState<ClientItem[]>([]);
   const [projects, setProjects] = useState<ProjectItem[]>(() => clientStore.getProjects());
   const [payments] = useState(() => clientStore.getPayments());
@@ -262,6 +264,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
       subject: f.subject,
       requirementsSummary: f.notes || '',
       nextFollowUpDate: f.followUpDate ? f.followUpDate.split('T')[0] : '',
+      outcome: (f as { outcome?: string | null }).outcome || '',
       assignedTo: f.assignedEmployee
         ? `${f.assignedEmployee.firstName} ${f.assignedEmployee.lastName}`.trim()
         : 'Unassigned',
@@ -384,21 +387,23 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
         WhatsApp: 'WHATSAPP',
         Other: 'OTHER',
       };
+      const parsedDate = vals.nextFollowUpDate
+        ? dayjs(vals.nextFollowUpDate, ['YYYY-MM-DD', 'DD/MM/YYYY', 'MM/DD/YYYY'])
+        : dayjs();
       await followUpService.create({
         clientId: vals.clientId,
         followUpType: modeMap[String(vals.mode || 'Call')] || 'CALL',
         subject: vals.asked,
         notes: vals.response,
-        followUpDate: vals.nextFollowUpDate
-          ? new Date(`${vals.nextFollowUpDate}T10:00:00.000Z`).toISOString()
-          : new Date().toISOString(),
+        followUpDate: (parsedDate.isValid() ? parsedDate : dayjs()).toISOString(),
+        outcome: vals.outcome,
       });
       setModalOpen(false);
       form.resetFields();
-      message.success('Follow-up logged');
+      notify.success('Follow-up logged');
       await loadFollowUps();
     } catch {
-      message.error('Failed to log follow-up');
+      notify.error('Failed to log follow-up');
     }
   };
 
@@ -694,6 +699,21 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
               <Form.Item name="asked" label="What Client Asked" rules={[{ required: true }]}><Input /></Form.Item>
               <Form.Item name="response" label="Our Response" rules={[{ required: true }]}><Input /></Form.Item>
               <Form.Item name="nextFollowUpDate" label="Next Follow-up Date"><Input placeholder="YYYY-MM-DD" /></Form.Item>
+              <Form.Item name="outcome" label="Outcome">
+                <Select
+                  placeholder="Select outcome"
+                  options={[
+                    'Interested',
+                    'Discussion Ongoing',
+                    'Waiting for Approval',
+                    'Price Negotiation',
+                    'Approved',
+                    'Follow-up Required',
+                    'Not Interested',
+                    'Converted to Project',
+                  ].map((o) => ({ value: o, label: o }))}
+                />
+              </Form.Item>
             </>
           )}
           {section === 'invoices' && (

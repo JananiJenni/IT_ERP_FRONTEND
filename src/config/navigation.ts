@@ -144,8 +144,7 @@ export const SIDEBAR_NAVIGATION_CONFIG: NavSectionConfig[] = [
     permissionKey: 'clients.view',
     children: [
       { key: 'client-dashboard', label: 'Client Dashboard', route: '/app/clients', icon: LayoutDashboard, permissionKey: 'clients.view' },
-      { key: 'clients-master', label: 'Clients Master', route: '/app/clients/master', icon: Users, permissionKey: 'clients.view' },
-      { key: 'client-enquiries', label: 'Enquiries', route: '/app/clients/enquiries', icon: MessageSquare, permissionKey: 'clients.view' },
+      { key: 'clients-master', label: 'Client Management', route: '/app/clients/master', icon: Users, permissionKey: 'clients.view' },
       { key: 'client-followups', label: 'Follow-ups & Communication', route: '/app/clients/followups', icon: PhoneCall, permissionKey: 'clients.view' },
       { key: 'client-projects', label: 'Client Projects', route: '/app/clients/projects', icon: Briefcase, permissionKey: 'clients.projects' },
       { key: 'project-tracking-tasks', label: 'Tasks & Milestones', route: '/app/projects/tasks', icon: TrendingUp, permissionKey: 'clients.projects' },

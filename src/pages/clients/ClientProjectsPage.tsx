@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Card, Table, Button, Input, Select, Modal, Form, DatePicker, InputNumber, Tag, Space, Typography, Row, Col, Drawer, Popconfirm, message } from 'antd';
 import { Plus, Search, Eye, Edit, Trash2 } from 'lucide-react';
 import dayjs from 'dayjs';
-import { clientStore, THEME, type PaymentStatus, type ProjectItem, type ProjectStatus } from './clientStore';
+import { clientStore, THEME, type ClientItem, type PaymentStatus, type ProjectItem, type ProjectStatus } from './clientStore';
+import { projectService, type BackendProject } from '../../services/projectService';
+import { clientService } from '../../services/clientService';
 
 const { Title, Text } = Typography;
 
@@ -23,8 +25,9 @@ const paymentStatusColor: Record<PaymentStatus, string> = {
 };
 
 export const ClientProjectsPage: React.FC = () => {
-  const [projects, setProjects] = useState<ProjectItem[]>(() => clientStore.getProjects());
-  const clients = clientStore.getClients();
+  const [projects, setProjects] = useState<ProjectItem[]>([]);
+  const [projectUuidMap, setProjectUuidMap] = useState<Record<string, string>>({});
+  const [clients, setClients] = useState<ClientItem[]>([]);
   const [searchText, setSearchText] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [paymentFilter, setPaymentFilter] = useState<string>('ALL');
@@ -33,9 +36,67 @@ export const ClientProjectsPage: React.FC = () => {
   const [viewingProject, setViewingProject] = useState<ProjectItem | null>(null);
   const [form] = Form.useForm();
 
+  const mapBackendProject = (p: BackendProject): ProjectItem => ({
+    projectId: p.code || p.id,
+    projectName: p.name,
+    clientId: p.clientId || '',
+    clientName: p.client?.name || '',
+    description: p.description || '',
+    projectValue: Number(p.projectValue ?? 0),
+    startDate: p.startDate ? p.startDate.split('T')[0] : '',
+    endDate: p.deadline ? p.deadline.split('T')[0] : '',
+    projectManager: p.manager
+      ? `${p.manager.firstName} ${p.manager.lastName}`.trim()
+      : '',
+    priority: (p.priority as ProjectItem['priority']) || 'Medium',
+    projectStatus: (p.status as ProjectStatus) || 'Not Started',
+    paymentStatus: 'Pending',
+  });
+
+  const loadProjects = async () => {
+    try {
+      const res = await projectService.getAll({ limit: 100 });
+      const map: Record<string, string> = {};
+      const mapped = res.items.map((item) => {
+        const key = item.code || item.id;
+        map[key] = item.id;
+        return mapBackendProject(item);
+      });
+      setProjectUuidMap(map);
+      setProjects(mapped);
+    } catch {
+      // Keep empty state on API error
+    }
+  };
+
+  useEffect(() => {
+    void loadProjects();
+    void clientService.getAll({ limit: 100, status: 'Active' }).then((res) => {
+      setClients(
+        res.items.map((c) => ({
+          clientId: c.id,
+          clientName: c.name,
+          contactPerson: c.contactPerson || '',
+          mobileNumber: c.phone || '',
+          email: c.email || '',
+          gstNumber: c.gstNumber || '',
+          panNumber: c.panNumber || '',
+          category: (c.category as ClientItem['category']) || 'Enterprise',
+          billingAddress: c.address || '',
+          city: c.city || '',
+          state: c.state || '',
+          country: c.country || 'India',
+          pincode: c.pincode || '',
+          relationshipManager: '',
+          clientStatus: (c.status as ClientItem['clientStatus']) || 'Active',
+          createdAt: '',
+        })),
+      );
+    }).catch(() => {});
+  }, []);
+
   const persist = (next: ProjectItem[]) => {
     setProjects(next);
-    clientStore.saveProjects(next);
   };
 
   const filteredProjects = projects.filter((p) => {
@@ -70,22 +131,33 @@ export const ClientProjectsPage: React.FC = () => {
     setModalOpen(true);
   };
 
-  const handleSave = (values: any) => {
-    const client = clients.find((c) => c.clientId === values.clientId);
-    const formatted: ProjectItem = {
-      ...values,
-      clientName: client?.clientName ?? values.clientName ?? '',
-      startDate: values.startDate ? values.startDate.format('YYYY-MM-DD') : '',
-      endDate: values.endDate ? values.endDate.format('YYYY-MM-DD') : '',
-    };
-    if (editingProject) {
-      persist(projects.map((p) => (p.projectId === editingProject.projectId ? formatted : p)));
-      message.success('Project updated');
-    } else {
-      persist([formatted, ...projects]);
-      message.success('Project registered');
+  const handleSave = async (values: any) => {
+    try {
+      const payload = {
+        name: values.projectName,
+        clientId: values.clientId,
+        description: values.description,
+        projectValue: values.projectValue !== undefined ? Number(values.projectValue) : undefined,
+        startDate: values.startDate ? values.startDate.format('YYYY-MM-DD') : undefined,
+        deadline: values.endDate ? values.endDate.format('YYYY-MM-DD') : undefined,
+        priority: values.priority || 'Medium',
+        status: values.projectStatus || 'Active',
+        paymentStatus: values.paymentStatus || 'Pending',
+        ...(values.enquiryId ? { enquiryId: values.enquiryId } : {}),
+      };
+      if (editingProject) {
+        const uuid = projectUuidMap[editingProject.projectId] || editingProject.projectId;
+        await projectService.update(uuid, payload);
+        message.success('Project updated');
+      } else {
+        await projectService.create(payload);
+        message.success('Project registered');
+      }
+      setModalOpen(false);
+      await loadProjects();
+    } catch {
+      message.error('Failed to save project');
     }
-    setModalOpen(false);
   };
 
   return (
