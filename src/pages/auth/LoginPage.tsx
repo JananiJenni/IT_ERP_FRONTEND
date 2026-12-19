@@ -45,9 +45,10 @@ export const LoginPage: React.FC = () => {
 
       switch (normalizedRole) {
         case 'SUPER_ADMIN':
-          navigate('/super-admin/dashboard', { replace: true });
+          navigate('/app/dashboard', { replace: true });
           break;
         case 'HR_MANAGER':
+        case 'HR':
           navigate('/app/hr', { replace: true });
           break;
         case 'PROJECT_MANAGER':

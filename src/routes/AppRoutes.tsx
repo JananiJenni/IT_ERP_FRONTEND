@@ -107,17 +107,21 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
   return <>{children}</>;
 };
 
+const RoleDashboardRoute: React.FC = () => {
+  return <OverallDashboardPage />;
+};
+
 export const AppRoutes: React.FC = () => {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/super-admin/dashboard" element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
-        <Route index element={<SuperAdminDashboardPage />} />
+        <Route index element={<OverallDashboardPage />} />
       </Route>
       <Route path="/" element={<Navigate to="/app/dashboard" replace />} />
       <Route path="/app" element={<ProtectedRoute><EmployeeRouteGuard><MainLayout /></EmployeeRouteGuard></ProtectedRoute>}>
         <Route index element={<Navigate to="/app/dashboard" replace />} />
-        <Route path="dashboard" element={<OverallDashboardPage />} />
+        <Route path="dashboard" element={<RoleDashboardRoute />} />
         <Route path="hr">
           <Route index element={<HrDashboardPage />} />
           <Route path="employees" element={<EmployeeManagementPage />} />

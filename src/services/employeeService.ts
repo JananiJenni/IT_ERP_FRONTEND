@@ -64,6 +64,8 @@ export const employeeService = {
           phone: e.phone || '',
           employeeType: e.employmentType || 'FULL_TIME',
           salary: e.basicSalary ? `₹${Number(e.basicSalary).toLocaleString()}` : '₹45,000',
+          documents: e.documents,
+          _count: e._count,
         })),
         total: raw?.meta?.totalRecords || items.length,
       };

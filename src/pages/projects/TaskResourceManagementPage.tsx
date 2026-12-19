@@ -42,6 +42,7 @@ import {
 } from 'lucide-react';
 import { ResourceAllocationPage } from './ResourceAllocationPage';
 import { safeStorage } from '../../utils/safeStorage';
+import { useAuth } from '../../context/AuthContext';
 
 const { Title, Text } = Typography;
 
@@ -90,6 +91,11 @@ const ItTaskManagementSection: React.FC<{ externalProjectId?: string; openCreate
   externalProjectId,
   openCreateTrigger,
 }) => {
+  const { user } = useAuth();
+  const isEmployee = String(user?.role || '').toUpperCase() === 'EMPLOYEE';
+  const currentUserEmail = (user?.email || '').trim().toLowerCase();
+  const currentUserName = (user?.name || '').trim().toLowerCase();
+
   const opsData = safeStorage.getItem<{
     teams: Array<{ id: string; name: string; lead: string; members: string[] }>;
     projects: any[];
@@ -203,31 +209,42 @@ const ItTaskManagementSection: React.FC<{ externalProjectId?: string; openCreate
     return selectedProject.members || team?.members || [];
   }, [selectedProject, allocations, opsData.teams]);
 
+  const visibleTasks = useMemo(() => {
+    if (!isEmployee) return tasks;
+    return tasks.filter((t) => {
+      const tEmail = (t.assigneeEmail || '').trim().toLowerCase();
+      const tName = (t.assignee || '').trim().toLowerCase();
+      if (currentUserEmail && tEmail) return tEmail === currentUserEmail;
+      if (currentUserName && tName) return tName === currentUserName;
+      return false;
+    });
+  }, [tasks, isEmployee, currentUserEmail, currentUserName]);
+
   const filteredTasks = useMemo(() => {
     const q = searchText.trim().toLowerCase();
-    return tasks.filter((t) => {
+    return visibleTasks.filter((t) => {
       if (selectedProjectId && t.projectId !== selectedProjectId) return false;
       if (statusFilter !== 'ALL' && t.status !== statusFilter) return false;
       if (priorityFilter !== 'ALL' && t.priority !== priorityFilter) return false;
       if (q && !t.id.toLowerCase().includes(q) && !t.title.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [tasks, searchText, selectedProjectId, statusFilter, priorityFilter]);
+  }, [visibleTasks, searchText, selectedProjectId, statusFilter, priorityFilter]);
 
   const isOverdue = (t: ItTask) =>
     t.status !== 'Completed' && t.dueDate && dayjs(t.dueDate).isBefore(dayjs(), 'day');
 
   const kpis = useMemo(
     () => ({
-      total: tasks.length,
-      todo: tasks.filter((t) => t.status === 'To Do').length,
-      inProgress: tasks.filter((t) => t.status === 'In Progress').length,
-      review: tasks.filter((t) => t.status === 'Review').length,
-      completed: tasks.filter((t) => t.status === 'Completed').length,
-      blocked: tasks.filter((t) => t.status === 'Blocked').length,
-      overdue: tasks.filter(isOverdue).length,
+      total: visibleTasks.length,
+      todo: visibleTasks.filter((t) => t.status === 'To Do').length,
+      inProgress: visibleTasks.filter((t) => t.status === 'In Progress').length,
+      review: visibleTasks.filter((t) => t.status === 'Review').length,
+      completed: visibleTasks.filter((t) => t.status === 'Completed').length,
+      blocked: visibleTasks.filter((t) => t.status === 'Blocked').length,
+      overdue: visibleTasks.filter(isOverdue).length,
     }),
-    [tasks],
+    [visibleTasks],
   );
 
   const openCreateModal = () => {
@@ -393,156 +410,158 @@ const ItTaskManagementSection: React.FC<{ externalProjectId?: string; openCreate
               }))}
             />
           </Space>
-          <Space>
-            <Button type="primary" icon={<Plus size={14} />} disabled={!selectedProjectId} onClick={openCreateModal}>
-              Create Task
-            </Button>
-          </Space>
+          {!isEmployee && (
+            <Space>
+              <Button type="primary" icon={<Plus size={14} />} disabled={!selectedProjectId} onClick={openCreateModal}>
+                Create Task
+              </Button>
+            </Space>
+          )}
         </div>
 
         <Row gutter={[12, 12]}>
-            {([
-              { status: 'To Do', bg: '#FCE7F3', dot: '#EC4899', titleColor: '#9D174D', tagColor: 'magenta', emptySub: 'All caught up!' },
-              { status: 'In Progress', bg: '#FFEDD5', dot: '#F97316', titleColor: '#9A3412', tagColor: 'orange', emptySub: 'Good work! 🎉' },
-              { status: 'Review', bg: '#E0F2FE', dot: '#0EA5E9', titleColor: '#075985', tagColor: 'blue', emptySub: 'Nothing to review yet' },
-              { status: 'Completed', bg: '#EDE9FE', dot: '#8B5CF6', titleColor: '#5B21B6', tagColor: 'purple', emptySub: 'Great job!' },
-            ] as const).map((col) => {
-              const colTasks = filteredTasks.filter((t) => t.status === col.status);
-              return (
-                <Col xs={24} md={12} lg={6} key={col.status}>
-                  <div style={{ background: col.bg, borderRadius: 16, padding: 12, minHeight: 300 }}>
-                    <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: col.titleColor }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                        <span style={{ width: 7, height: 7, borderRadius: '50%', background: col.dot }} />
-                        {col.status}
-                      </span>
-                      <Tag color={col.tagColor} style={{ margin: 0, fontWeight: 700, borderRadius: 10 }}>{colTasks.length}</Tag>
-                    </div>
-                    {colTasks.length === 0 ? (
-                      <Empty
-                        image={Empty.PRESENTED_IMAGE_SIMPLE}
-                        description={
-                          <div>
-                            <div style={{ fontWeight: 700, color: '#475569' }}>No tasks</div>
-                            <div style={{ fontSize: 11.5, color: '#64748B' }}>{col.emptySub}</div>
-                          </div>
-                        }
-                      />
-                    ) : (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                        {colTasks.map((t) => {
-                          const pct = t.status === 'Completed' ? 100 : t.status === 'Review' ? 85 : t.status === 'In Progress' ? 50 : 0;
-                          return (
-                            <Card key={t.id} size="small" style={{ borderRadius: 12, border: 'none', boxShadow: '0 4px 12px rgba(15, 23, 42, 0.06)' }}>
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                                <Tag color={t.priority === 'Critical' || t.priority === 'High' ? 'red' : t.priority === 'Medium' ? 'gold' : 'cyan'} style={{ margin: 0, fontSize: 10.5, borderRadius: 6, fontWeight: 700 }}>
-                                  {t.priority}
-                                </Tag>
-                                <Space size={4}>
-                                  <span style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B' }}>{t.id}</span>
-                                  <Dropdown
-                                    trigger={['click']}
-                                    menu={{
-                                      items: [
-                                        {
-                                          key: 'view',
-                                          icon: <Eye size={14} color="#2563EB" />,
-                                          label: <span style={{ fontWeight: 600 }}>View Task Details</span>,
-                                          onClick: () => setCommentTask(t),
-                                        },
-                                        {
-                                          key: 'edit',
-                                          icon: <Edit3 size={14} color="#7C3AED" />,
-                                          label: <span style={{ fontWeight: 600 }}>Edit Task</span>,
-                                          onClick: () => openEditModal(t),
-                                        },
-                                        {
-                                          key: 'status',
-                                          icon: <CheckSquare size={14} color="#059669" />,
-                                          label: <span style={{ fontWeight: 600 }}>Change Status</span>,
-                                          children: (
-                                            [
-                                              { st: 'To Do' as TaskStatus, dot: '#EC4899' },
-                                              { st: 'In Progress' as TaskStatus, dot: '#F97316' },
-                                              { st: 'Review' as TaskStatus, dot: '#0EA5E9' },
-                                              { st: 'Completed' as TaskStatus, dot: '#8B5CF6' },
-                                            ]
-                                          ).map(({ st, dot }) => ({
-                                            key: `st-${st}`,
-                                            label: (
-                                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
-                                                <span style={{ width: 7, height: 7, borderRadius: '50%', background: dot }} />
-                                                {st}
-                                              </span>
-                                            ),
-                                            onClick: () => {
-                                              persistTasks(tasks.map((x) => (x.id === t.id ? { ...x, status: st } : x)));
-                                              message.success(`Task ${t.id} moved to ${st}`);
-                                            },
-                                          })),
-                                        },
-                                        {
-                                          key: 'attach',
-                                          icon: <Paperclip size={14} color="#D97706" />,
-                                          label: <span style={{ fontWeight: 600 }}>Attach Files</span>,
-                                          onClick: () => openEditModal(t),
-                                        },
-                                        { type: 'divider' },
-                                        {
-                                          key: 'delete',
-                                          danger: true,
-                                          icon: <Trash2 size={14} />,
-                                          label: <span style={{ fontWeight: 600 }}>Delete Task</span>,
-                                          onClick: () => {
-                                            Modal.confirm({
-                                              title: `Delete ${t.id}?`,
-                                              content: `Are you sure you want to delete "${t.title}"?`,
-                                              okText: 'Confirm Delete',
-                                              okButtonProps: { danger: true },
-                                              onOk: () => {
-                                                persistTasks(tasks.filter((x) => x.id !== t.id));
-                                                message.success(`Deleted ${t.id}`);
-                                              },
-                                            });
-                                          },
-                                        },
-                                      ],
-                                    }}
-                                  >
-                                    <Button type="text" size="small" icon={<MoreVertical size={14} color="#64748B" />} style={{ padding: '0 4px', height: 22 }} />
-                                  </Dropdown>
-                                </Space>
-                              </div>
-                              <div style={{ fontWeight: 700, fontSize: 13, color: '#0F172A', marginBottom: 4 }}>{t.title}</div>
-                              {t.description && (
-                                <div style={{ fontSize: 11.5, color: '#64748B', marginBottom: 8, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                                  {t.description}
-                                </div>
-                              )}
-                              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#64748B', marginBottom: 3 }}>
-                                <span>Progress</span>
-                                <strong style={{ color: '#0F172A' }}>{pct}%</strong>
-                              </div>
-                              <div style={{ height: 5, borderRadius: 4, background: '#E2E8F0', overflow: 'hidden', marginBottom: 8 }}>
-                                <div style={{ width: `${pct}%`, height: '100%', background: '#0D9488', borderRadius: 4 }} />
-                              </div>
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, color: '#64748B' }}>
-                                <Tag color={col.tagColor} style={{ margin: 0, borderRadius: 10 }}>{t.assignee}</Tag>
-                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                                  <span><Paperclip size={11} /> {(t.attachments || []).length}</span>
-                                  <span><MessageSquare size={11} /> {t.comments.length}</span>
-                                </span>
-                              </div>
-                            </Card>
-                          );
-                        })}
-                      </div>
-                    )}
+          {([
+            { status: 'To Do', bg: '#FCE7F3', dot: '#EC4899', titleColor: '#9D174D', tagColor: 'magenta', emptySub: 'All caught up!' },
+            { status: 'In Progress', bg: '#FFEDD5', dot: '#F97316', titleColor: '#9A3412', tagColor: 'orange', emptySub: 'Good work! 🎉' },
+            { status: 'Review', bg: '#E0F2FE', dot: '#0EA5E9', titleColor: '#075985', tagColor: 'blue', emptySub: 'Nothing to review yet' },
+            { status: 'Completed', bg: '#EDE9FE', dot: '#8B5CF6', titleColor: '#5B21B6', tagColor: 'purple', emptySub: 'Great job!' },
+          ] as const).map((col) => {
+            const colTasks = filteredTasks.filter((t) => t.status === col.status);
+            return (
+              <Col xs={24} md={12} lg={6} key={col.status}>
+                <div style={{ background: col.bg, borderRadius: 16, padding: 12, minHeight: 300 }}>
+                  <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: col.titleColor }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <span style={{ width: 7, height: 7, borderRadius: '50%', background: col.dot }} />
+                      {col.status}
+                    </span>
+                    <Tag color={col.tagColor} style={{ margin: 0, fontWeight: 700, borderRadius: 10 }}>{colTasks.length}</Tag>
                   </div>
-                </Col>
-              );
-            })}
-          </Row>
+                  {colTasks.length === 0 ? (
+                    <Empty
+                      image={Empty.PRESENTED_IMAGE_SIMPLE}
+                      description={
+                        <div>
+                          <div style={{ fontWeight: 700, color: '#475569' }}>No tasks</div>
+                          <div style={{ fontSize: 11.5, color: '#64748B' }}>{col.emptySub}</div>
+                        </div>
+                      }
+                    />
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      {colTasks.map((t) => {
+                        const pct = t.status === 'Completed' ? 100 : t.status === 'Review' ? 85 : t.status === 'In Progress' ? 50 : 0;
+                        return (
+                          <Card key={t.id} size="small" style={{ borderRadius: 12, border: 'none', boxShadow: '0 4px 12px rgba(15, 23, 42, 0.06)' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                              <Tag color={t.priority === 'Critical' || t.priority === 'High' ? 'red' : t.priority === 'Medium' ? 'gold' : 'cyan'} style={{ margin: 0, fontSize: 10.5, borderRadius: 6, fontWeight: 700 }}>
+                                {t.priority}
+                              </Tag>
+                              <Space size={4}>
+                                <span style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B' }}>{t.id}</span>
+                                <Dropdown
+                                  trigger={['click']}
+                                  menu={{
+                                    items: [
+                                      {
+                                        key: 'view',
+                                        icon: <Eye size={14} color="#2563EB" />,
+                                        label: <span style={{ fontWeight: 600 }}>View Task Details</span>,
+                                        onClick: () => setCommentTask(t),
+                                      },
+                                      {
+                                        key: 'edit',
+                                        icon: <Edit3 size={14} color="#7C3AED" />,
+                                        label: <span style={{ fontWeight: 600 }}>Edit Task</span>,
+                                        onClick: () => openEditModal(t),
+                                      },
+                                      {
+                                        key: 'status',
+                                        icon: <CheckSquare size={14} color="#059669" />,
+                                        label: <span style={{ fontWeight: 600 }}>Change Status</span>,
+                                        children: (
+                                          [
+                                            { st: 'To Do' as TaskStatus, dot: '#EC4899' },
+                                            { st: 'In Progress' as TaskStatus, dot: '#F97316' },
+                                            { st: 'Review' as TaskStatus, dot: '#0EA5E9' },
+                                            { st: 'Completed' as TaskStatus, dot: '#8B5CF6' },
+                                          ]
+                                        ).map(({ st, dot }) => ({
+                                          key: `st-${st}`,
+                                          label: (
+                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
+                                              <span style={{ width: 7, height: 7, borderRadius: '50%', background: dot }} />
+                                              {st}
+                                            </span>
+                                          ),
+                                          onClick: () => {
+                                            persistTasks(tasks.map((x) => (x.id === t.id ? { ...x, status: st } : x)));
+                                            message.success(`Task ${t.id} moved to ${st}`);
+                                          },
+                                        })),
+                                      },
+                                      {
+                                        key: 'attach',
+                                        icon: <Paperclip size={14} color="#D97706" />,
+                                        label: <span style={{ fontWeight: 600 }}>Attach Files</span>,
+                                        onClick: () => openEditModal(t),
+                                      },
+                                      { type: 'divider' },
+                                      {
+                                        key: 'delete',
+                                        danger: true,
+                                        icon: <Trash2 size={14} />,
+                                        label: <span style={{ fontWeight: 600 }}>Delete Task</span>,
+                                        onClick: () => {
+                                          Modal.confirm({
+                                            title: `Delete ${t.id}?`,
+                                            content: `Are you sure you want to delete "${t.title}"?`,
+                                            okText: 'Confirm Delete',
+                                            okButtonProps: { danger: true },
+                                            onOk: () => {
+                                              persistTasks(tasks.filter((x) => x.id !== t.id));
+                                              message.success(`Deleted ${t.id}`);
+                                            },
+                                          });
+                                        },
+                                      },
+                                    ],
+                                  }}
+                                >
+                                  <Button type="text" size="small" icon={<MoreVertical size={14} color="#64748B" />} style={{ padding: '0 4px', height: 22 }} />
+                                </Dropdown>
+                              </Space>
+                            </div>
+                            <div style={{ fontWeight: 700, fontSize: 13, color: '#0F172A', marginBottom: 4 }}>{t.title}</div>
+                            {t.description && (
+                              <div style={{ fontSize: 11.5, color: '#64748B', marginBottom: 8, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                                {t.description}
+                              </div>
+                            )}
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#64748B', marginBottom: 3 }}>
+                              <span>Progress</span>
+                              <strong style={{ color: '#0F172A' }}>{pct}%</strong>
+                            </div>
+                            <div style={{ height: 5, borderRadius: 4, background: '#E2E8F0', overflow: 'hidden', marginBottom: 8 }}>
+                              <div style={{ width: `${pct}%`, height: '100%', background: '#0D9488', borderRadius: 4 }} />
+                            </div>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, color: '#64748B' }}>
+                              <Tag color={col.tagColor} style={{ margin: 0, borderRadius: 10 }}>{t.assignee}</Tag>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                                <span><Paperclip size={11} /> {(t.attachments || []).length}</span>
+                                <span><MessageSquare size={11} /> {t.comments.length}</span>
+                              </span>
+                            </div>
+                          </Card>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </Col>
+            );
+          })}
+        </Row>
       </Card>
 
       {/* Task Creation / Edit Modal */}
@@ -852,6 +871,8 @@ const ItTaskManagementSection: React.FC<{ externalProjectId?: string; openCreate
 export const TaskResourceManagementPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const highlightProjectId = searchParams.get('projectId') || '';
+  const { user } = useAuth();
+  const isEmployee = String(user?.role || '').toUpperCase() === 'EMPLOYEE';
   const [activeTab, setActiveTab] = useState<'projects' | 'assignment'>('projects');
   const [assignedProjectId, setAssignedProjectId] = useState<string>(highlightProjectId);
   const [openCreateTrigger, setOpenCreateTrigger] = useState(0);
@@ -863,12 +884,30 @@ export const TaskResourceManagementPage: React.FC = () => {
     tasks: [],
   });
 
+  const currentUserEmail = (user?.email || '').trim().toLowerCase();
+  const currentUserName = (user?.name || '').trim().toLowerCase();
+
   const filteredProjects = useMemo(() => {
     const q = projSearch.trim().toLowerCase();
-    return (opsData.projects || []).filter(
-      (p) => !q || p.name?.toLowerCase().includes(q) || p.id?.toLowerCase().includes(q),
-    );
-  }, [opsData.projects, projSearch]);
+    return (opsData.projects || []).filter((p) => {
+      if (isEmployee) {
+        const hasAssignedTask = (opsData.tasks || []).some((t: any) => {
+          if (t.projectId !== p.id) return false;
+          const tEmail = (t.assigneeEmail || '').trim().toLowerCase();
+          const tName = (t.assignee || '').trim().toLowerCase();
+          if (currentUserEmail && tEmail) return tEmail === currentUserEmail;
+          if (currentUserName && tName) return tName === currentUserName;
+          return false;
+        });
+        const isMember =
+          Array.isArray(p.members) &&
+          currentUserName &&
+          p.members.some((m: string) => m.trim().toLowerCase() === currentUserName);
+        if (!hasAssignedTask && !isMember) return false;
+      }
+      return !q || p.name?.toLowerCase().includes(q) || p.id?.toLowerCase().includes(q);
+    });
+  }, [opsData.projects, opsData.tasks, projSearch, isEmployee, currentUserEmail, currentUserName]);
 
   return (
     <div style={{ padding: '4px 2px 24px' }}>
@@ -981,23 +1020,27 @@ export const TaskResourceManagementPage: React.FC = () => {
                       key: 'taskCount',
                       render: (_: any, p: any) => (opsData.tasks || []).filter((t: any) => t.projectId === p.id).length,
                     },
-                    {
-                      title: 'Actions',
-                      key: 'actions',
-                      render: (_: any, p: any) => (
-                        <Button
-                          type="primary"
-                          size="small"
-                          onClick={() => {
-                            setAssignedProjectId(p.id);
-                            setActiveTab('assignment');
-                            setOpenCreateTrigger((n) => n + 1);
-                          }}
-                        >
-                          Assign
-                        </Button>
-                      ),
-                    },
+                    ...(!isEmployee
+                      ? [
+                          {
+                            title: 'Actions',
+                            key: 'actions',
+                            render: (_: any, p: any) => (
+                              <Button
+                                type="primary"
+                                size="small"
+                                onClick={() => {
+                                  setAssignedProjectId(p.id);
+                                  setActiveTab('assignment');
+                                  setOpenCreateTrigger((n) => n + 1);
+                                }}
+                              >
+                                Assign
+                              </Button>
+                            ),
+                          },
+                        ]
+                      : []),
                   ]}
                 />
               </Card>

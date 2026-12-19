@@ -407,16 +407,6 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
         </Space>
       </div>
 
-      {!apiConnected && (
-        <Alert
-          type="info"
-          showIcon
-          message="Personal Finance Ledger (Frontend Mode)"
-          description="Displaying your personal payroll, advance recovery, leave deductions, and expense claims persisted locally. Connect your backend /employee/salary-finance API for live database sync."
-          style={{ borderRadius: 12 }}
-        />
-      )}
-
       <Tabs
         type="card"
         items={[
