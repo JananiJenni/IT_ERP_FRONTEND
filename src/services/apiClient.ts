@@ -7,7 +7,7 @@ export const apiClient = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 15000,
+  timeout: 60000,
 });
 
 // Interceptor to attach Authorization Bearer token from localStorage or cookie
@@ -87,6 +87,7 @@ apiClient.interceptors.response.use(
             return apiClient(originalRequest);
           }
         } catch (refreshErr) {
+          console.error('REFRESH FLOW FAILED:', refreshErr);
           processQueue(refreshErr, null);
           localStorage.removeItem('access_token');
           localStorage.removeItem('universal_erp_token');

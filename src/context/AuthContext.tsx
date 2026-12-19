@@ -86,7 +86,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             companyId: u.companyId,
             status: 'active',
           });
-          if (Array.isArray(data.allowedModules)) {
+          const userPerms = Array.isArray(data.user?.modulePermissions)
+            ? data.user.modulePermissions
+            : [];
+          if (userPerms.length > 0) {
+            setAllowedModules(userPerms);
+          } else if (Array.isArray(data.allowedModules)) {
             setAllowedModules(data.allowedModules);
           }
           if (u.companyId) {
@@ -204,7 +209,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       localStorage.setItem('universal_erp_company_id_v2', res.user.companyId);
     }
     setUser(res.user);
-    if (Array.isArray(res.allowedModules)) {
+    const loginUserPerms = Array.isArray((res.user as any)?.modulePermissions)
+      ? (res.user as any).modulePermissions
+      : [];
+    if (loginUserPerms.length > 0) {
+      setAllowedModules(loginUserPerms);
+    } else if (Array.isArray(res.allowedModules)) {
       setAllowedModules(res.allowedModules);
     }
     return res.user;

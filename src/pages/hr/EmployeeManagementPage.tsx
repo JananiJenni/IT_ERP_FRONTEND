@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { employeeService } from '../../services/employeeService';
+import { apiClient } from '../../services/apiClient';
 import {
   Card,
   Table,
@@ -143,6 +144,8 @@ export const EmployeeManagementPage: React.FC = () => {
             status: e.status || 'Active',
             joiningDate: e.joiningDate || '',
             salary: e.salary || '₹0',
+            _count: e._count,
+            documents: e.documents,
             avatarColor: '#6E56CF',
           })),
         );
@@ -217,6 +220,61 @@ export const EmployeeManagementPage: React.FC = () => {
   const [selectedEmployee, setSelectedEmployee] = useState<EmployeeItem | null>(null);
   const [editingEmployee, setEditingEmployee] = useState<EmployeeItem | null>(null);
   const [viewingDocsEmp, setViewingDocsEmp] = useState<any | null>(null);
+  const [docPreview, setDocPreview] = useState<{ url: string; type: string; name: string } | null>(null);
+
+  const closeDocPreview = () => {
+    if (docPreview?.url) URL.revokeObjectURL(docPreview.url);
+    setDocPreview(null);
+  };
+
+  const handleDocPreview = async (doc: any, employeeId: string) => {
+    const docName = doc.documentName || doc.name || 'Document';
+    if (doc.originFileObj) {
+      const mime = doc.originFileObj.type || 'application/octet-stream';
+      const url = URL.createObjectURL(doc.originFileObj);
+      if (mime.startsWith('image/') || mime === 'application/pdf') {
+        setDocPreview({ url, type: mime, name: docName });
+      } else {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = docName;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+      return;
+    }
+    if (!doc.id || !employeeId) {
+      message.info(`File: ${docName}`);
+      return;
+    }
+    try {
+      const res = await apiClient.get(
+        `/employees/${employeeId}/documents/${doc.id}/download`,
+        { responseType: 'blob' },
+      );
+      const ext = (docName.split('.').pop() || '').toLowerCase();
+      const mime =
+        res.data?.type && res.data.type !== 'application/octet-stream'
+          ? res.data.type
+          : ext === 'pdf'
+            ? 'application/pdf'
+            : ['png', 'jpg', 'jpeg'].includes(ext)
+              ? `image/${ext === 'jpg' ? 'jpeg' : ext}`
+              : 'application/octet-stream';
+      const url = URL.createObjectURL(new Blob([res.data], { type: mime }));
+      if (mime.startsWith('image/') || mime === 'application/pdf') {
+        setDocPreview({ url, type: mime, name: docName });
+      } else {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = docName;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+    } catch {
+      message.error('Unable to load document');
+    }
+  };
   const [profileDrawerTab, setProfileDrawerTab] = useState('overview');
 
   // Manual Salary Entry Modal State for Employee
@@ -430,7 +488,7 @@ export const EmployeeManagementPage: React.FC = () => {
       try {
         await employeeService.update(String(editingEmployee.key || editingEmployee.id), {
           firstName: editNameParts[0] || '',
-          lastName: editNameParts.slice(1).join(' ') || '-',
+          lastName: editNameParts.slice(1).join(' ') || '',
           email: values.email,
           phone: values.phone,
           joiningDate:
@@ -447,6 +505,29 @@ export const EmployeeManagementPage: React.FC = () => {
           teamAssignment: values.teamAssignment || values.team,
           isActive: values.status === 'Active',
         });
+        const empId = String(editingEmployee.key || editingEmployee.id);
+        const newFiles = Array.isArray(values.documents)
+          ? values.documents.filter((d: any) => d?.originFileObj)
+          : [];
+        const uploadedEditDocs: any[] = [];
+        for (const docItem of newFiles) {
+          try {
+            const fd = new FormData();
+            fd.append('file', docItem.originFileObj);
+            fd.append('documentType', docItem.documentType || 'OTHER');
+            fd.append('documentName', docItem.name || docItem.originFileObj.name);
+            const uploadRes = await apiClient.post(`/employees/${empId}/documents`, fd, {
+              headers: { 'Content-Type': 'multipart/form-data' },
+            });
+            uploadedEditDocs.push(uploadRes.data?.data || uploadRes.data);
+          } catch (uploadErr: any) {
+            message.error(
+              uploadErr?.response?.data?.message ||
+                `Failed to upload ${docItem.name || 'document'}`,
+            );
+          }
+        }
+        (editingEmployee as any)._uploadedEditDocs = uploadedEditDocs;
       } catch {
         // Fallback to local state update if offline
       }
@@ -473,6 +554,17 @@ export const EmployeeManagementPage: React.FC = () => {
               designation: values.designation || e.designation,
               status: values.status || e.status,
               joiningDate: values.joiningDate || e.joiningDate,
+              documents: [
+                ...(Array.isArray((e as any).documents) ? (e as any).documents : []),
+                ...((editingEmployee as any)._uploadedEditDocs || []),
+              ],
+              _count: {
+                documents:
+                  (Array.isArray((e as any).documents)
+                    ? (e as any).documents.length
+                    : (e as any)._count?.documents ?? 0) +
+                  ((editingEmployee as any)._uploadedEditDocs?.length || 0),
+              },
             }
           : e,
       );
@@ -486,7 +578,7 @@ export const EmployeeManagementPage: React.FC = () => {
 
     const nameParts = String(values.name || '').trim().split(/\s+/);
     const firstName = nameParts[0] || '';
-    const lastName = nameParts.slice(1).join(' ') || '-';
+    const lastName = nameParts.slice(1).join(' ') || '';
     const maxNum = employees.reduce((max, e) => {
       const m = String(e.id || '').match(/(\d+)$/);
       return m ? Math.max(max, Number(m[1])) : max;
@@ -498,9 +590,11 @@ export const EmployeeManagementPage: React.FC = () => {
     try {
       createdEmp = await employeeService.create({
         firstName: values.firstName || firstName,
-        lastName: values.lastName || lastName,
+        lastName: values.lastName ?? lastName,
         email: values.email,
         phone: values.phone,
+        department: values.department,
+        designation: values.designation,
         joiningDate:
           typeof values.joiningDate === 'string'
             ? values.joiningDate
@@ -554,6 +648,7 @@ export const EmployeeManagementPage: React.FC = () => {
         systemRole: values.systemRole,
         modulePermissions: values.modulePermissions,
         accountStatus: values.accountStatus,
+        password: values.password,
       } as any);
     } catch (err: unknown) {
       const msg =
@@ -564,10 +659,34 @@ export const EmployeeManagementPage: React.FC = () => {
       return;
     }
 
+    const uploadedAddDocs: any[] = [];
+    if (createdEmp?.id && Array.isArray(values.documents)) {
+      const filesToUpload = values.documents.filter((d: any) => d?.originFileObj);
+      for (const docItem of filesToUpload) {
+        try {
+          const fd = new FormData();
+          fd.append('file', docItem.originFileObj);
+          fd.append('documentType', docItem.documentType || 'OTHER');
+          fd.append('documentName', docItem.name || docItem.originFileObj.name);
+          const uploadRes = await apiClient.post(`/employees/${createdEmp.id}/documents`, fd, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+          });
+          uploadedAddDocs.push(uploadRes.data?.data || uploadRes.data);
+        } catch (uploadErr: any) {
+          message.error(
+            uploadErr?.response?.data?.message ||
+              `Failed to upload ${docItem.name || 'document'}`,
+          );
+        }
+      }
+    }
+
     const newEmp: EmployeeItem = {
       ...values,
       key: createdEmp?.id || String(Date.now()),
       id: createdEmp?.employeeCode || employeeCode,
+      documents: uploadedAddDocs,
+      _count: { documents: uploadedAddDocs.length },
       name: values.name,
       email: values.email,
       phone: values.phone,
@@ -720,38 +839,6 @@ export const EmployeeManagementPage: React.FC = () => {
       ),
     },
     {
-      title: 'Assigned Tasks',
-      key: 'tasksSummary',
-      render: (_: any, r: EmployeeItem) => {
-        const empTasks = getEmployeeTasks(r);
-        const inProgress = empTasks.filter((t) => t.status === 'In Progress').length;
-        const completed = empTasks.filter((t) => t.status === 'Completed').length;
-        const total = empTasks.length;
-
-        return (
-          <div
-            onClick={() => {
-              setSelectedEmployee(r);
-              setProfileDrawerTab('tasks');
-            }}
-            style={{ cursor: 'pointer' }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ fontWeight: 800, fontSize: 13, color: '#0F172A' }}>{total} Tasks</span>
-              {inProgress > 0 && (
-                <Tag color="processing" style={{ fontSize: 10, padding: '0 5px', borderRadius: 10 }}>
-                  {inProgress} active
-                </Tag>
-              )}
-            </div>
-            <div style={{ fontSize: 11, color: '#16A34A', fontWeight: 600 }}>
-              {completed} of {total} completed
-            </div>
-          </div>
-        );
-      },
-    },
-    {
       title: 'Attendance Status',
       key: 'attendanceSummary',
       render: (_: any, r: EmployeeItem) => {
@@ -890,19 +977,35 @@ export const EmployeeManagementPage: React.FC = () => {
       title: 'Documents',
       dataIndex: 'documents',
       key: 'documents',
-      render: (docs: any[], record: any) =>
-        Array.isArray(docs) && docs.length > 0 ? (
+      render: (docs: any[], record: any) => {
+        const docCount = record._count?.documents ?? (Array.isArray(docs) ? docs.length : 0);
+        return docCount > 0 ? (
           <Button
             size="small"
             type="link"
             style={{ padding: 0, fontWeight: 600 }}
-            onClick={() => setViewingDocsEmp(record)}
+            onClick={async () => {
+              setViewingDocsEmp(record);
+              if (Array.isArray(record.documents) && record.documents.length > 0) {
+                return;
+              }
+              try {
+                const res = await employeeService.getById(record.key);
+                const loadedDocs = Array.isArray(res?.documents) ? res.documents : [];
+                setViewingDocsEmp((prev: any) =>
+                  prev && prev.key === record.key ? { ...prev, documents: loadedDocs } : prev,
+                );
+              } catch {
+                // keep existing docs if fetch fails
+              }
+            }}
           >
-            {docs.length} File(s) — View
+            {docCount} File(s) — View
           </Button>
         ) : (
           <Text type="secondary">—</Text>
-        ),
+        );
+      },
     },
     {
       title: 'Status',
@@ -934,24 +1037,64 @@ export const EmployeeManagementPage: React.FC = () => {
                 key: 'edit',
                 icon: <Edit3 size={14} />,
                 label: 'Edit',
-                onClick: () => {
+                onClick: async () => {
                   setEditingEmployee(record);
+                  let dbEmp: any = null;
+                  try {
+                    dbEmp = await employeeService.getById(String(record.key || record.id));
+                  } catch {
+                    // Fallback to row record if offline
+                  }
                   let extra: any = {};
                   try {
                     const extraMap = JSON.parse(localStorage.getItem('erp_employee_extra_fields_v1') || '{}');
-                    extra = extraMap[record.email] || {};
+                    extra = extraMap[dbEmp?.email || record.email] || {};
                   } catch {}
                   form.setFieldsValue({
                     ...record,
                     ...extra,
-                    id: record.id,
-                    name: record.name,
-                    email: record.email,
-                    phone: record.phone,
-                    department: record.department,
-                    designation: record.designation,
-                    status: record.status,
-                    joiningDate: record.joiningDate,
+                    id: dbEmp?.employeeCode || record.id || '',
+                    name: dbEmp ? `${dbEmp.firstName || ''} ${dbEmp.lastName || ''}`.trim() : record.name || '',
+                    email: dbEmp?.email || record.email || '',
+                    phone: dbEmp?.phone || record.phone || '',
+                    personalEmail: dbEmp?.personalEmail || extra.personalEmail || '',
+                    gender: dbEmp?.gender || extra.gender,
+                    dob: dbEmp?.dateOfBirth ? String(dbEmp.dateOfBirth).slice(0, 10) : extra.dob || '',
+                    department: dbEmp?.department?.name || record.department,
+                    designation: dbEmp?.designation?.name || record.designation,
+                    status: dbEmp ? (dbEmp.isActive === false ? 'Inactive' : 'Active') : record.status,
+                    joiningDate: dbEmp?.joiningDate ? String(dbEmp.joiningDate).slice(0, 10) : record.joiningDate || '',
+                    employmentType: dbEmp?.employmentType || extra.employmentType || 'FULL_TIME',
+                    workMode: dbEmp?.workMode || extra.workMode || 'Office',
+                    jobLevel: dbEmp?.jobLevel || extra.jobLevel || 'Mid-Level',
+                    previousCompany: dbEmp?.previousCompany || extra.previousCompany || '',
+                    previousDesignation: dbEmp?.previousDesignation || extra.previousDesignation || '',
+                    probationStartDate: dbEmp?.probationStartDate ? String(dbEmp.probationStartDate).slice(0, 10) : extra.probationStartDate || '',
+                    probationEndDate: dbEmp?.probationEndDate ? String(dbEmp.probationEndDate).slice(0, 10) : extra.probationEndDate || '',
+                    confirmationDate: dbEmp?.confirmationDate ? String(dbEmp.confirmationDate).slice(0, 10) : extra.confirmationDate || '',
+                    noticePeriod: dbEmp?.noticePeriodDays ?? extra.noticePeriod,
+                    technicalRole: dbEmp?.technicalRole || extra.technicalRole,
+                    primarySkills: Array.isArray(dbEmp?.technicalSkills) && dbEmp.technicalSkills.length ? dbEmp.technicalSkills : extra.primarySkills || [],
+                    totalExperience: dbEmp?.totalExperienceYears !== undefined && dbEmp?.totalExperienceYears !== null ? String(dbEmp.totalExperienceYears) : extra.totalExperience || '',
+                    assignedProject: dbEmp?.assignedProject || extra.assignedProject || '',
+                    projectRole: dbEmp?.projectRole || extra.projectRole || '',
+                    annualCtc: dbEmp?.annualCtc !== undefined && dbEmp?.annualCtc !== null ? Number(dbEmp.annualCtc) : extra.annualCtc,
+                    basicSalary: dbEmp?.basicSalary !== undefined && dbEmp?.basicSalary !== null ? Number(dbEmp.basicSalary) : extra.basicSalary,
+                    hra: dbEmp?.hra !== undefined && dbEmp?.hra !== null ? Number(dbEmp.hra) : extra.hra,
+                    paymentMode: dbEmp?.paymentMode || extra.paymentMode || 'Bank Transfer',
+                    teamAssignment: dbEmp?.teamAssignment || extra.teamAssignment,
+                    currentAddress: dbEmp?.address?.currentAddress || extra.currentAddress || '',
+                    permanentAddress: dbEmp?.address?.permanentAddress || extra.permanentAddress || '',
+                    emergencyContactName: dbEmp?.emergencyContact?.contactName || extra.emergencyContactName || '',
+                    emergencyContactRelation: dbEmp?.emergencyContact?.relationship || extra.emergencyContactRelation || '',
+                    emergencyContact: dbEmp?.emergencyContact?.mobileNumber || extra.emergencyContact || '',
+                    accountHolderName: dbEmp?.bankDetails?.accountHolderName || extra.accountHolderName || '',
+                    bankName: dbEmp?.bankDetails?.bankName || extra.bankName || '',
+                    ifscCode: dbEmp?.bankDetails?.ifscCode || extra.ifscCode || '',
+                    accountNumber: '',
+                    modulePermissions: dbEmp?.user?.modulePermissions ?? extra.modulePermissions ?? [],
+                    password: '',
+                    confirmPassword: '',
                   });
                   setIsAddModalOpen(true);
                 },
@@ -1374,6 +1517,7 @@ export const EmployeeManagementPage: React.FC = () => {
       <Modal
         title="Add New Employee"
         open={isAddModalOpen}
+        forceRender
         onCancel={() => setIsAddModalOpen(false)}
         footer={null}
         width={650}
@@ -1520,18 +1664,8 @@ export const EmployeeManagementPage: React.FC = () => {
                       </Form.Item>
                     </Col>
                     <Col span={8}>
-                      <Form.Item label="Blood Group" name="bloodGroup">
-                        <Select placeholder="Select" options={['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'].map((b) => ({ value: b, label: b }))} />
-                      </Form.Item>
-                    </Col>
-                    <Col span={8}>
                       <Form.Item label="Personal Email" name="personalEmail">
                         <Input placeholder="personal@gmail.com" />
-                      </Form.Item>
-                    </Col>
-                    <Col span={8}>
-                      <Form.Item label="Marital Status" name="maritalStatus">
-                        <Select placeholder="Select" options={['Single', 'Married', 'Other'].map((m) => ({ value: m, label: m }))} />
                       </Form.Item>
                     </Col>
                     <Col span={8}>
@@ -1551,12 +1685,36 @@ export const EmployeeManagementPage: React.FC = () => {
                     </Col>
                     <Col span={8}>
                       <Form.Item label="Current Address" name="currentAddress">
-                        <Input.TextArea rows={2} placeholder="Current address" />
+                        <Input.TextArea
+                          rows={2}
+                          placeholder="Current address"
+                          onChange={(e) => {
+                            if (form.getFieldValue('sameAsCurrentAddress')) {
+                              form.setFieldValue('permanentAddress', e.target.value);
+                            }
+                          }}
+                        />
                       </Form.Item>
                     </Col>
                     <Col span={8}>
                       <Form.Item label="Permanent Address" name="permanentAddress">
                         <Input.TextArea rows={2} placeholder="Permanent address" />
+                      </Form.Item>
+                    </Col>
+                    <Col span={24}>
+                      <Form.Item name="sameAsCurrentAddress" valuePropName="checked" style={{ marginBottom: 0 }}>
+                        <label style={{ display: 'inline-flex', alignItems: 'center', cursor: 'pointer' }}>
+                          <input
+                            type="checkbox"
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                form.setFieldValue('permanentAddress', form.getFieldValue('currentAddress') || '');
+                              }
+                            }}
+                            style={{ marginRight: 8 }}
+                          />
+                          <span>Same as Current Address</span>
+                        </label>
                       </Form.Item>
                     </Col>
                   </Row>
@@ -1644,23 +1802,12 @@ export const EmployeeManagementPage: React.FC = () => {
                       </Form.Item>
                     </Col>
                     <Col span={8}>
-                      <Form.Item label="Primary Skills" name="primarySkills">
-                        <Select mode="tags" placeholder="React, TypeScript, Node.js" />
-                      </Form.Item>
-                    </Col>
-                    <Col span={8}>
-                      <Form.Item label="Secondary Skills" name="secondarySkills">
-                        <Select mode="tags" placeholder="Docker, Redis, GraphQL" />
-                      </Form.Item>
-                    </Col>
-                    <Col span={8}>
-                      <Form.Item label="Programming Languages" name="programmingLanguages">
-                        <Select mode="tags" placeholder="TypeScript, Python, Java" />
-                      </Form.Item>
-                    </Col>
-                    <Col span={8}>
-                      <Form.Item label="Frameworks & Tech" name="frameworks">
-                        <Select mode="tags" placeholder="NestJS, PostgreSQL, AWS" />
+                      <Form.Item label="Technical Skills" name="primarySkills">
+                        <Select
+                          mode="tags"
+                          showSearch
+                          placeholder="React, TypeScript, Node.js, NestJS, PostgreSQL, Docker, AWS"
+                        />
                       </Form.Item>
                     </Col>
                     <Col span={8}>
@@ -1738,11 +1885,21 @@ export const EmployeeManagementPage: React.FC = () => {
                       <Form.Item label="System Role" name="systemRole" initialValue="EMPLOYEE" rules={[{ required: true }]}>
                         <Select
                           onChange={(role) => {
-                            const perms =
-                              role === 'EMPLOYEE'
-                                ? ['Attendance', 'Leave', 'Tasks', 'Payslips']
-                                : ['Attendance', 'Leave', 'Tasks', 'Projects', 'Payslips'];
-                            form.setFieldValue('modulePermissions', perms);
+                            const roleDefaults: Record<string, string[]> = {
+                              EMPLOYEE: ['DASHBOARD', 'CALENDAR_EVENTS', 'ATTENDANCE_SHIFTS', 'LEAVE_MANAGEMENT'],
+                              HR_MANAGER: [
+                                'DASHBOARD', 'CALENDAR_EVENTS', 'HR_DASHBOARD', 'EMPLOYEE_MANAGEMENT',
+                                'ATTENDANCE_SHIFTS', 'LEAVE_MANAGEMENT', 'PAYROLL_MANAGEMENT',
+                                'RECRUITMENT_ONBOARDING', 'EXPENSE_CLAIMS', 'PERFORMANCE_KPI',
+                                'EMPLOYEE_EXIT', 'REPORTS_ANALYTICS',
+                              ],
+                              PROJECT_MANAGER: [
+                                'DASHBOARD', 'CALENDAR_EVENTS', 'PROJECT_DASHBOARD', 'CREATE_PROJECT',
+                                'TASK_MANAGEMENT', 'PROJECT_TRACKING', 'PROJECT_MILESTONES',
+                                'RESOURCE_ALLOCATION', 'CLIENT_PROJECTS', 'CLIENT_TASKS_MILESTONES',
+                              ],
+                            };
+                            form.setFieldValue('modulePermissions', roleDefaults[role] || roleDefaults.EMPLOYEE);
                           }}
                           options={[
                             { value: 'EMPLOYEE', label: 'Employee' },
@@ -1754,12 +1911,88 @@ export const EmployeeManagementPage: React.FC = () => {
                     </Col>
                     <Col span={8}>
                       <Form.Item label="Module Permissions" name="modulePermissions">
-                        <Select mode="multiple" placeholder="Select modules" options={['Attendance', 'Leave', 'Tasks', 'Projects', 'Payslips'].map((m) => ({ value: m, label: m }))} />
+                        <Select
+                          mode="multiple"
+                          allowClear
+                          showSearch
+                          optionFilterProp="label"
+                          maxTagCount="responsive"
+                          placeholder="Select modules"
+                          options={[
+                            {
+                              label: 'General',
+                              options: [
+                                { value: 'DASHBOARD', label: 'Dashboard' },
+                                { value: 'CALENDAR_EVENTS', label: 'Calendar & Events' },
+                              ],
+                            },
+                            {
+                              label: 'HR Management',
+                              options: [
+                                { value: 'HR_DASHBOARD', label: 'HR Dashboard' },
+                                { value: 'EMPLOYEE_MANAGEMENT', label: 'Employee Management' },
+                                { value: 'ATTENDANCE_SHIFTS', label: 'Attendance & Shifts' },
+                                { value: 'LEAVE_MANAGEMENT', label: 'Leave Management' },
+                                { value: 'PAYROLL_MANAGEMENT', label: 'Payroll Management' },
+                                { value: 'RECRUITMENT_ONBOARDING', label: 'Recruitment & Onboarding' },
+                                { value: 'EXPENSE_CLAIMS', label: 'Expense Claims & Advances' },
+                                { value: 'PERFORMANCE_KPI', label: 'Performance & KPI' },
+                                { value: 'EMPLOYEE_EXIT', label: 'Employee Exit Management' },
+                              ],
+                            },
+                            {
+                              label: 'Project & Operations',
+                              options: [
+                                { value: 'PROJECT_DASHBOARD', label: 'Project Dashboard' },
+                                { value: 'CREATE_PROJECT', label: 'Create Project' },
+                                { value: 'TASK_MANAGEMENT', label: 'Task Management' },
+                                { value: 'PROJECT_TRACKING', label: 'Project Tracking' },
+                                { value: 'PROJECT_MILESTONES', label: 'Project Milestones' },
+                                { value: 'RESOURCE_ALLOCATION', label: 'Resource Allocation' },
+                              ],
+                            },
+                            {
+                              label: 'Finance & Assets',
+                              options: [
+                                { value: 'INVOICING_BILLING', label: 'Invoicing & Billing' },
+                                { value: 'ACCOUNTS_RECEIVABLE', label: 'Accounts Receivable' },
+                                { value: 'EXPENSE_MANAGEMENT', label: 'Expense Management' },
+                                { value: 'FINANCIAL_REPORTS', label: 'Financial Reports' },
+                                { value: 'HARDWARE_ASSETS', label: 'Hardware Assets' },
+                                { value: 'SOFTWARE_LICENSES', label: 'Software & License Management' },
+                              ],
+                            },
+                          ]}
+                        />
                       </Form.Item>
                     </Col>
                     <Col span={8}>
                       <Form.Item label="Account Status" name="accountStatus" initialValue="Active" rules={[{ required: true }]}>
                         <Select options={['Active', 'Inactive', 'Pending Activation'].map((s) => ({ value: s, label: s }))} />
+                      </Form.Item>
+                    </Col>
+                    <Col span={8}>
+                      <Form.Item label="Login Password" name="password" rules={[{ min: 6, message: 'Minimum 6 characters' }]}>
+                        <Input.Password placeholder="Set initial login password" />
+                      </Form.Item>
+                    </Col>
+                    <Col span={8}>
+                      <Form.Item
+                        label="Confirm Password"
+                        name="confirmPassword"
+                        dependencies={['password']}
+                        rules={[
+                          ({ getFieldValue }) => ({
+                            validator(_, value) {
+                              if (!getFieldValue('password') || getFieldValue('password') === value) {
+                                return Promise.resolve();
+                              }
+                              return Promise.reject(new Error('Passwords do not match'));
+                            },
+                          }),
+                        ]}
+                      >
+                        <Input.Password placeholder="Confirm login password" />
                       </Form.Item>
                     </Col>
                   </Row>
@@ -2793,7 +3026,7 @@ export const EmployeeManagementPage: React.FC = () => {
           <Space orientation="vertical" style={{ width: '100%' }} size={10}>
             {viewingDocsEmp.documents.map((doc: any, idx: number) => (
               <div
-                key={doc.uid || idx}
+                key={doc.id || doc.uid || idx}
                 style={{
                   display: 'flex',
                   justifyContent: 'space-between',
@@ -2805,23 +3038,17 @@ export const EmployeeManagementPage: React.FC = () => {
                 }}
               >
                 <div>
-                  <div style={{ fontWeight: 600, color: '#0F172A' }}>{doc.name || `Document ${idx + 1}`}</div>
-                  <div style={{ fontSize: 12, color: '#64748B' }}>{doc.type || 'File'}</div>
+                  <div style={{ fontWeight: 600, color: '#0F172A' }}>
+                    {doc.documentName || doc.name || `Document ${idx + 1}`}
+                  </div>
+                  <div style={{ fontSize: 12, color: '#64748B' }}>
+                    {doc.documentType || doc.type || 'File'}
+                  </div>
                 </div>
                 <Button
                   size="small"
                   type="primary"
-                  onClick={() => {
-                    const fileObj = doc.originFileObj;
-                    if (fileObj) {
-                      const url = URL.createObjectURL(fileObj);
-                      window.open(url, '_blank', 'noopener,noreferrer');
-                    } else if (doc.url) {
-                      window.open(doc.url, '_blank', 'noopener,noreferrer');
-                    } else {
-                      message.info(`File: ${doc.name}`);
-                    }
-                  }}
+                  onClick={() => handleDocPreview(doc, viewingDocsEmp?.key)}
                 >
                   Preview
                 </Button>
@@ -2830,6 +3057,50 @@ export const EmployeeManagementPage: React.FC = () => {
           </Space>
         ) : (
           <Text type="secondary">No documents uploaded.</Text>
+        )}
+      </Modal>
+
+      <Modal
+        open={!!docPreview}
+        title={docPreview?.name || 'Document Preview'}
+        onCancel={closeDocPreview}
+        width={800}
+        zIndex={1200}
+        centered
+        destroyOnHidden
+        footer={[
+          docPreview ? (
+            <Button
+              key="download"
+              type="primary"
+              onClick={() => {
+                const a = document.createElement('a');
+                a.href = docPreview.url;
+                a.download = docPreview.name;
+                a.click();
+              }}
+            >
+              Download
+            </Button>
+          ) : null,
+          <Button key="close" onClick={closeDocPreview}>
+            Close
+          </Button>,
+        ]}
+      >
+        {docPreview?.type.startsWith('image/') && (
+          <img
+            src={docPreview.url}
+            alt={docPreview.name}
+            style={{ maxWidth: '100%', maxHeight: '75vh', display: 'block', margin: '0 auto' }}
+          />
+        )}
+        {docPreview?.type === 'application/pdf' && (
+          <iframe
+            src={docPreview.url}
+            title={docPreview.name}
+            style={{ width: '100%', height: '75vh', border: 0 }}
+          />
         )}
       </Modal>
     </div>

@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { useAuth } from '../../context/AuthContext';
 import { Card, Row, Col, Typography, Tag, Button, Space } from 'antd';
 import { HrDashboardPage } from '../hr/HrDashboardPage';
 import { ClientDashboardPage } from '../clients/ClientDashboardPage';
 import { Users, Briefcase, IndianRupee, CheckSquare, Calendar, ArrowRight, Activity } from 'lucide-react';
 import { ResponsiveContainer, PieChart, Pie, Cell, AreaChart, Area, BarChart, Bar, XAxis, Tooltip } from 'recharts';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { clientStore } from '../clients/clientStore';
 import { AdminMonitoringPanel } from './AdminMonitoringPanel';
 
@@ -22,6 +23,7 @@ const FINANCE_DATA = [
 
 export const OverallDashboardPage: React.FC = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [activeRole, setActiveRole] = useState<string>(() => localStorage.getItem('erp_it_active_role') || 'Super Admin');
 
   useEffect(() => {
@@ -30,10 +32,25 @@ export const OverallDashboardPage: React.FC = () => {
     return () => window.removeEventListener('erp-role-changed', onRoleChange);
   }, []);
 
-  if (activeRole === 'HR Manager' || activeRole === 'Recruiter') {
+  const authRoleUpper = String(user?.role || '').toUpperCase().replace(/[\s-]+/g, '_');
+  if (authRoleUpper === 'EMPLOYEE') {
+    return <Navigate to="/app/employee/dashboard" replace />;
+  }
+  if (
+    authRoleUpper === 'HR' ||
+    authRoleUpper === 'HR_MANAGER' ||
+    authRoleUpper === 'RECRUITER' ||
+    activeRole === 'HR Manager' ||
+    activeRole === 'Recruiter'
+  ) {
     return <HrDashboardPage />;
   }
-  if (activeRole === 'Project Manager' || activeRole === 'Finance') {
+  if (
+    authRoleUpper === 'PROJECT_MANAGER' ||
+    authRoleUpper === 'FINANCE' ||
+    activeRole === 'Project Manager' ||
+    activeRole === 'Finance'
+  ) {
     return <ClientDashboardPage />;
   }
 

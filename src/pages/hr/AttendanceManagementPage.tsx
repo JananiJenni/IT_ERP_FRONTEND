@@ -17,7 +17,7 @@ import {
   Statistic,
   DatePicker,
   TimePicker,
-  message,
+  App,
   Tooltip,
   Badge,
   Progress,
@@ -547,11 +547,18 @@ const DEFAULT_QUERIES: ProjectQueryTicket[] = [
 ];
 
 export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'employee' }> = ({ defaultViewRole }) => {
+  const { message } = App.useApp();
   const { user } = useAuth();
   const navigate = useNavigate();
 
   // Role Simulator / View Switcher (HR Admin View vs Employee Portal View)
-  const isHrOrAdmin = !user?.role || user?.role === 'superadmin' || user?.role === 'company_admin';
+  const roleUpper = String(user?.role || '').toUpperCase();
+  const isHrOrAdmin =
+    !user?.role ||
+    roleUpper === 'SUPERADMIN' ||
+    roleUpper === 'SUPER_ADMIN' ||
+    roleUpper === 'COMPANY_ADMIN' ||
+    roleUpper === 'HR_MANAGER';
   const [viewRole, setViewRole] = useState<'hr' | 'employee'>(() => {
     if (defaultViewRole) return defaultViewRole;
     const params = new URLSearchParams(window.location.search);
@@ -631,6 +638,61 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
   }, [records]);
 
   useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await attendanceService.getAllAdmin({ page: 1, limit: 100 });
+        if (cancelled || !res.items.length) return;
+
+        const fmtTime = (iso?: string | null) =>
+          iso
+            ? new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })
+            : '--:--';
+
+        const statusMap: Record<string, AttendanceRecord['status']> = {
+          PRESENT: 'Present',
+          LATE: 'Late',
+          HALF_DAY: 'Half Day',
+          ABSENT: 'Absent',
+          ON_LEAVE: 'On Leave',
+        };
+
+        const dbRecords: AttendanceRecord[] = res.items.map((r: any) => {
+          const name = `${r.employee?.firstName ?? ''} ${r.employee?.lastName ?? ''}`.trim();
+          const hrs = r.workHours ? `${Number(r.workHours).toFixed(2)} hrs` : '--';
+          return {
+            key: r.id,
+            empId: r.employee?.employeeCode ?? r.employeeId,
+            name: name || r.employee?.email || 'Unknown',
+            email: r.employee?.email ?? '',
+            date: r.date ? String(r.date).slice(0, 10) : '',
+            checkIn: fmtTime(r.checkIn),
+            checkOut: fmtTime(r.checkOut),
+            punchInTimestamp: r.checkIn ? new Date(r.checkIn).getTime() : undefined,
+            punchOutTimestamp: r.checkOut ? new Date(r.checkOut).getTime() : undefined,
+            lunchBreakMins: 0,
+            teaBreakMins: 0,
+            totalBreakMins: r.breakDuration ?? 0,
+            grossHours: hrs,
+            netHours: hrs,
+            status: statusMap[r.status] ?? 'Present',
+            overtime: r.overtime ? `${Number(r.overtime).toFixed(1)} hrs` : '0.0 hrs',
+            source: 'Web Portal',
+            isPunchedIn: !!r.checkIn && !r.checkOut,
+          };
+        });
+
+        setRecords(dbRecords);
+      } catch (e) {
+        console.error('Load attendance failed:', e);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
     try {
       localStorage.setItem(STORAGE_TASKS_KEY, JSON.stringify(tasks));
     } catch (e) {
@@ -664,6 +726,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
 
   // Tab state in HR view
   const [activeTab, setActiveTab] = useState('daily');
+  const [hrMainTab, setHrMainTab] = useState<'my-attendance' | 'employee-attendance'>('employee-attendance');
 
   // Dedicated Punch Screen Modal State
   const [isDedicatedPunchModalOpen, setIsDedicatedPunchModalOpen] = useState(false);
@@ -877,8 +940,15 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
 
   // All attendance records for this specific employee (historical + today)
   const myAttendanceRecords = useMemo(() => {
-    return records.filter((r) => r.empId === currentEmpId || r.email.toLowerCase() === currentEmpEmail.toLowerCase());
-  }, [records, currentEmpId, currentEmpEmail]);
+    const authEmail = String(user?.email || '').toLowerCase();
+    const matched = records.filter(
+      (r) =>
+        r.empId === currentEmpId ||
+        r.email.toLowerCase() === currentEmpEmail.toLowerCase() ||
+        (authEmail && r.email.toLowerCase() === authEmail),
+    );
+    return matched.length > 0 ? matched : isHrOrAdmin ? records : [];
+  }, [records, currentEmpId, currentEmpEmail, user?.email, isHrOrAdmin]);
 
   // Tasks assigned to this specific employee (matched by email or ID)
   const myTasks = useMemo(() => {
@@ -925,8 +995,12 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
   // EMPLOYEE SELF-SERVICE ACTIONS: PUNCH IN, PUNCH OUT, LUNCH, TEA BREAK
   // (Changes instantly sync to HR Table and Employee Table)
   // --------------------------------------------------------------------------
-  const handleEmployeePunchIn = () => {
-    void attendanceService.checkIn({ location: 'Web Portal', notes: 'Employee Punch In' });
+  const handleEmployeePunchIn = async () => {
+    try {
+      await attendanceService.checkIn({ location: 'Web Portal', notes: 'Employee Punch In' });
+    } catch {
+      // Continue with local attendance state if user has no linked employeeId or already checked in
+    }
     const nowTimeStr = dayjs().format('hh:mm A');
     const nowTimestamp = Date.now();
     setRecords((prev) => {
@@ -982,8 +1056,12 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
     message.success(`Punch In recorded at ${nowTimeStr}! Live Shift Working Timer active.`);
   };
 
-  const handleEmployeePunchOut = () => {
-    void attendanceService.checkOut({ location: 'Web Portal', notes: 'Employee Punch Out' });
+  const handleEmployeePunchOut = async () => {
+    try {
+      await attendanceService.checkOut({ location: 'Web Portal', notes: 'Employee Punch Out' });
+    } catch {
+      // Continue with local attendance state if no backend check-in record exists
+    }
     const nowTimeStr = dayjs().format('hh:mm A');
     const nowTimestamp = Date.now();
     setRecords((prev) =>
@@ -1566,7 +1644,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
     if (activeTab === 'absent') return r.status === 'Absent';
     if (activeTab === 'onleave') return r.status === 'On Leave';
     if (activeTab === 'overtime') return r.overtime !== '0.0 hrs' && r.overtime !== '0 hrs';
-    if (activeTab === 'requests') return r.status === 'On Leave' || r.status === 'Late' || r.status === 'Half Day';
+    if (activeTab === 'requests') return r.status === 'On Leave' || (r as any).permissionStatus === 'Pending';
     return true;
   });
 
@@ -1595,7 +1673,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
             </div>
             {r.isPunchedIn && (
               <div style={{ fontSize: 10.5, color: '#10B981', fontWeight: 700, marginTop: 1 }}>
-                Ï% Active Punch Session
+                ● Active Punch Session
               </div>
             )}
           </div>
@@ -1989,6 +2067,82 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
         return <Tag color={color} style={{ fontWeight: 700 }}>{st}</Tag>;
       },
     },
+    {
+      title: 'Queries / Reason',
+      key: 'queriesReason',
+      render: (_: any, r: AttendanceRecord) =>
+        r.status === 'On Leave' || (r as any).permissionStatus === 'Pending' ? (
+          <Text style={{ fontSize: 12.5, color: '#334155' }}>
+            {(r as any).permissionReason || (r as any).leaveReason || (r as any).remarks || 'Leave / Permission Request'}
+          </Text>
+        ) : (
+          <Text type="secondary">—</Text>
+        ),
+    },
+    {
+      title: 'Actions',
+      key: 'requestActions',
+      render: (_: any, r: AttendanceRecord) =>
+        r.status === 'On Leave' || (r as any).permissionStatus === 'Pending' || (r as any).permissionStatus === 'Approved' || (r as any).permissionStatus === 'Rejected' ? (
+          <Space size={6}>
+                <Button
+                  size="small"
+                  type="primary"
+                  onClick={() => {
+                    setRecords((prev) =>
+                      prev.map((item) =>
+                        item.key === r.key
+                          ? { ...item, permissionStatus: 'Approved', status: item.status === 'On Leave' ? 'On Leave' : 'Present' }
+                          : item,
+                      ),
+                    );
+                    message.success(`Approved request for ${(r as any).name || r.empId}`);
+                  }}
+                >
+                  Approve
+                </Button>
+                <Button
+                  size="small"
+                  danger
+                  onClick={() => {
+                    setRecords((prev) =>
+                      prev.map((item) =>
+                        item.key === r.key
+                          ? { ...item, permissionStatus: 'Rejected', status: 'Absent' }
+                          : item,
+                      ),
+                    );
+                    message.warning(`Rejected request for ${(r as any).name || r.empId}`);
+                  }}
+                >
+                  Reject
+                </Button>
+                <Button
+                  size="small"
+                  style={{
+                    background: '#6E56CF',
+                    borderColor: '#6E56CF',
+                    color: '#FFFFFF',
+                    fontWeight: 600,
+                  }}
+                  onClick={() => {
+                    setRecords((prev) =>
+                      prev.map((item) =>
+                        item.key === r.key
+                          ? { ...item, permissionStatus: 'Approved', status: item.status === 'On Leave' ? 'On Leave' : 'Present' }
+                          : item,
+                      ),
+                    );
+                    message.success(`Reviewed & approved request for ${(r as any).name || r.empId}`);
+                  }}
+                >
+                  {(r as any).permissionStatus === 'Approved' || (r as any).permissionStatus === 'Rejected' ? 'View Audit' : 'Review & Approve'}
+                </Button>
+              </Space>
+        ) : (
+          <Text type="secondary">—</Text>
+        ),
+    },
   ];
 
   return (
@@ -2069,52 +2223,55 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
             </div>
           )}
 
+          {isHrOrAdmin && (
+            <div style={{ margin: '10px 0 6px' }}>
+              <div
+                style={{
+                  display: 'inline-flex',
+                  background: '#F1F5F9',
+                  padding: 4,
+                  borderRadius: 12,
+                  border: '1px solid #E2E8F0',
+                  gap: 4,
+                }}
+              >
+                {[
+                  { key: 'my-attendance', label: 'My Attendance (HR Punch-In / Out)' },
+                  { key: 'employee-attendance', label: 'Employee Attendance (Monitor)' },
+                ].map((tab) => {
+                  const active = hrMainTab === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => {
+                        const next = tab.key as 'my-attendance' | 'employee-attendance';
+                        setHrMainTab(next);
+                        setViewRole(next === 'my-attendance' ? 'employee' : 'hr');
+                      }}
+                      style={{
+                        border: 'none',
+                        cursor: 'pointer',
+                        padding: '8px 16px',
+                        borderRadius: 9,
+                        fontSize: 13,
+                        fontWeight: active ? 700 : 600,
+                        color: active ? '#1D4ED8' : '#475569',
+                        background: active ? '#FFFFFF' : 'transparent',
+                        boxShadow: active ? '0 2px 6px rgba(15, 23, 42, 0.08)' : 'none',
+                        transition: 'all 0.2s ease',
+                      }}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {viewRole === 'hr' ? (
             <Space>
-              <Button
-                type="primary"
-                icon={<Calendar size={14} />}
-                onClick={() => navigate('/app/hr/leave')}
-                style={{
-                  background: '#7C3AED',
-                  borderColor: '#6D28D9',
-                  fontWeight: 700,
-                  fontSize: 12.5,
-                  borderRadius: 8,
-                }}
-              >
-                Leave Management
-              </Button>
-              <Button
-                type="primary"
-                style={{
-                  background: '#2563EB',
-                  borderColor: '#1D4ED8',
-                  fontWeight: 700,
-                  fontSize: 12.5,
-                  borderRadius: 8,
-                }}
-                icon={<ArrowRight size={14} />}
-                onClick={() => {
-                  window.location.hash = '#/app/hr/payroll';
-                  message.info('Opening Integrated Payroll & Drafts Management');
-                }}
-              >
-                Payroll Drafts & Payout
-              </Button>
-              <Button
-                icon={<CheckSquare size={14} />}
-                onClick={() => navigate('/app/hr/tasks')}
-                style={{
-                  borderRadius: 8,
-                  fontWeight: 700,
-                  fontSize: 12.5,
-                  color: '#4F46E5',
-                  borderColor: '#C7D2FE',
-                }}
-              >
-                Task Management &rarr;
-              </Button>
               <Button
                 type="primary"
                 icon={<Plus size={15} />}
@@ -2197,7 +2354,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
           <Row gutter={[16, 16]} align="stretch">
             <Col xs={12} sm={4} lg={4} style={{ display: 'flex' }}>
               <Card
-                bordered={false}
+                variant="borderless"
                 style={{
                   width: '100%',
                   height: '100%',
@@ -2206,12 +2363,13 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                   border: '1px solid #A7F3D0',
                   boxShadow: '0 4px 16px rgba(16, 185, 129, 0.12)',
                 }}
+                styles={{ body: { background: 'transparent' } }}
               >
                 <Statistic
                   title={<span style={{ fontSize: 11.5, fontWeight: 700, color: '#065F46' }}>PRESENT</span>}
                   value={records.filter((r) => r.status === 'Present').length}
                   prefix={<CheckCircle size={15} color="#10B981" />}
-                  valueStyle={{ color: '#047857', fontWeight: 800, fontSize: 24 }}
+                  styles={{ content: { color: '#047857', fontWeight: 800, fontSize: 24 } }}
                 />
                 <div style={{ fontSize: 11, color: '#047857', opacity: 0.8, marginTop: 4 }}>
                   Punched In / Marked
@@ -2220,7 +2378,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
             </Col>
             <Col xs={12} sm={5} lg={5} style={{ display: 'flex' }}>
               <Card
-                bordered={false}
+                variant="borderless"
                 style={{
                   width: '100%',
                   height: '100%',
@@ -2229,6 +2387,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                   border: '1px solid #DDD6FE',
                   boxShadow: '0 4px 16px rgba(124, 58, 237, 0.12)',
                 }}
+                styles={{ body: { background: 'transparent' } }}
               >
                 <Statistic
                   title={<span style={{ fontSize: 11.5, fontWeight: 700, color: '#5B21B6' }}>OVERTIME TRACKED</span>}
@@ -2239,7 +2398,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                     </span>
                   }
                   prefix={<Timer size={15} color="#7C3AED" />}
-                  valueStyle={{ color: '#6D28D9', fontWeight: 800, fontSize: 24 }}
+                  styles={{ content: { color: '#6D28D9', fontWeight: 800, fontSize: 24 } }}
                 />
                 <div style={{ fontSize: 11, color: '#5B21B6', opacity: 0.8, marginTop: 4 }}>
                   Staff working overtime
@@ -2248,7 +2407,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
             </Col>
             <Col xs={12} sm={5} lg={5} style={{ display: 'flex' }}>
               <Card
-                bordered={false}
+                variant="borderless"
                 style={{
                   width: '100%',
                   height: '100%',
@@ -2257,12 +2416,13 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                   border: '1px solid #FDE68A',
                   boxShadow: '0 4px 16px rgba(245, 158, 11, 0.12)',
                 }}
+                styles={{ body: { background: 'transparent' } }}
               >
                 <Statistic
                   title={<span style={{ fontSize: 11.5, fontWeight: 700, color: '#92400E' }}>ON BREAK / LUNCH</span>}
                   value={records.filter((r) => r.isOnLunch || r.isOnBreak).length}
                   prefix={<Utensils size={15} color="#D97706" />}
-                  valueStyle={{ color: '#B45309', fontWeight: 800, fontSize: 24 }}
+                  styles={{ content: { color: '#B45309', fontWeight: 800, fontSize: 24 } }}
                 />
                 <div style={{ fontSize: 11, color: '#92400E', opacity: 0.8, marginTop: 4 }}>
                   Currently away on pause
@@ -2271,7 +2431,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
             </Col>
             <Col xs={12} sm={5} lg={5} style={{ display: 'flex' }}>
               <Card
-                bordered={false}
+                variant="borderless"
                 style={{
                   width: '100%',
                   height: '100%',
@@ -2280,12 +2440,13 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                   border: '1px solid #BFDBFE',
                   boxShadow: '0 4px 16px rgba(59, 130, 246, 0.12)',
                 }}
+                styles={{ body: { background: 'transparent' } }}
               >
                 <Statistic
                   title={<span style={{ fontSize: 11.5, fontWeight: 700, color: '#1E40AF' }}>ACTIVE TASKS</span>}
                   value={tasks.filter((t) => t.status === 'In Progress').length}
                   prefix={<CheckSquare size={15} color="#3B82F6" />}
-                  valueStyle={{ color: '#1D4ED8', fontWeight: 800, fontSize: 24 }}
+                  styles={{ content: { color: '#1D4ED8', fontWeight: 800, fontSize: 24 } }}
                 />
                 <div style={{ fontSize: 11, color: '#1E40AF', opacity: 0.8, marginTop: 4 }}>
                   Assigned via Gmails
@@ -2294,7 +2455,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
             </Col>
             <Col xs={12} sm={5} lg={5} style={{ display: 'flex' }}>
               <Card
-                bordered={false}
+                variant="borderless"
                 style={{
                   width: '100%',
                   height: '100%',
@@ -2303,12 +2464,13 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                   border: '1px solid #FECACA',
                   boxShadow: '0 4px 16px rgba(239, 68, 68, 0.12)',
                 }}
+                styles={{ body: { background: 'transparent' } }}
               >
                 <Statistic
                   title={<span style={{ fontSize: 11.5, fontWeight: 700, color: '#991B1B' }}>LEAVE APPLICATIONS</span>}
                   value={leaves.filter((l) => l.status === 'Pending').length}
                   prefix={<Calendar size={15} color="#EF4444" />}
-                  valueStyle={{ color: '#DC2626', fontWeight: 800, fontSize: 24 }}
+                  styles={{ content: { color: '#DC2626', fontWeight: 800, fontSize: 24 } }}
                 />
                 <div style={{ fontSize: 11, color: '#991B1B', opacity: 0.8, marginTop: 4 }}>
                   Awaiting HR Approval
@@ -2318,7 +2480,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
           </Row>
 
           {/* MAIN HR REGISTER TABLE CARD */}
-          <Card bordered={false} style={{ borderRadius: 14, boxShadow: '0 1px 4px rgba(0,0,0,0.03)' }}>
+          <Card variant="borderless" style={{ borderRadius: 14, boxShadow: '0 1px 4px rgba(0,0,0,0.03)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 12, width: '100%', minWidth: 0 }}>
               <div style={{ flex: 1, minWidth: 0, width: '100%', overflow: 'hidden' }}>
                 <Tabs
@@ -2330,7 +2492,6 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                     { key: 'daily', label: 'Daily Master Register (HR View)' },
                     { key: 'late', label: 'Late Arrivals' },
                     { key: 'absent', label: 'Absentees' },
-                    { key: 'onleave', label: 'On Leave' },
                     { key: 'overtime', label: 'Overtime Tracking' },
                     { key: 'requests', label: 'Leave & Permission Approvals (HR)' },
                     {
@@ -2349,44 +2510,56 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                   style={{ marginBottom: 0, width: '100%' }}
                 />
               </div>
-
-              <Space>
-                <Button
-                  icon={<User size={14} />}
-                  onClick={() => navigate('/app/hr/employees')}
-                  style={{ fontWeight: 700, color: '#4F46E5', borderColor: '#C7D2FE', borderRadius: 8, flexShrink: 0, height: 36 }}
-                >
-                  Employee Directory &rarr;
-                </Button>
-                <Button
-                  icon={<CheckSquare size={14} />}
-                  onClick={() => navigate('/app/hr/tasks')}
-                  style={{ fontWeight: 700, color: '#6E56CF', borderColor: '#C4B5FD', borderRadius: 8, flexShrink: 0, height: 36 }}
-                >
-                  Task Management &rarr;
-                </Button>
-              </Space>
             </div>
 
             {activeTab === 'missing-punch' ? (
               /* HR MISSING PUNCH REQUESTS & CORRECTION APPROVAL DESK */
               <div style={{ padding: '6px 0' }}>
-                <div style={{ marginBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <AlertTriangle size={18} color="#EF4444" />
-                      <span>Missing Punch Approvals & Attendance Regularization</span>
-                    </h3>
-                    <p style={{ margin: '3px 0 0', fontSize: 12.5, color: '#64748B' }}>
-                      Employees past scheduled shift end (06:30 PM / 07:00 PM grace) submit reason explanations here for HR audit and payroll hours confirmation.
-                    </p>
+                <div
+                  style={{
+                    marginBottom: 16,
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 12,
+                    padding: '14px 18px',
+                    borderRadius: 14,
+                    background: 'linear-gradient(135deg, #FFF1F2 0%, #FFF5F5 100%)',
+                    border: '1px solid #FECDD3',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <div
+                      style={{
+                        width: 40,
+                        height: 40,
+                        borderRadius: 10,
+                        background: '#FFE4E6',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <AlertTriangle size={18} color="#E11D48" />
+                    </div>
+                    <div>
+                      <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: '#0F172A' }}>
+                        Missing Punch Approvals & Attendance Regularization
+                      </h3>
+                      <p style={{ margin: '2px 0 0', fontSize: 12.5, color: '#475569' }}>
+                        Employees past scheduled shift end (06:30 PM / 07:00 PM grace) submit reason explanations here for HR audit and payroll hours confirmation.
+                      </p>
+                    </div>
                   </div>
-                  <Tag color="red" style={{ fontWeight: 800, padding: '4px 12px', borderRadius: 20 }}>
+                  <Tag color="red" style={{ fontWeight: 800, padding: '5px 14px', borderRadius: 20, margin: 0 }}>
                     {missingPunchRequests.filter(m => m.status === 'Pending HR Review').length} Pending HR Review
                   </Tag>
                 </div>
 
                 <Table
+                  className="deep-purple-table"
                   dataSource={missingPunchRequests}
                   rowKey="id"
                   pagination={{ pageSize: 8 }}
@@ -2504,10 +2677,11 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
               </div>
             ) : (
               <Table
+                className="deep-purple-table"
                 dataSource={filtered}
                 columns={columns}
                 pagination={{ pageSize: 8 }}
-                scroll={{ x: 1250 }}
+                scroll={{ x: 'max-content' }}
               />
             )}
           </Card>
@@ -2912,7 +3086,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                 </Tag>
               </div>
             }
-            bordered={false}
+            variant="borderless"
             style={{ borderRadius: 14, boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}
           >
             <Table
@@ -2942,7 +3116,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
         open={isHrManualModal}
         onCancel={() => setIsHrManualModal(false)}
         footer={null}
-        destroyOnClose
+        destroyOnHidden
       >
         <Form
           form={hrManualForm}
@@ -3249,7 +3423,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
         open={isApplyLeaveModal}
         onCancel={() => setIsApplyLeaveModal(false)}
         footer={null}
-        destroyOnClose
+        destroyOnHidden
       >
         <Form
           form={leaveForm}
@@ -3310,7 +3484,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
         footer={null}
         width={440}
         centered
-        destroyOnClose
+        destroyOnHidden
       >
         <div style={{ textAlign: 'center', padding: '20px 10px 10px' }}>
           {/* Biometric Sensor Visual Display */}
@@ -3406,7 +3580,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
         onCancel={() => setIsDedicatedPunchModalOpen(false)}
         footer={null}
         width={780}
-        destroyOnClose
+        destroyOnHidden
         styles={{ body: { padding: 0 } }}
       >
         <div style={{ borderRadius: 14, overflow: 'hidden', backgroundColor: '#FFFFFF' }}>
@@ -3643,7 +3817,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
           setMissingPunchAlertDismissed(true);
         }}
         footer={null}
-        destroyOnClose
+        destroyOnHidden
         width={560}
       >
         <div style={{ paddingTop: 10 }}>
@@ -3840,7 +4014,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
           setSelectedMissingRequest(null);
         }}
         footer={null}
-        destroyOnClose
+        destroyOnHidden
         width={560}
       >
         {selectedMissingRequest && (

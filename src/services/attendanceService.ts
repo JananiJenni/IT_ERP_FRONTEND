@@ -122,7 +122,8 @@ export const attendanceService = {
       const res = await apiClient.get<any>('/attendance/my-attendance/today');
       const payload = res.data?.data || res.data;
       return payload as TodayAttendanceResponse;
-    } catch {
+    } catch (err) {
+      console.error('getAllAdmin failed:', err);
       return {
         employee: { employeeCode: 'EMP-001', firstName: 'Employee', lastName: 'User' },
         attendance: null,
@@ -144,7 +145,8 @@ export const attendanceService = {
         month: payload.month || month || 11,
         records: Array.isArray(payload.records) ? payload.records : [],
       };
-    } catch {
+    } catch (err) {
+      console.error('getAllAdmin failed:', err);
       return {
         employee: { employeeCode: 'EMP-001', firstName: 'Employee', lastName: 'User' },
         year: year || 2026,
@@ -162,7 +164,8 @@ export const attendanceService = {
       });
       const payload = res.data?.data || res.data;
       return payload as AdminSummaryResponse;
-    } catch {
+    } catch (err) {
+      console.error('getAllAdmin failed:', err);
       return {
         date: date || new Date().toISOString(),
         totalEmployees: 48,
@@ -186,7 +189,7 @@ export const attendanceService = {
 
       if (Array.isArray(raw?.data)) {
         items = raw.data;
-        total = raw?.meta?.totalRecords || items.length;
+        total = raw?.meta?.total ?? raw?.meta?.totalRecords ?? items.length;
       } else if (Array.isArray(raw?.data?.items)) {
         items = raw.data.items;
         total = raw?.data?.total || items.length;
@@ -205,7 +208,8 @@ export const attendanceService = {
         limit: raw?.meta?.limit || params?.limit || 15,
         totalPages: raw?.meta?.totalPages || 1,
       };
-    } catch {
+    } catch (err) {
+      console.error('getAllAdmin failed:', err);
       return {
         items: [],
         total: 0,
