@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { attendanceService } from '../../services/attendanceService';
+import { apiClient } from '../../services/apiClient';
+import { AttendanceAlertsBell } from '../../components/AttendanceAlertsBell';
 import {
   Card,
   Table,
@@ -754,6 +756,13 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
 
   // Modals & State for Task Updates, File Uploads, and Doubt/Query Box
   const [isHrManualModal, setIsHrManualModal] = useState(false);
+  const [isQuickAttendanceOpen, setIsQuickAttendanceOpen] = useState(false);
+  const [quickAction, setQuickAction] = useState<
+    'punch_in' | 'punch_out' | 'break_start' | 'break_end' | 'lunch_start' | 'lunch_end' | 'ot_in' | 'ot_out'
+  >('punch_in');
+  const [quickLocation, setQuickLocation] = useState('Office');
+  const [quickNotes, setQuickNotes] = useState('');
+  const [quickSubmitting, setQuickSubmitting] = useState(false);
 
   // Biometric Fingerprint Punch Modal State
   const [isBiometricModalOpen, setIsBiometricModalOpen] = useState(false);
@@ -1053,7 +1062,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
     });
 
     setMissingPunchAlertDismissed(false);
-    message.success(`Punch In recorded at ${nowTimeStr}! Live Shift Working Timer active.`);
+    message.success(`${currentEmpName} punch in (${nowTimeStr})`);
   };
 
   const handleEmployeePunchOut = async () => {
@@ -1108,7 +1117,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
     setBreakStartTimestamp(null);
     setBreakElapsedSeconds(0);
     setIsMissingPunchModalOpen(false);
-    message.success(`Punch Out recorded at ${nowTimeStr}! Shift completed and attendance locked.`);
+    message.success(`${currentEmpName} punch out (${nowTimeStr})`);
   };
 
   // Submit Employee Missing Punch Reason Form
@@ -2147,52 +2156,99 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
 
   return (
     <div style={{ padding: '4px 0 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* 1. TOP HEADER ROW WITH VIEW SWITCHER */}
+      {/* 1. TOP HERO BANNER */}
       <div
         style={{
-          background: '#FFFFFF',
-          borderRadius: 14,
-          border: '1px solid #E2E8F0',
-          padding: '16px 22px',
+          background: 'linear-gradient(135deg, #071952 0%, #0F2D8A 55%, #1D4ED8 100%)',
+          borderRadius: 16,
+          padding: '24px 28px',
           display: 'flex',
           flexWrap: 'wrap',
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 16,
-          boxShadow: '0 2px 8px rgba(0, 0, 0, 0.02)',
+          boxShadow: '0 10px 28px rgba(7, 25, 82, 0.18)',
+          position: 'relative',
+          overflow: 'hidden',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div
+        <div>
+          <span
             style={{
-              width: 44,
-              height: 44,
-              borderRadius: 12,
-              background: '#EEF2FF',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#6E56CF',
+              display: 'inline-block',
+              padding: '4px 12px',
+              borderRadius: 999,
+              background: 'rgba(255, 255, 255, 0.14)',
+              color: '#E2E8F0',
+              fontSize: 12,
+              fontWeight: 600,
+              marginBottom: 10,
             }}
           >
-            <Clock size={22} />
-          </div>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <h1 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em' }}>
-                Attendance & Time Management
-              </h1>
-              <Tag color={viewRole === 'hr' ? 'purple' : 'blue'} style={{ fontWeight: 800, borderRadius: 10 }}>
-                {viewRole === 'hr' ? 'HR Administrator Master View' : 'Employee Self-Service View'}
-              </Tag>
-            </div>
-            <p style={{ margin: '2px 0 0', fontSize: 13, color: '#64748B' }}>
-              Real-time synchronized punch logs, lunch/tea break timer deductions, and instant task assignment via Gmail
-            </p>
-          </div>
+            {viewRole === 'hr' ? 'HR administrator' : 'Employee self-service'}
+          </span>
+          <h1
+            style={{
+              margin: 0,
+              fontSize: 28,
+              fontWeight: 800,
+              color: '#FFFFFF',
+              letterSpacing: '-0.02em',
+            }}
+          >
+            Attendance & time
+          </h1>
+          <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'rgba(255,255,255,0.78)', maxWidth: 460 }}>
+            Punch logs, lunch and tea break deductions, and task assignment by Gmail, all in sync.
+          </p>
         </div>
 
-        {/* Right Controls: Role Switcher & Action Buttons */}
+        <button
+          type="button"
+          onClick={() => {
+            setQuickAction(myAttendance.isPunchedIn ? 'punch_out' : 'punch_in');
+            setIsQuickAttendanceOpen(true);
+          }}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 10,
+            padding: '10px 18px',
+            borderRadius: 12,
+            border: 'none',
+            background: '#FFFFFF',
+            color: '#0F172A',
+            fontWeight: 700,
+            fontSize: 13.5,
+            cursor: 'pointer',
+            boxShadow: '0 6px 18px rgba(15, 23, 42, 0.15)',
+          }}
+        >
+          <span
+            style={{
+              width: 10,
+              height: 10,
+              borderRadius: '50%',
+              background: myAttendance.isPunchedIn ? '#10B981' : '#3B82F6',
+              boxShadow: myAttendance.isPunchedIn
+                ? '0 0 0 4px rgba(16, 185, 129, 0.2)'
+                : '0 0 0 4px rgba(59, 130, 246, 0.2)',
+            }}
+          />
+          {myAttendance.isPunchedIn ? 'Punch out now' : 'Quick attendance'}
+        </button>
+      </div>
+
+      {/* Right Controls: Role Switcher & Action Buttons */}
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+        }}
+      >
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           {/* Quick View Toggle (HR Master View only) */}
           {viewRole === 'hr' && (
@@ -2236,8 +2292,8 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                 }}
               >
                 {[
-                  { key: 'my-attendance', label: 'My Attendance (HR Punch-In / Out)' },
-                  { key: 'employee-attendance', label: 'Employee Attendance (Monitor)' },
+                  { key: 'my-attendance', label: 'My attendance' },
+                  { key: 'employee-attendance', label: 'Employee attendance' },
                 ].map((tab) => {
                   const active = hrMainTab === tab.key;
                   return (
@@ -2252,13 +2308,13 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                       style={{
                         border: 'none',
                         cursor: 'pointer',
-                        padding: '8px 16px',
+                        padding: '8px 18px',
                         borderRadius: 9,
                         fontSize: 13,
                         fontWeight: active ? 700 : 600,
-                        color: active ? '#1D4ED8' : '#475569',
-                        background: active ? '#FFFFFF' : 'transparent',
-                        boxShadow: active ? '0 2px 6px rgba(15, 23, 42, 0.08)' : 'none',
+                        color: active ? '#FFFFFF' : '#475569',
+                        background: active ? '#071952' : 'transparent',
+                        boxShadow: active ? '0 2px 8px rgba(7, 25, 82, 0.18)' : 'none',
                         transition: 'all 0.2s ease',
                       }}
                     >
@@ -2272,6 +2328,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
 
           {viewRole === 'hr' ? (
             <Space>
+              <AttendanceAlertsBell />
               <Button
                 type="primary"
                 icon={<Plus size={15} />}
@@ -3106,6 +3163,268 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
       {/* ==================================================================== */}
       {/* MODAL 1: HR MANUAL ATTENDANCE ENTRY                                  */}
       {/* ==================================================================== */}
+      {/* QUICK ATTENDANCE MODAL */}
+      <Modal
+        open={isQuickAttendanceOpen}
+        onCancel={() => setIsQuickAttendanceOpen(false)}
+        footer={null}
+        closable={false}
+        width={520}
+        centered
+        styles={{ body: { padding: 0, borderRadius: 18, overflow: 'hidden' } }}
+      >
+        <div
+          style={{
+            background: 'linear-gradient(135deg, #071952 0%, #1D4ED8 100%)',
+            padding: '20px 24px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'flex-start',
+            color: '#FFFFFF',
+          }}
+        >
+          <div>
+            <div style={{ fontSize: 20, fontWeight: 800 }}>Quick attendance</div>
+            <div style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.8)', marginTop: 2 }}>
+              Record your next punch in one tap
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsQuickAttendanceOpen(false)}
+            style={{
+              width: 30,
+              height: 30,
+              borderRadius: '50%',
+              border: 'none',
+              background: 'rgba(255,255,255,0.18)',
+              color: '#FFFFFF',
+              cursor: 'pointer',
+              fontSize: 16,
+              lineHeight: 1,
+            }}
+          >
+            ×
+          </button>
+        </div>
+
+        <div style={{ padding: '20px 24px 24px' }}>
+          <div
+            style={{
+              background: '#F1F5FF',
+              borderRadius: 12,
+              padding: '12px 14px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: 18,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: '50%',
+                  background: '#1D4ED8',
+                  color: '#FFFFFF',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontWeight: 700,
+                  fontSize: 13,
+                }}
+              >
+                {(currentEmpName || 'EMP')
+                  .split(' ')
+                  .map((p: string) => p[0])
+                  .join('')
+                  .slice(0, 2)
+                  .toUpperCase()}
+              </div>
+              <div>
+                <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5 }}>
+                  {currentEmpName} ({currentEmpId})
+                </div>
+                <div style={{ fontSize: 11.5, color: '#64748B' }}>
+                  Employee Self-Service
+                </div>
+              </div>
+            </div>
+            <div style={{ textAlign: 'right' }}>
+              <div style={{ fontSize: 11.5, fontWeight: 600, color: '#0F172A' }}>
+                {new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+              </div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: '#1D4ED8' }}>
+                {new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })}
+              </div>
+            </div>
+          </div>
+
+          <div style={{ fontWeight: 700, fontSize: 13, color: '#0F172A', marginBottom: 10 }}>
+            Select action <span style={{ color: '#EF4444' }}>*</span>
+          </div>
+
+          <div style={{ fontSize: 11.5, color: '#64748B', marginBottom: 6 }}>Shift</div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 14 }}>
+            {[
+              { key: 'punch_in', label: 'Punch in' },
+              { key: 'punch_out', label: 'Punch out' },
+            ].map((opt) => {
+              const active = quickAction === opt.key;
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => setQuickAction(opt.key as any)}
+                  style={{
+                    padding: '10px 14px',
+                    borderRadius: 10,
+                    border: active ? '1.5px solid #1D4ED8' : '1px solid #E2E8F0',
+                    background: active ? 'linear-gradient(135deg, #1D4ED8 0%, #2563EB 100%)' : '#FFFFFF',
+                    color: active ? '#FFFFFF' : '#0F172A',
+                    fontWeight: 700,
+                    fontSize: 13,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div style={{ fontSize: 11.5, color: '#64748B', marginBottom: 6 }}>Breaks and lunch</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginBottom: 14 }}>
+            {[
+              { key: 'break_start', label: 'Break start' },
+              { key: 'break_end', label: 'Break end' },
+              { key: 'lunch_start', label: 'Lunch start' },
+              { key: 'lunch_end', label: 'Lunch end' },
+            ].map((opt) => {
+              const active = quickAction === opt.key;
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => setQuickAction(opt.key as any)}
+                  style={{
+                    padding: '10px 6px',
+                    borderRadius: 10,
+                    border: active ? '1.5px solid #1D4ED8' : '1px solid #E2E8F0',
+                    background: active ? '#EEF2FF' : '#FFFFFF',
+                    color: active ? '#1D4ED8' : '#0F172A',
+                    fontWeight: 600,
+                    fontSize: 12,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div style={{ fontSize: 11.5, color: '#64748B', marginBottom: 6 }}>Overtime</div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 16 }}>
+            {[
+              { key: 'ot_in', label: 'OT in' },
+              { key: 'ot_out', label: 'OT out' },
+            ].map((opt) => {
+              const active = quickAction === opt.key;
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => setQuickAction(opt.key as any)}
+                  style={{
+                    padding: '9px 14px',
+                    borderRadius: 10,
+                    border: active ? '1.5px solid #1D4ED8' : '1px solid #E2E8F0',
+                    background: active ? '#EEF2FF' : '#FFFFFF',
+                    color: active ? '#1D4ED8' : '#0F172A',
+                    fontWeight: 600,
+                    fontSize: 12.5,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0F172A', marginBottom: 6 }}>
+            Location <span style={{ fontWeight: 400, color: '#64748B' }}>(optional)</span>
+          </div>
+          <Input
+            value={quickLocation}
+            onChange={(e) => setQuickLocation(e.target.value)}
+            placeholder="Office"
+            style={{ borderRadius: 10, marginBottom: 14 }}
+          />
+
+          <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0F172A', marginBottom: 6 }}>
+            Notes <span style={{ fontWeight: 400, color: '#64748B' }}>(optional)</span>
+          </div>
+          <Input.TextArea
+            value={quickNotes}
+            onChange={(e) => setQuickNotes(e.target.value)}
+            maxLength={200}
+            showCount
+            rows={3}
+            placeholder="Reached on time"
+            style={{ borderRadius: 10, marginBottom: 20 }}
+          />
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <Button
+              size="large"
+              onClick={() => setIsQuickAttendanceOpen(false)}
+              style={{ borderRadius: 10, fontWeight: 600 }}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="primary"
+              size="large"
+              loading={quickSubmitting}
+              disabled={quickSubmitting}
+              onClick={async () => {
+                setQuickSubmitting(true);
+                try {
+                  await apiClient.post('/attendance/punch', {
+                    action: quickAction,
+                    location: quickLocation,
+                    notes: quickNotes,
+                  });
+                  setIsQuickAttendanceOpen(false);
+                  if (quickAction === 'punch_in') await handleEmployeePunchIn();
+                  else if (quickAction === 'punch_out') await handleEmployeePunchOut();
+                  else if (quickAction === 'break_start' || quickAction === 'break_end') handleToggleTeaBreak();
+                  else if (quickAction === 'lunch_start' || quickAction === 'lunch_end') handleToggleLunch();
+                  else if (quickAction === 'ot_in') handleOtPunchIn();
+                  else if (quickAction === 'ot_out') handleOtPunchOut();
+                } catch (err: any) {
+                  const msg = err?.response?.data?.message || 'Failed to record attendance action';
+                  message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+                } finally {
+                  setQuickSubmitting(false);
+                }
+              }}
+              style={{
+                borderRadius: 10,
+                fontWeight: 700,
+                background: 'linear-gradient(135deg, #1D4ED8 0%, #2563EB 100%)',
+                border: 'none',
+              }}
+            >
+              Confirm action
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
       <Modal
         title={
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#0F172A', fontWeight: 800 }}>

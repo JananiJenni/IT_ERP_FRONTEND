@@ -69,8 +69,10 @@ export const employeeService = {
         })),
         total: raw?.meta?.totalRecords || items.length,
       };
-    } catch (err) {
-      console.error('Failed to load employees from backend:', err);
+    } catch (err: any) {
+      if (err?.code !== 'ERR_CANCELED' && err?.message !== 'Request aborted') {
+        console.error('Failed to load employees from backend:', err);
+      }
       return { items: [], total: 0 };
     }
   },
