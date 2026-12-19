@@ -469,9 +469,9 @@ export const EmployeeManagementPage: React.FC = () => {
     });
   }, [employees, searchTerm, activeTab, selectedDept, selectedBranch]);
 
-  // Auto-generate Employee ID when Add New Employee modal opens
+  // Auto-generate Employee ID when Add New Employee modal opens (not in Edit mode)
   useEffect(() => {
-    if (isAddModalOpen) {
+    if (isAddModalOpen && !editingEmployee) {
       const maxNum = employees.reduce((max, e) => {
         const m = String(e.id || '').match(/(\d+)$/);
         return m ? Math.max(max, Number(m[1])) : max;
@@ -504,7 +504,42 @@ export const EmployeeManagementPage: React.FC = () => {
           basicSalary: values.basicSalary ? Number(values.basicSalary) : undefined,
           teamAssignment: values.teamAssignment || values.team,
           isActive: values.status === 'Active',
-        });
+          departmentId: values.departmentId,
+          designationId: values.designationId,
+          dob: values.dob,
+          gender: values.gender,
+          personalEmail: values.personalEmail,
+          emergencyContact: values.emergencyContact,
+          emergencyContactName: values.emergencyContactName,
+          emergencyContactRelation: values.emergencyContactRelation,
+          currentAddress: values.currentAddress,
+          permanentAddress: values.permanentAddress,
+          workMode: values.workMode,
+          jobLevel: values.jobLevel,
+          previousCompany: values.previousCompany,
+          previousDesignation: values.previousDesignation,
+          probationStartDate: values.probationStartDate,
+          probationEndDate: values.probationEndDate,
+          confirmationDate: values.confirmationDate,
+          noticePeriod: values.noticePeriod ? Number(values.noticePeriod) : undefined,
+          technicalRole: values.technicalRole,
+          primarySkills: values.primarySkills,
+          expYears: values.expYears ? Number(values.expYears) : undefined,
+          expMonths: values.expMonths ? Number(values.expMonths) : undefined,
+          totalExperience: values.totalExperience,
+          assignedProject: values.assignedProject,
+          projectRole: values.projectRole,
+          annualCtc: values.annualCtc ? Number(values.annualCtc) : undefined,
+          hra: values.hra ? Number(values.hra) : undefined,
+          accountHolderName: values.accountHolderName,
+          paymentMode: values.paymentMode,
+          bankName: values.bankName,
+          ...(values.accountNumber ? { accountNumber: values.accountNumber } : {}),
+          ifscCode: values.ifscCode,
+          systemRole: values.systemRole,
+          modulePermissions: values.modulePermissions,
+          accountStatus: values.accountStatus,
+        } as any);
         const empId = String(editingEmployee.key || editingEmployee.id);
         const newFiles = Array.isArray(values.documents)
           ? values.documents.filter((d: any) => d?.originFileObj)
@@ -514,7 +549,7 @@ export const EmployeeManagementPage: React.FC = () => {
           try {
             const fd = new FormData();
             fd.append('file', docItem.originFileObj);
-            fd.append('documentType', docItem.documentType || 'OTHER');
+            fd.append('documentType', docItem.documentType || 'RESUME');
             fd.append('documentName', docItem.name || docItem.originFileObj.name);
             const uploadRes = await apiClient.post(`/employees/${empId}/documents`, fd, {
               headers: { 'Content-Type': 'multipart/form-data' },
@@ -666,7 +701,7 @@ export const EmployeeManagementPage: React.FC = () => {
         try {
           const fd = new FormData();
           fd.append('file', docItem.originFileObj);
-          fd.append('documentType', docItem.documentType || 'OTHER');
+          fd.append('documentType', docItem.documentType || 'RESUME');
           fd.append('documentName', docItem.name || docItem.originFileObj.name);
           const uploadRes = await apiClient.post(`/employees/${createdEmp.id}/documents`, fd, {
             headers: { 'Content-Type': 'multipart/form-data' },
@@ -1526,7 +1561,7 @@ export const EmployeeManagementPage: React.FC = () => {
           <Row gutter={16}>
             <Col span={12}>
               <Form.Item label="Employee ID" name="id">
-                <Input placeholder={`Auto (e.g. EMP-00${employees.length + 1})`} />
+                <Input disabled={!!editingEmployee} placeholder={`Auto (e.g. EMP-00${employees.length + 1})`} />
               </Form.Item>
             </Col>
             <Col span={12}>
@@ -1679,7 +1714,11 @@ export const EmployeeManagementPage: React.FC = () => {
                       </Form.Item>
                     </Col>
                     <Col span={8}>
-                      <Form.Item label="Emergency Contact" name="emergencyContact">
+                      <Form.Item
+                        label="Emergency Contact"
+                        name="emergencyContact"
+                        rules={[{ pattern: /^\d{10}$/, message: 'Emergency contact must be 10 digits' }]}
+                      >
                         <Input placeholder="+91 98400 11111" />
                       </Form.Item>
                     </Col>
@@ -1864,12 +1903,20 @@ export const EmployeeManagementPage: React.FC = () => {
                       </Form.Item>
                     </Col>
                     <Col span={8}>
-                      <Form.Item label="Account Number" name="accountNumber">
+                      <Form.Item
+                        label="Account Number"
+                        name="accountNumber"
+                        rules={[{ pattern: /^\d{9,18}$/, message: 'Account number must be 9 to 18 digits' }]}
+                      >
                         <Input.Password placeholder="Account Number (Optional)" />
                       </Form.Item>
                     </Col>
                     <Col span={8}>
-                      <Form.Item label="IFSC Code" name="ifscCode">
+                      <Form.Item
+                        label="IFSC Code"
+                        name="ifscCode"
+                        rules={[{ pattern: /^[A-Z]{4}0[A-Z0-9]{6}$/, message: 'IFSC code must be 11 characters (e.g. HDFC0001234)' }]}
+                      >
                         <Input placeholder="HDFC0001234" />
                       </Form.Item>
                     </Col>
