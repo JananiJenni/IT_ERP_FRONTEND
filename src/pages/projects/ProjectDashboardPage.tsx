@@ -1,16 +1,16 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Alert,
   Button,
   Card,
   Col,
   DatePicker,
-  Descriptions,
-  Drawer,
   Empty,
   Progress,
   Row,
   Select,
   Space,
+  Spin,
   Table,
   Tag,
   Timeline,
@@ -23,7 +23,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   Clock,
-  Eye,
   FolderKanban,
   PauseCircle,
 } from 'lucide-react';
@@ -40,343 +39,312 @@ import {
   YAxis,
 } from 'recharts';
 import { useNavigate } from 'react-router-dom';
-import { safeStorage } from '../../utils/safeStorage';
+import {
+  projectDashboardService,
+  type ProjectDashboardFilters,
+} from '../../services/projectDashboardService';
 import '../reports/ReportsAnalyticsPage.css';
 
 const { Title, Text } = Typography;
 const { RangePicker } = DatePicker;
 
-interface OpTeam {
-  id: string;
-  name: string;
-  lead: string;
-  members: string[];
-}
-
-interface OpProject {
-  id: string;
-  name: string;
-  clientName: string;
-  description: string;
-  teamId: string;
-  manager: string;
-  startDate: string;
-  endDate: string;
-  status: string;
-  members: string[];
-}
-
-interface OpTask {
-  id: string;
-  name: string;
-  projectId: string;
-  projectName: string;
-  assignee: string;
-  priority: string;
-  startDate: string;
-  dueDate: string;
-  status: string;
-  activityLog?: Array<{ who: string; what: string; when: string }>;
-}
-
-const PIE_COLORS = ['#64748b', '#2f5bea', '#d97706', '#16a34a'];
+const PIE_COLORS = ['#6366F1', '#3B82F6', '#F59E0B', '#10B981'];
 
 export const ProjectDashboardPage: React.FC = () => {
   const navigate = useNavigate();
-  const [ops] = useState<{ teams: OpTeam[]; projects: OpProject[]; tasks: OpTask[] }>(() =>
-    safeStorage.getItem('tech_erp_ops_hub_v1', { teams: [], projects: [], tasks: [] }),
-  );
 
   const [dateRange, setDateRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
-  const [projectFilter, setProjectFilter] = useState<string>('all');
-  const [teamFilter, setTeamFilter] = useState<string>('all');
-  const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [detailProject, setDetailProject] = useState<OpProject | null>(null);
+  const [projectId, setProjectId] = useState<string | undefined>(undefined);
+  const [teamId, setTeamId] = useState<string | undefined>(undefined);
+  const [status, setStatus] = useState<string | undefined>(undefined);
 
-  const filteredProjects = useMemo(() => {
-    return ops.projects.filter((p) => {
-      if (projectFilter !== 'all' && p.id !== projectFilter) return false;
-      if (teamFilter !== 'all' && p.teamId !== teamFilter) return false;
-      if (statusFilter !== 'all' && p.status !== statusFilter) return false;
-      if (dateRange?.[0] && dateRange?.[1]) {
-        const end = dayjs(p.endDate);
-        if (end.isBefore(dateRange[0].startOf('day')) || end.isAfter(dateRange[1].endOf('day'))) return false;
-      }
-      return true;
-    });
-  }, [ops.projects, projectFilter, teamFilter, statusFilter, dateRange]);
+  const [filterOptions, setFilterOptions] = useState<{
+    projects: Array<{ id: string; code?: string | null; name: string; status: string }>;
+    teams: Array<{ id: string; name: string }>;
+    statuses: string[];
+  }>({ projects: [], teams: [], statuses: [] });
 
-  const filteredTasks = useMemo(() => {
-    const allowedProjIds = new Set(filteredProjects.map((p) => p.id));
-    return ops.tasks.filter((t) => allowedProjIds.has(t.projectId));
-  }, [ops.tasks, filteredProjects]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const getProjectProgress = (projectId: string) => {
-    const pTasks = ops.tasks.filter((t) => t.projectId === projectId);
-    if (!pTasks.length) return 0;
-    const done = pTasks.filter((t) => t.status === 'Done').length;
-    return Math.round((done / pTasks.length) * 100);
+  const [summary, setSummary] = useState({
+    total: 0,
+    active: 0,
+    completed: 0,
+    onHold: 0,
+    upcoming: 0,
+    overdue: 0,
+  });
+  const [taskOverview, setTaskOverview] = useState<{ total: number; byStatus: Record<string, number> }>({
+    total: 0,
+    byStatus: { 'To Do': 0, 'In Progress': 0, Review: 0, Done: 0 },
+  });
+  const [teamPerf, setTeamPerf] = useState<
+    Array<{
+      teamId: string;
+      teamName: string;
+      teamLeader: string;
+      employees: number;
+      assigned: number;
+      completed: number;
+      pending: number;
+    }>
+  >([]);
+  const [timeline, setTimeline] = useState<
+    Array<{ id: string; name: string; startDate?: string | null; endDate?: string | null; status: string; progress: number }>
+  >([]);
+  const [activities, setActivities] = useState<Array<{ id: string; who: string; what: string; when: string }>>([]);
+  const [progressItems, setProgressItems] = useState<
+    Array<{ id: string; code?: string | null; name: string; status: string; completedTasks: number; totalTasks: number; progress: number }>
+  >([]);
+
+  useEffect(() => {
+    void projectDashboardService
+      .getFilters()
+      .then((res) => setFilterOptions(res))
+      .catch(() => {});
+  }, []);
+
+  const loadDashboard = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    const params: ProjectDashboardFilters = {
+      ...(dateRange?.[0] && dateRange?.[1]
+        ? {
+            startDate: dateRange[0].format('YYYY-MM-DD'),
+            endDate: dateRange[1].format('YYYY-MM-DD'),
+          }
+        : {}),
+      ...(projectId ? { projectId } : {}),
+      ...(teamId ? { teamId } : {}),
+      ...(status ? { status } : {}),
+    };
+
+    try {
+      const [sumRes, taskRes, teamRes, timeRes, actRes, progRes] = await Promise.all([
+        projectDashboardService.getSummary(params),
+        projectDashboardService.getTaskOverview(params),
+        projectDashboardService.getTeamPerformance(params),
+        projectDashboardService.getTimeline(params),
+        projectDashboardService.getActivities(params),
+        projectDashboardService.getProgress(params),
+      ]);
+      setSummary(sumRes);
+      setTaskOverview(taskRes);
+      setTeamPerf(teamRes.items || []);
+      setTimeline(timeRes);
+      setActivities(actRes);
+      setProgressItems(progRes.items || []);
+    } catch {
+      setError('Failed to load project dashboard data');
+    } finally {
+      setLoading(false);
+    }
+  }, [dateRange, projectId, teamId, status]);
+
+  useEffect(() => {
+    void loadDashboard();
+  }, [loadDashboard]);
+
+  const handleClearFilters = () => {
+    setDateRange(null);
+    setProjectId(undefined);
+    setTeamId(undefined);
+    setStatus(undefined);
   };
 
-  const isOverdueProject = (p: OpProject) => p.status !== 'Completed' && dayjs(p.endDate).isBefore(dayjs(), 'day');
-
-  const projKpis = useMemo(() => {
-    const total = filteredProjects.length;
-    const active = filteredProjects.filter((p) => p.status === 'In Progress').length;
-    const completed = filteredProjects.filter((p) => p.status === 'Completed').length;
-    const onHold = filteredProjects.filter((p) => p.status === 'On Hold').length;
-    const upcoming = filteredProjects.filter((p) => p.status === 'Not Started' || dayjs(p.startDate).isAfter(dayjs(), 'day')).length;
-    const overdue = filteredProjects.filter(isOverdueProject).length;
-    return { total, active, completed, onHold, upcoming, overdue };
-  }, [filteredProjects]);
-
-  const taskKpis = useMemo(() => {
-    const total = filteredTasks.length;
-    const pending = filteredTasks.filter((t) => t.status === 'To Do').length;
-    const inProgress = filteredTasks.filter((t) => t.status === 'In Progress' || t.status === 'Review').length;
-    const completed = filteredTasks.filter((t) => t.status === 'Done').length;
-    const overdue = filteredTasks.filter((t) => t.status !== 'Done' && dayjs(t.dueDate).isBefore(dayjs(), 'day')).length;
-    return { total, pending, inProgress, completed, overdue };
-  }, [filteredTasks]);
-
-  const taskChartData = useMemo(
-    () => [
-      { name: 'Pending', value: taskKpis.pending },
-      { name: 'In Progress', value: taskKpis.inProgress },
-      { name: 'Overdue', value: taskKpis.overdue },
-      { name: 'Completed', value: taskKpis.completed },
-    ],
-    [taskKpis],
-  );
-
-  const teamPerformanceRows = useMemo(() => {
-    return ops.teams
-      .filter((t) => teamFilter === 'all' || t.id === teamFilter)
-      .map((team) => {
-        const teamProjIds = new Set(filteredProjects.filter((p) => p.teamId === team.id).map((p) => p.id));
-        const teamTasks = filteredTasks.filter((t) => teamProjIds.has(t.projectId));
-        const done = teamTasks.filter((t) => t.status === 'Done').length;
-        const pending = teamTasks.length - done;
-        const progress = teamTasks.length ? Math.round((done / teamTasks.length) * 100) : 0;
-        return {
-          id: team.id,
-          name: team.name,
-          lead: team.lead,
-          totalEmployees: team.members.length,
-          assignedTasks: teamTasks.length,
-          completedTasks: done,
-          pendingTasks: pending,
-          progress,
-        };
-      });
-  }, [ops.teams, filteredProjects, filteredTasks, teamFilter]);
-
-  const recentActivities = useMemo(() => {
-    const items: Array<{ who: string; what: string; when: string }> = [];
-    filteredTasks.forEach((t) => {
-      (t.activityLog || []).forEach((log) => items.push({ ...log, what: `${t.name}: ${log.what}` }));
-    });
-    return items.slice(0, 6);
-  }, [filteredTasks]);
+  const pieData = Object.entries(taskOverview.byStatus).map(([name, value]) => ({ name, value }));
 
   return (
-    <div className="reports-module">
-      <div className="reports-hero">
+    <div style={{ padding: 24 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
         <div>
-          <div className="reports-hero__eyebrow">PROJECT &amp; OPERATIONS / DASHBOARD</div>
-          <Title level={2} className="reports-hero__title">Project Dashboard</Title>
-          <div className="reports-hero__subtitle">
-            Live overview of project statuses, task progress, team performance, and upcoming deadlines.
-          </div>
+          <Title level={3} style={{ margin: 0 }}>Project Dashboard</Title>
+          <Text type="secondary">Real-time overview of projects, tasks, teams, and timelines</Text>
         </div>
+        <Button type="primary" onClick={() => navigate('/app/clients/tracking')}>
+          Open Tasks
+        </Button>
       </div>
 
-      <div className="reports-filter-bar">
-        <Space wrap size="middle">
-          <RangePicker value={dateRange} onChange={(v) => setDateRange(v)} />
+      <Card style={{ marginBottom: 16, borderRadius: 12 }}>
+        <Space wrap>
+          <RangePicker value={dateRange} onChange={(val) => setDateRange(val)} format="DD-MM-YYYY" />
           <Select
-            value={projectFilter}
-            onChange={setProjectFilter}
-            style={{ width: 210 }}
-            options={[{ value: 'all', label: 'All Projects' }, ...ops.projects.map((p) => ({ value: p.id, label: p.name }))]}
+            allowClear
+            placeholder="All Projects"
+            style={{ width: 200 }}
+            value={projectId}
+            onChange={setProjectId}
+            options={filterOptions.projects.map((p) => ({ value: p.id, label: p.name }))}
           />
           <Select
-            value={teamFilter}
-            onChange={setTeamFilter}
-            style={{ width: 190 }}
-            options={[{ value: 'all', label: 'All Teams' }, ...ops.teams.map((t) => ({ value: t.id, label: t.name }))]}
+            allowClear
+            placeholder="All Teams"
+            style={{ width: 180 }}
+            value={teamId}
+            onChange={setTeamId}
+            options={filterOptions.teams.map((t) => ({ value: t.id, label: t.name }))}
           />
           <Select
-            value={statusFilter}
-            onChange={setStatusFilter}
-            style={{ width: 170 }}
-            options={['all', 'Not Started', 'In Progress', 'On Hold', 'Completed'].map((s) => ({
-              value: s,
-              label: s === 'all' ? 'All Statuses' : s,
-            }))}
+            allowClear
+            placeholder="All Statuses"
+            style={{ width: 160 }}
+            value={status}
+            onChange={setStatus}
+            options={filterOptions.statuses.map((s) => ({ value: s, label: s }))}
           />
+          <Button onClick={handleClearFilters}>Clear Filters</Button>
         </Space>
-      </div>
-
-      <Row gutter={[14, 14]}>
-        {[
-          { label: 'Total Projects', val: projKpis.total, color: '#4F46E5', bg: 'linear-gradient(135deg, #EEF2FF 0%, #E0E7FF 100%)', iconBg: '#6366F1', icon: <FolderKanban size={18} color="#FFFFFF" /> },
-          { label: 'Active Projects', val: projKpis.active, color: '#0891B2', bg: 'linear-gradient(135deg, #ECFEFF 0%, #CFFAFE 100%)', iconBg: '#06B6D4', icon: <Activity size={18} color="#FFFFFF" /> },
-          { label: 'Completed Projects', val: projKpis.completed, color: '#059669', bg: 'linear-gradient(135deg, #ECFDF5 0%, #D1FAE5 100%)', iconBg: '#10B981', icon: <CheckCircle2 size={18} color="#FFFFFF" /> },
-          { label: 'On Hold Projects', val: projKpis.onHold, color: '#D97706', bg: 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)', iconBg: '#F59E0B', icon: <PauseCircle size={18} color="#FFFFFF" /> },
-          { label: 'Upcoming Projects', val: projKpis.upcoming, color: '#7C3AED', bg: 'linear-gradient(135deg, #F5F3FF 0%, #EDE9FE 100%)', iconBg: '#8B5CF6', icon: <Clock size={18} color="#FFFFFF" /> },
-          { label: 'Overdue Projects', val: projKpis.overdue, color: '#E11D48', bg: 'linear-gradient(135deg, #FFF1F2 0%, #FFE4E6 100%)', iconBg: '#F43F5E', icon: <AlertTriangle size={18} color="#FFFFFF" /> },
-        ].map((k) => (
-          <Col xs={24} sm={12} md={8} lg={4} key={k.label}>
-            <Card
-              variant='borderless'
-              style={{ borderRadius: 16, background: k.bg, boxShadow: '0 4px 14px rgba(15, 23, 42, 0.04)', height: '100%' }}
-              styles={{ body: { padding: '16px 14px', background: k.bg, borderRadius: 16 } }}
-            >
-              <Space style={{ width: '100%', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                  <Text style={{ fontSize: 12, fontWeight: 700, color: '#475569' }}>{k.label}</Text>
-                  <Title level={3} style={{ margin: '4px 0 0', color: '#0F172A', fontWeight: 800 }}>{k.val}</Title>
-                </div>
-                <div
-                  style={{
-                    width: 40,
-                    height: 40,
-                    borderRadius: 12,
-                    background: k.iconBg,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    boxShadow: '0 4px 10px rgba(15, 23, 42, 0.14)',
-                    flexShrink: 0,
-                  }}
-                >
-                  {k.icon}
-                </div>
-              </Space>
-            </Card>
-          </Col>
-        ))}
-      </Row>
-
-      <Row gutter={[16, 16]}>
-        <Col xs={24} lg={10}>
-          <Card
-            title={`Task Overview (${taskKpis.total} Total)`}
-            variant='borderless'
-            className="reports-panel-card"
-            extra={<Button type="link" onClick={() => navigate('/app/hr/tasks')}>Open Tasks</Button>}
-          >
-            {taskKpis.total ? (
-              <ResponsiveContainer width="100%" height={240}>
-                <PieChart>
-                  <Pie data={taskChartData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
-                    {taskChartData.map((entry, idx) => (
-                      <Cell key={entry.name} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <RechartsTooltip />
-                </PieChart>
-              </ResponsiveContainer>
-            ) : (
-              <Empty description="No tasks for selected filters" />
-            )}
-          </Card>
-        </Col>
-        <Col xs={24} lg={14}>
-          <Card title="Team Performance" variant='borderless' className="reports-panel-card">
-            <Table
-              rowKey="id"
-              pagination={false}
-              dataSource={teamPerformanceRows}
-              columns={[
-                { title: 'Team Name', dataIndex: 'name', key: 'name' },
-                { title: 'Team Leader', dataIndex: 'lead', key: 'lead' },
-                { title: 'Employees', dataIndex: 'totalEmployees', key: 'emp' },
-                { title: 'Assigned', dataIndex: 'assignedTasks', key: 'assigned' },
-                { title: 'Completed', dataIndex: 'completedTasks', key: 'comp' },
-                { title: 'Pending', dataIndex: 'pendingTasks', key: 'pend' },
-                { title: 'Progress', dataIndex: 'progress', key: 'prog', render: (v: number) => <Progress percent={v} size="small" strokeColor="#16a34a" /> },
-              ]}
-            />
-          </Card>
-        </Col>
-      </Row>
-
-      <Row gutter={[16, 16]}>
-        <Col xs={24} lg={12}>
-          <Card title="Project Timeline & Deadlines" variant='borderless' className="reports-panel-card">
-            <ResponsiveContainer width="100%" height={220}>
-              <BarChart data={filteredProjects.map((p) => ({ name: p.name.split(' ')[0], Progress: getProjectProgress(p.id) }))}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="name" />
-                <YAxis domain={[0, 100]} />
-                <RechartsTooltip />
-                <Bar dataKey="Progress" fill="#2f5bea" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </Card>
-        </Col>
-        <Col xs={24} lg={12}>
-          <Card title="Recent Project Activities" variant='borderless' className="reports-panel-card">
-            {recentActivities.length ? (
-              <Timeline items={recentActivities.map((a) => ({ children: `${a.who} — ${a.what} (${a.when})` }))} />
-            ) : (
-              <Empty description="No recent activity" />
-            )}
-          </Card>
-        </Col>
-      </Row>
-
-      <Card title="Project Progress Overview" variant='borderless' className="reports-panel-card">
-        <Table
-          rowKey="id"
-          dataSource={filteredProjects}
-          pagination={{ pageSize: 6 }}
-          scroll={{ x: 950 }}
-          columns={[
-            { title: 'Project Name', dataIndex: 'name', key: 'name' },
-            { title: 'Client Name', dataIndex: 'clientName', key: 'clientName' },
-            { title: 'Assigned Team', key: 'team', render: (_, p) => <Tag color="blue">{ops.teams.find((t) => t.id === p.teamId)?.name || '—'}</Tag> },
-            { title: 'Project Manager', dataIndex: 'manager', key: 'manager' },
-            { title: 'Start Date', dataIndex: 'startDate', key: 'startDate' },
-            { title: 'Deadline', dataIndex: 'endDate', key: 'endDate' },
-            { title: 'Overall Progress', key: 'prog', render: (_, p) => <Progress percent={getProjectProgress(p.id)} size="small" strokeColor="#2f5bea" /> },
-            {
-              title: 'Status',
-              key: 'status',
-              render: (_, p) => (
-                <Space>
-                  <Tag color={p.status === 'Completed' ? 'green' : 'blue'}>{p.status}</Tag>
-                  {isOverdueProject(p) && <Tag color="red">Overdue</Tag>}
-                </Space>
-              ),
-            },
-            {
-              title: 'Action',
-              key: 'act',
-              render: (_, p) => (
-                <Button size="small" icon={<Eye size={13} />} onClick={() => setDetailProject(p)}>
-                  View Details
-                </Button>
-              ),
-            },
-          ]}
-        />
       </Card>
 
-      <Drawer open={Boolean(detailProject)} title={detailProject?.name} width={520} onClose={() => setDetailProject(null)}>
-        {detailProject && (
-          <Descriptions bordered column={1} size="small">
-            <Descriptions.Item label="Client">{detailProject.clientName}</Descriptions.Item>
-            <Descriptions.Item label="Manager">{detailProject.manager}</Descriptions.Item>
-            <Descriptions.Item label="Start Date">{detailProject.startDate}</Descriptions.Item>
-            <Descriptions.Item label="Deadline">{detailProject.endDate}</Descriptions.Item>
-            <Descriptions.Item label="Progress">{getProjectProgress(detailProject.id)}%</Descriptions.Item>
-            <Descriptions.Item label="Description">{detailProject.description}</Descriptions.Item>
-          </Descriptions>
-        )}
-      </Drawer>
+      {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
+
+      <Spin spinning={loading}>
+        <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+          <Col xs={12} md={4}>
+            <Card style={{ borderRadius: 12 }}>
+              <Space><FolderKanban size={18} color="#6D28D9" /><Text type="secondary">Total</Text></Space>
+              <Title level={3} style={{ margin: '4px 0 0' }}>{summary.total}</Title>
+            </Card>
+          </Col>
+          <Col xs={12} md={4}>
+            <Card style={{ borderRadius: 12 }}>
+              <Space><Activity size={18} color="#2563EB" /><Text type="secondary">Active</Text></Space>
+              <Title level={3} style={{ margin: '4px 0 0' }}>{summary.active}</Title>
+            </Card>
+          </Col>
+          <Col xs={12} md={4}>
+            <Card style={{ borderRadius: 12 }}>
+              <Space><CheckCircle2 size={18} color="#16A34A" /><Text type="secondary">Completed</Text></Space>
+              <Title level={3} style={{ margin: '4px 0 0' }}>{summary.completed}</Title>
+            </Card>
+          </Col>
+          <Col xs={12} md={4}>
+            <Card style={{ borderRadius: 12 }}>
+              <Space><PauseCircle size={18} color="#D97706" /><Text type="secondary">On Hold</Text></Space>
+              <Title level={3} style={{ margin: '4px 0 0' }}>{summary.onHold}</Title>
+            </Card>
+          </Col>
+          <Col xs={12} md={4}>
+            <Card style={{ borderRadius: 12 }}>
+              <Space><Clock size={18} color="#7C3AED" /><Text type="secondary">Upcoming</Text></Space>
+              <Title level={3} style={{ margin: '4px 0 0' }}>{summary.upcoming}</Title>
+            </Card>
+          </Col>
+          <Col xs={12} md={4}>
+            <Card style={{ borderRadius: 12 }}>
+              <Space><AlertTriangle size={18} color="#DC2626" /><Text type="secondary">Overdue</Text></Space>
+              <Title level={3} style={{ margin: '4px 0 0', color: '#DC2626' }}>{summary.overdue}</Title>
+            </Card>
+          </Col>
+        </Row>
+
+        <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+          <Col xs={24} lg={10}>
+            <Card title={`Task Overview (${taskOverview.total})`} style={{ borderRadius: 12, height: 340 }}>
+              {taskOverview.total === 0 ? (
+                <Empty description="No tasks found" />
+              ) : (
+                <ResponsiveContainer width="100%" height={240}>
+                  <PieChart>
+                    <Pie data={pieData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
+                      {pieData.map((_, idx) => (
+                        <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <RechartsTooltip />
+                  </PieChart>
+                </ResponsiveContainer>
+              )}
+            </Card>
+          </Col>
+          <Col xs={24} lg={14}>
+            <Card title="Project Timeline & Progress" style={{ borderRadius: 12, height: 340 }}>
+              {timeline.length === 0 ? (
+                <Empty description="No projects found" />
+              ) : (
+                <ResponsiveContainer width="100%" height={240}>
+                  <BarChart data={timeline}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="name" />
+                    <YAxis domain={[0, 100]} />
+                    <RechartsTooltip />
+                    <Bar dataKey="progress" fill="#6D28D9" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
+            </Card>
+          </Col>
+        </Row>
+
+        <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+          <Col xs={24} lg={14}>
+            <Card title="Team Performance" style={{ borderRadius: 12 }}>
+              <Table
+                dataSource={teamPerf}
+                rowKey="teamId"
+                pagination={{ pageSize: 5 }}
+                locale={{ emptyText: 'No teams found' }}
+                columns={[
+                  { title: 'Team', dataIndex: 'teamName' },
+                  { title: 'Team Leader', dataIndex: 'teamLeader' },
+                  { title: 'Employees', dataIndex: 'employees' },
+                  { title: 'Assigned', dataIndex: 'assigned' },
+                  { title: 'Completed', dataIndex: 'completed' },
+                  { title: 'Pending', dataIndex: 'pending' },
+                ]}
+              />
+            </Card>
+          </Col>
+          <Col xs={24} lg={10}>
+            <Card title="Recent Activities" style={{ borderRadius: 12 }}>
+              {activities.length === 0 ? (
+                <Empty description="No recent activities" />
+              ) : (
+                <Timeline
+                  items={activities.map((a) => ({
+                    children: (
+                      <div>
+                        <Text strong>{a.who}: </Text>
+                        <Text>{a.what}</Text>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 12 }}>
+                            {dayjs(a.when).format('DD-MM-YYYY HH:mm')}
+                          </Text>
+                        </div>
+                      </div>
+                    ),
+                  }))}
+                />
+              )}
+            </Card>
+          </Col>
+        </Row>
+
+        <Card title="Project Progress" style={{ borderRadius: 12 }}>
+          <Table
+            dataSource={progressItems}
+            rowKey="id"
+            pagination={{ pageSize: 8 }}
+            locale={{ emptyText: 'No projects found' }}
+            columns={[
+              { title: 'Project ID', dataIndex: 'code', render: (c: string | null, r) => c || r.id.slice(0, 8) },
+              { title: 'Project Name', dataIndex: 'name', render: (v: string) => <Text strong>{v}</Text> },
+              { title: 'Status', dataIndex: 'status', render: (s: string) => <Tag color="blue">{s}</Tag> },
+              {
+                title: 'Tasks',
+                render: (_: unknown, r) => `${r.completedTasks} / ${r.totalTasks}`,
+              },
+              {
+                title: 'Progress',
+                dataIndex: 'progress',
+                render: (v: number) => <Progress percent={v} size="small" strokeColor="#6D28D9" />,
+              },
+            ]}
+          />
+        </Card>
+      </Spin>
     </div>
   );
 };

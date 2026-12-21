@@ -1,15 +1,14 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  Alert,
   Button,
   Card,
-  Col,
   DatePicker,
   Form,
   Input,
   InputNumber,
-  Row,
+  Modal,
   Select,
-  Space,
   Table,
   Tag,
   Typography,
@@ -17,550 +16,290 @@ import {
   message,
 } from 'antd';
 import dayjs from 'dayjs';
-import { CheckCircle2, Plus, RotateCcw, Save, Trash2, Upload as UploadIcon, X } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
-import { projectAutomationStore, type UploadedRequirementFile } from './projectAutomationStore';
-import { clientStore } from '../clients/clientStore';
-import { safeStorage } from '../../utils/safeStorage';
+import { Edit, Upload as UploadIcon } from 'lucide-react';
+import { projectService, type BackendProject } from '../../services/projectService';
+import { employeeService } from '../../services/employeeService';
+import { taskService, type BackendTask } from '../../services/taskService';
 import '../reports/ReportsAnalyticsPage.css';
 
 const { Title, Text } = Typography;
 
+type ProjectWithMembers = BackendProject & {
+  paymentStatus?: string | null;
+  projectMembers?: Array<{
+    employeeId: string;
+    employee: { id: string; employeeCode?: string | null; firstName: string; lastName: string };
+  }>;
+};
+
 export const ProjectCreationAutomationPage: React.FC = () => {
-  const navigate = useNavigate();
+  const [projects, setProjects] = useState<ProjectWithMembers[]>([]);
+  const [tasks, setTasks] = useState<BackendTask[]>([]);
+  const [employees, setEmployees] = useState<Array<{ id: string; userId?: string | null; name: string }>>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [editingProject, setEditingProject] = useState<ProjectWithMembers | null>(null);
   const [form] = Form.useForm();
-  const [projectId, setProjectId] = useState(() => `PRJ-${Math.floor(200 + Math.random() * 799)}`);
-  const [createdProjects, setCreatedProjects] = useState<any[]>(() =>
-    safeStorage.getItem<any>('tech_erp_ops_hub_v1', { projects: [] }).projects || [],
-  );
 
-  const clients = useMemo(() => clientStore.getClients(), []);
-  const opsData = useMemo(
-    () =>
-      safeStorage.getItem<{
-        teams: Array<{ id: string; name: string; lead: string; members: string[] }>;
-        projects: any[];
-        tasks: any[];
-      }>('tech_erp_ops_hub_v1', {
-        teams: [
-          { id: 'TM-1', name: 'Platform Engineering', lead: 'Arun Kumar', members: ['Arun Kumar', 'Vikram Seth', 'Divya Menon'] },
-          { id: 'TM-2', name: 'Product & UI/UX', lead: 'Ananya Iyer', members: ['Ananya Iyer', 'Suresh Kumar', 'Meera Nair'] },
-        ],
-        projects: [],
-        tasks: [],
-      }),
-    [],
-  );
-
-  const allEmployees = useMemo(() => {
-    const set = new Set<string>();
-    opsData.teams.forEach((t) => {
-      if (t.lead) set.add(t.lead);
-      t.members.forEach((m) => set.add(m));
-    });
-    return Array.from(set);
-  }, [opsData]);
-
-  const [selectedTeamId, setSelectedTeamId] = useState<string>(opsData.teams[0]?.id || '');
-  const selectedTeam = opsData.teams.find((t) => t.id === selectedTeamId);
-
-  const [deliverables, setDeliverables] = useState<string[]>(['Core System Architecture']);
-  const [newDeliverable, setNewDeliverable] = useState('');
-  const [uploadedFiles, setUploadedFiles] = useState<UploadedRequirementFile[]>([]);
-
-  const watchedStart = Form.useWatch('startDate', form);
-  const watchedEnd = Form.useWatch('expectedEndDate', form);
-  const watchedEstimated = Form.useWatch('estimatedValue', form) || 0;
-  const watchedAdvance = Form.useWatch('advanceAmount', form) || 0;
-
-  const estimatedDurationDays = useMemo(() => {
-    if (!watchedStart || !watchedEnd) return 0;
-    const diff = dayjs(watchedEnd).diff(dayjs(watchedStart), 'day');
-    return diff > 0 ? diff : 0;
-  }, [watchedStart, watchedEnd]);
-
-  const remainingAmount = Math.max(0, Number(watchedEstimated) - Number(watchedAdvance));
-
-  const handleTeamChange = (teamId: string) => {
-    setSelectedTeamId(teamId);
-    const team = opsData.teams.find((t) => t.id === teamId);
-    if (team) {
-      form.setFieldsValue({
-        teamLeader: team.lead,
-        teamMembers: team.members,
-      });
+  const loadData = async () => {
+    setLoading(true);
+    try {
+      const [projRes, taskRes, empRes] = await Promise.all([
+        projectService.getAll({ limit: 100 }),
+        taskService.getAll(),
+        employeeService.getAll({ limit: 100, status: 'Active' }),
+      ]);
+      setProjects((projRes.items || []) as ProjectWithMembers[]);
+      setTasks(taskRes);
+      setEmployees(
+        (empRes.items || []).map((e: { id: string; userId?: string | null; firstName: string; lastName: string; employeeCode?: string | null }) => ({
+          id: e.id,
+          userId: e.userId,
+          name: `${e.firstName} ${e.lastName}`.trim() || e.employeeCode || 'Employee',
+        })),
+      );
+    } catch {
+      message.error('Failed to load projects');
+    } finally {
+      setLoading(false);
     }
   };
 
-  const handleAddDeliverable = () => {
-    const trimmed = newDeliverable.trim();
-    if (!trimmed) return;
-    if (deliverables.includes(trimmed)) {
-      message.warning('Deliverable already added.');
+  useEffect(() => {
+    void loadData();
+  }, []);
+
+  const openEdit = (record: ProjectWithMembers) => {
+    setEditingProject(record);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    form.setFieldsValue({
+      projectCode: record.code || record.id.slice(0, 8),
+      clientName: record.client?.name || '—',
+      name: record.name,
+      projectValue: record.projectValue ? Number(record.projectValue) : 0,
+      priority: record.priority || 'Medium',
+      status: record.status || 'Active',
+      paymentStatus: record.paymentStatus || 'Pending',
+      description: record.description || '',
+      memberIds: (record.projectMembers || []).map((m) => m.employeeId),
+      managerId: record.managerId || undefined,
+      startDate: record.startDate ? dayjs(record.startDate) : undefined,
+      deadline: record.deadline ? dayjs(record.deadline) : undefined,
+    });
+  };
+
+  const handleSave = async (values: {
+    name?: string;
+    projectValue?: number;
+    priority?: string;
+    status?: string;
+    paymentStatus?: string;
+    description?: string;
+    memberIds?: string[];
+    managerId?: string;
+    startDate?: dayjs.Dayjs;
+    deadline?: dayjs.Dayjs;
+  }) => {
+    if (!editingProject) return;
+    if (values.startDate && values.deadline && values.deadline.isBefore(values.startDate, 'day')) {
+      message.error('End Date must not be before Start Date');
       return;
     }
-    setDeliverables((prev) => [...prev, trimmed]);
-    setNewDeliverable('');
-  };
 
-  const saveProject = (status: 'Draft' | 'In Progress') => {
-    form
-      .validateFields()
-      .then((values) => {
-        if (values.expectedEndDate && values.startDate && !dayjs(values.expectedEndDate).isAfter(dayjs(values.startDate))) {
-          message.error('Expected End Date must be later than Start Date.');
-          return;
-        }
-        if ((values.advanceAmount || 0) > (values.estimatedValue || 0)) {
-          message.error('Advance Amount cannot exceed Estimated Value.');
-          return;
-        }
+    const oldIds = (editingProject.projectMembers || []).map((m) => m.employeeId);
+    const nextIds = values.memberIds || [];
+    const removedIds = oldIds.filter((id) => !nextIds.includes(id));
+    if (removedIds.length > 0) {
+      const hasUnfinished = tasks.some(
+        (t) =>
+          t.projectId === editingProject.id &&
+          t.status !== 'Done' &&
+          t.assignedEmployeeId &&
+          removedIds.includes(t.assignedEmployeeId),
+      );
+      if (hasUnfinished) {
+        message.warning('Warning: One or more removed team members have unfinished tasks on this project.');
+      }
+    }
 
-        const startStr = values.startDate.format('YYYY-MM-DD');
-        const endStr = values.expectedEndDate.format('YYYY-MM-DD');
-
-        const newProject = {
-          id: projectId,
-          name: values.projectName.trim(),
-          clientName: values.clientName,
-          type: values.projectType,
-          category: values.category,
-          priority: values.priority,
-          description: values.description || '',
-          objectives: values.objectives || '',
-          scope: values.scope || '',
-          requirements: values.requirements || '',
-          deliverables,
-          techStack: values.techStack || [],
-          requiredSkills: values.requiredSkills || [],
-          teamId: values.teamId,
-          teamName: selectedTeam?.name || '',
-          teamLeader: values.teamLeader,
-          members: values.teamMembers || [],
-          manager: values.projectManager,
-          startDate: startStr,
-          endDate: endStr,
-          estimatedValue: values.estimatedValue || 0,
-          advanceAmount: values.advanceAmount || 0,
-          paymentTerms: values.paymentTerms,
-          paymentNotes: values.paymentNotes || '',
-          attachments: uploadedFiles,
-          status,
-          progress: 0,
-          createdAt: new Date().toISOString(),
-        };
-
-        // Persist to tech_erp_ops_hub_v1
-        const currentHub = safeStorage.getItem<any>('tech_erp_ops_hub_v1', { teams: opsData.teams, projects: [], tasks: [], queries: [] });
-        const exists = (currentHub.projects || []).some(
-          (p: any) => p.name?.toLowerCase() === newProject.name.toLowerCase(),
-        );
-        if (exists) {
-          message.error(`A project named "${newProject.name}" already exists.`);
-          return;
-        }
-
-        const updatedProjects = [newProject, ...(currentHub.projects || [])];
-        safeStorage.setItem('tech_erp_ops_hub_v1', {
-          ...currentHub,
-          projects: updatedProjects,
-        });
-        setCreatedProjects(updatedProjects);
-
-        const autoStore = projectAutomationStore.getAll();
-        projectAutomationStore.saveAll({
-          ...autoStore,
-          projects: [
-            {
-              id: newProject.id,
-              name: newProject.name,
-              clientName: newProject.clientName,
-              projectType: newProject.type,
-              category: newProject.category,
-              description: newProject.description,
-              priority: newProject.priority,
-              value: newProject.estimatedValue,
-              startDate: newProject.startDate,
-              expectedEndDate: newProject.endDate,
-              manager: newProject.manager,
-              status: status === 'Draft' ? 'Draft' : 'In Progress',
-              requirementText: newProject.requirements,
-              requirementSummary: newProject.requirements,
-              uploadedFiles,
-              modules: deliverables.map((d, i) => ({
-                id: `MOD-${i + 1}`,
-                name: d,
-                features: [],
-                requiredSkills: newProject.requiredSkills,
-                estimatedHours: 40,
-                priority: newProject.priority,
-              })),
-              createdAt: newProject.createdAt,
-            },
-            ...autoStore.projects,
-          ],
-        });
-
-        message.success(status === 'Draft' ? `Project ${newProject.id} saved as Draft.` : `Project ${newProject.name} (${newProject.id}) created!`);
-        const nextId = `PRJ-${Math.floor(200 + Math.random() * 799)}`;
-        setProjectId(nextId);
-        form.resetFields();
-        form.setFieldsValue({ projectId: nextId });
-      })
-      .catch(() => {
-        message.error('Please fill all required fields.');
+    setSaving(true);
+    try {
+      await projectService.update(editingProject.id, {
+        name: values.name,
+        projectValue: values.projectValue !== undefined ? Number(values.projectValue) : undefined,
+        priority: values.priority,
+        status: values.status,
+        paymentStatus: values.paymentStatus,
+        description: values.description,
+        memberIds: nextIds,
+        managerId: values.managerId || undefined,
+        startDate: values.startDate ? values.startDate.format('YYYY-MM-DD') : undefined,
+        deadline: values.deadline ? values.deadline.format('YYYY-MM-DD') : undefined,
       });
+      message.success('Project updated');
+      setEditingProject(null);
+      await loadData();
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message ||
+        'Failed to update project';
+      message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
-    <div className="reports-module">
-      <div className="reports-hero">
-        <div>
-          <div className="reports-hero__eyebrow">PROJECT &amp; OPERATIONS</div>
-          <Title level={2} className="reports-hero__title">
-            Create Project
-          </Title>
-          <div className="reports-hero__subtitle">
-            Define project details, assign teams, configure budget &amp; timeline, and attach scope documents.
-          </div>
-        </div>
-        <Space wrap className="reports-hero__actions">
-          <Button icon={<RotateCcw size={14} />} onClick={() => form.resetFields()}>
-            Reset Form
-          </Button>
-          <Button icon={<X size={14} />} onClick={() => navigate('/app/projects')}>
-            Cancel
-          </Button>
-          <Button icon={<Save size={14} />} onClick={() => saveProject('Draft')}>
-            Save as Draft
-          </Button>
-          <Button type="primary" icon={<CheckCircle2 size={14} />} onClick={() => saveProject('In Progress')}>
-            Create Project
-          </Button>
-        </Space>
+    <div style={{ padding: 24 }}>
+      <div style={{ marginBottom: 16 }}>
+        <Title level={3} style={{ margin: 0 }}>Create Project & Team Setup</Title>
+        <Text type="secondary">Manage project details, teams, managers, and schedules from real database projects</Text>
       </div>
 
-      <Form
-        form={form}
-        layout="vertical"
-        initialValues={{
-          projectId,
-          projectType: 'Fixed Bid',
-          category: 'Web Development',
-          priority: 'High',
-          paymentTerms: 'Net 30',
-          teamId: selectedTeamId,
-          teamLeader: selectedTeam?.lead,
-          teamMembers: selectedTeam?.members || [],
-          projectManager: allEmployees[0],
-          estimatedValue: 0,
-          advanceAmount: 0,
-        }}
-      >
-        {/* 1. Basic Project Details */}
-        <Card title="1. Basic Project Details" variant="borderless" className="reports-panel-card" style={{ marginBottom: 16 }}>
-          <Row gutter={16}>
-            <Col xs={24} md={8}>
-              <Form.Item label="Project ID" name="projectId">
-                <Input readOnly style={{ background: '#F8FAFC', fontWeight: 700, color: '#2563EB' }} />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={8}>
-              <Form.Item label="Project Name" name="projectName" rules={[{ required: true, message: 'Project Name is required' }]}>
-                <Input placeholder="e.g. Enterprise Cloud ERP" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={8}>
-              <Form.Item label="Client Name" name="clientName" rules={[{ required: true, message: 'Select a client' }]}>
-                <Select
-                  showSearch
-                  placeholder="Select Client"
-                  options={clients.map((c) => ({ value: c.clientName, label: c.clientName }))}
-                />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={8}>
-              <Form.Item label="Project Type" name="projectType" rules={[{ required: true }]}>
-                <Select
-                  options={[
-                    { value: 'Fixed Bid', label: 'Fixed Bid' },
-                    { value: 'Time & Material', label: 'Time & Material' },
-                    { value: 'Dedicated Team', label: 'Dedicated Team' },
-                  ]}
-                />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={8}>
-              <Form.Item label="Category" name="category" rules={[{ required: true }]}>
-                <Select
-                  options={[
-                    { value: 'Web Development', label: 'Web Development' },
-                    { value: 'Mobile App Development', label: 'Mobile App Development' },
-                    { value: 'UI/UX Design', label: 'UI/UX Design' },
-                    { value: 'Software Development', label: 'Software Development' },
-                    { value: 'Cloud & DevOps', label: 'Cloud & DevOps' },
-                    { value: 'Other', label: 'Other' },
-                  ]}
-                />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={8}>
-              <Form.Item label="Priority" name="priority" rules={[{ required: true }]}>
-                <Select
-                  options={[
-                    { value: 'Low', label: 'Low' },
-                    { value: 'Medium', label: 'Medium' },
-                    { value: 'High', label: 'High' },
-                    { value: 'Critical', label: 'Critical' },
-                  ]}
-                />
-              </Form.Item>
-            </Col>
-            <Col span={24}>
-              <Form.Item label="Project Description" name="description" rules={[{ required: true, message: 'Project Description is required' }]}>
-                <Input.TextArea rows={3} placeholder="Describe the project goals and overview..." />
-              </Form.Item>
-            </Col>
-          </Row>
-        </Card>
-
-        {/* 2. Team Assignment */}
-        <Card title="2. Team Assignment" variant="borderless" className="reports-panel-card" style={{ marginBottom: 16 }}>
-          <Row gutter={16}>
-            <Col xs={24} md={8}>
-              <Form.Item label="Assign Team" name="teamId" rules={[{ required: true, message: 'Select a team' }]}>
-                <Select
-                  onChange={handleTeamChange}
-                  options={opsData.teams.map((t) => ({ value: t.id, label: t.name }))}
-                />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={8}>
-              <Form.Item label="Team Leader" name="teamLeader" rules={[{ required: true }]}>
-                <Select options={allEmployees.map((e) => ({ value: e, label: e }))} />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={8}>
-              <Form.Item label="Project Manager" name="projectManager" rules={[{ required: true }]}>
-                <Select showSearch options={allEmployees.map((e) => ({ value: e, label: e }))} />
-              </Form.Item>
-            </Col>
-            <Col span={24}>
-              <Form.Item label="Team Members" name="teamMembers" rules={[{ required: true, message: 'Select at least one team member' }]}>
-                <Select
-                  mode="multiple"
-                  placeholder="Select team members"
-                  options={(selectedTeam?.members || allEmployees).map((m) => ({ value: m, label: m }))}
-                />
-              </Form.Item>
-            </Col>
-          </Row>
-        </Card>
-
-        {/* 3. Budget & Payment Details */}
-        <Card title="3. Budget & Payment Details" variant="borderless" className="reports-panel-card" style={{ marginBottom: 16 }}>
-          <Row gutter={16}>
-            <Col xs={24} md={6}>
-              <Form.Item label="Estimated Value (INR)" name="estimatedValue" rules={[{ required: true }]}>
-                <InputNumber min={0} style={{ width: '100%' }} />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={6}>
-              <Form.Item label="Advance Amount (INR)" name="advanceAmount">
-                <InputNumber min={0} style={{ width: '100%' }} />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={6}>
-              <Form.Item label="Remaining Amount (INR)">
-                <Input readOnly value={`₹${remainingAmount.toLocaleString('en-IN')}`} style={{ background: '#F8FAFC', fontWeight: 700 }} />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={6}>
-              <Form.Item label="Payment Terms" name="paymentTerms" rules={[{ required: true }]}>
-                <Select
-                  options={['Advance', 'Due on Delivery', 'Net 15', 'Net 30', 'Net 45', 'Custom'].map((v) => ({
-                    value: v,
-                    label: v,
-                  }))}
-                />
-              </Form.Item>
-            </Col>
-            <Col span={24}>
-              <Form.Item label="Payment Notes" name="paymentNotes">
-                <Input placeholder="Optional milestone or billing notes..." />
-              </Form.Item>
-            </Col>
-          </Row>
-        </Card>
-
-        {/* 4. Project Timeline */}
-        <Card title="4. Project Timeline" variant="borderless" className="reports-panel-card" style={{ marginBottom: 16 }}>
-          <Row gutter={16}>
-            <Col xs={24} md={8}>
-              <Form.Item label="Start Date" name="startDate" rules={[{ required: true, message: 'Start Date is required' }]}>
-                <DatePicker style={{ width: '100%' }} />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={8}>
-              <Form.Item label="Expected End Date" name="expectedEndDate" rules={[{ required: true, message: 'Expected End Date is required' }]}>
-                <DatePicker style={{ width: '100%' }} />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={8}>
-              <Form.Item label="Estimated Duration">
-                <Input readOnly value={`${estimatedDurationDays} days`} style={{ background: '#F8FAFC', fontWeight: 700 }} />
-              </Form.Item>
-            </Col>
-          </Row>
-        </Card>
-
-        {/* 5. Project Scope & Requirements */}
-        <Card title="5. Project Scope & Requirements" variant="borderless" className="reports-panel-card" style={{ marginBottom: 16 }}>
-          <Row gutter={16}>
-            <Col xs={24} md={12}>
-              <Form.Item label="Project Objectives" name="objectives">
-                <Input.TextArea rows={2} placeholder="What the project aims to achieve..." />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Project Scope" name="scope">
-                <Input.TextArea rows={2} placeholder="Detailed explanation of included work..." />
-              </Form.Item>
-            </Col>
-            <Col span={24}>
-              <Form.Item label="Key Requirements" name="requirements">
-                <Input.TextArea rows={3} placeholder="Detailed client requirements..." />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Technology Stack" name="techStack">
-                <Select
-                  mode="multiple"
-                  placeholder="Select technologies"
-                  options={['React', 'Angular', 'Node.js', 'NestJS', 'PostgreSQL', 'MongoDB', 'AWS', 'TypeScript'].map((t) => ({
-                    value: t,
-                    label: t,
-                  }))}
-                />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item label="Required Skills" name="requiredSkills">
-                <Select
-                  mode="multiple"
-                  placeholder="Select required skills"
-                  options={['Frontend', 'Backend', 'UI/UX', 'DevOps', 'QA Automation', 'Database'].map((s) => ({
-                    value: s,
-                    label: s,
-                  }))}
-                />
-              </Form.Item>
-            </Col>
-            <Col span={24}>
-              <Text strong style={{ display: 'block', marginBottom: 8 }}>Expected Deliverables</Text>
-              <Space style={{ marginBottom: 10 }}>
-                <Input
-                  placeholder="Add deliverable..."
-                  value={newDeliverable}
-                  onChange={(e) => setNewDeliverable(e.target.value)}
-                  onPressEnter={handleAddDeliverable}
-                  style={{ width: 260 }}
-                />
-                <Button icon={<Plus size={14} />} onClick={handleAddDeliverable}>
-                  Add Deliverable
-                </Button>
-              </Space>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                {deliverables.map((d) => (
-                  <Tag
-                    key={d}
-                    closable
-                    onClose={() => setDeliverables((prev) => prev.filter((item) => item !== d))}
-                    color="blue"
-                    style={{ padding: '4px 10px', borderRadius: 8, fontWeight: 600 }}
-                  >
-                    {d}
-                  </Tag>
-                ))}
-              </div>
-            </Col>
-          </Row>
-        </Card>
-
-        {/* 6. Supporting Documents */}
-        <Card title="6. Supporting Documents" variant="borderless" className="reports-panel-card">
-          <Upload
-            multiple
-            beforeUpload={(file) => {
-              setUploadedFiles((prev) => [
-                ...prev,
-                {
-                  id: `DOC-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                  name: file.name,
-                  type: file.type || 'Document',
-                  sizeLabel: `${Math.max(1, Math.round(file.size / 1024))} KB`,
-                },
-              ]);
-              return false;
-            }}
-            showUploadList={false}
-          >
-            <Button icon={<UploadIcon size={14} />}>Upload Requirement / Proposal / Reference Documents</Button>
-          </Upload>
-          {uploadedFiles.length > 0 && (
-            <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {uploadedFiles.map((f) => (
-                <div
-                  key={f.id}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    padding: '8px 12px',
-                    borderRadius: 8,
-                    background: '#F8FAFC',
-                    border: '1px solid #E2E8F0',
-                  }}
-                >
-                  <span>
-                    <strong>{f.name}</strong> <Text type="secondary">({f.sizeLabel})</Text>
-                  </span>
-                  <Button
-                    size="small"
-                    danger
-                    type="text"
-                    icon={<Trash2 size={14} />}
-                    onClick={() => setUploadedFiles((prev) => prev.filter((x) => x.id !== f.id))}
-                  />
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
-      </Form>
-
-      {/* Created Projects Table */}
       <Card
-        title={`Created Projects (${createdProjects.length})`}
-        variant="borderless"
-        className="reports-panel-card"
-        style={{ marginTop: 16 }}
+        title={editingProject ? `Edit Project – ${editingProject.code || editingProject.name}` : 'Project Details (Click Edit on a row below)'}
+        style={{ borderRadius: 14, marginBottom: 16 }}
+        extra={editingProject ? <Button onClick={() => { setEditingProject(null); form.resetFields(); }}>Clear</Button> : null}
       >
+        <Form form={form} layout="vertical" onFinish={handleSave}>
+          <Card size="small" title="1. Project Basic Details" style={{ marginBottom: 12, borderRadius: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+              <Form.Item name="projectCode" label="Project ID">
+                <Input readOnly disabled />
+              </Form.Item>
+              <Form.Item name="clientName" label="Client">
+                <Input readOnly disabled />
+              </Form.Item>
+              <Form.Item name="name" label="Project Name" rules={[{ required: true }]}>
+                <Input />
+              </Form.Item>
+              <Form.Item name="priority" label="Priority" initialValue="Medium">
+                <Select options={['Low', 'Medium', 'High', 'Urgent'].map((p) => ({ value: p, label: p }))} />
+              </Form.Item>
+              <Form.Item name="status" label="Project Status" initialValue="Active">
+                <Select options={['Active', 'In Progress', 'On Hold', 'Completed'].map((s) => ({ value: s, label: s }))} />
+              </Form.Item>
+            </div>
+          </Card>
+
+          <Card size="small" title="2. Team & Manager" style={{ marginBottom: 12, borderRadius: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
+              <Form.Item name="managerId" label="Project Manager">
+                <Select
+                  allowClear
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="Select project manager"
+                  options={employees
+                    .filter((e) => Boolean(e.userId))
+                    .map((e) => ({ value: e.userId!, label: e.name }))}
+                />
+              </Form.Item>
+              <Form.Item name="memberIds" label="Team Members">
+                <Select
+                  mode="multiple"
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="Select project team members"
+                  options={employees.map((e) => ({ value: e.id, label: e.name }))}
+                />
+              </Form.Item>
+            </div>
+          </Card>
+
+          <Card size="small" title="3. Budget & Payment Details" style={{ marginBottom: 12, borderRadius: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
+              <Form.Item name="projectValue" label="Estimated Value (INR)">
+                <InputNumber style={{ width: '100%' }} min={0} />
+              </Form.Item>
+              <Form.Item name="paymentStatus" label="Payment Status" initialValue="Pending">
+                <Select options={['Pending', 'Partial', 'Paid'].map((p) => ({ value: p, label: p }))} />
+              </Form.Item>
+            </div>
+          </Card>
+
+          <Card size="small" title="4. Project Timeline" style={{ marginBottom: 12, borderRadius: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, alignItems: 'center' }}>
+              <Form.Item name="startDate" label="Start Date">
+                <DatePicker style={{ width: '100%' }} format="DD-MM-YYYY" />
+              </Form.Item>
+              <Form.Item name="deadline" label="Expected End Date">
+                <DatePicker style={{ width: '100%' }} format="DD-MM-YYYY" />
+              </Form.Item>
+              <Form.Item noStyle shouldUpdate={(p, c) => p.startDate !== c.startDate || p.deadline !== c.deadline}>
+                {({ getFieldValue }) => {
+                  const s = getFieldValue('startDate');
+                  const e = getFieldValue('deadline');
+                  const days = s && e ? Math.max(0, dayjs(e).diff(dayjs(s), 'day')) : 0;
+                  return (
+                    <Form.Item label="Estimated Duration">
+                      <Text strong>{days} days</Text>
+                    </Form.Item>
+                  );
+                }}
+              </Form.Item>
+            </div>
+          </Card>
+
+          <Card size="small" title="5. Project Scope & Requirements" style={{ marginBottom: 12, borderRadius: 10 }}>
+            <Form.Item name="description" label="Description / Requirements">
+              <Input.TextArea rows={3} />
+            </Form.Item>
+          </Card>
+
+          <Card size="small" title="6. Supporting Documents" style={{ marginBottom: 12, borderRadius: 10 }}>
+            <Upload beforeUpload={() => false} multiple>
+              <Button icon={<UploadIcon size={14} />}>Upload Requirement / Proposal / Reference Documents</Button>
+            </Upload>
+          </Card>
+
+          <Button type="primary" htmlType="submit" loading={saving} disabled={!editingProject}>
+            Save Changes
+          </Button>
+        </Form>
+      </Card>
+
+      <Card title={`Created Projects (${projects.length})`} style={{ borderRadius: 14 }}>
         <Table
-          className="deep-purple-table"
+          loading={loading}
+          dataSource={projects}
           rowKey="id"
-          dataSource={createdProjects}
-          pagination={{ pageSize: 6 }}
-          scroll={{ x: 'max-content' }}
+          pagination={{ pageSize: 10 }}
           columns={[
-            { title: 'Project ID', dataIndex: 'id', key: 'id', render: (v: string) => <Text strong style={{ color: '#2563EB', whiteSpace: 'nowrap' }}>{v}</Text> },
-            { title: 'Project Name', dataIndex: 'name', key: 'name', render: (n: string) => <strong>{n}</strong> },
-            { title: 'Client', dataIndex: 'clientName', key: 'clientName' },
-            { title: 'Team', dataIndex: 'teamName', key: 'teamName', render: (t: string) => <Tag color="blue">{t || '—'}</Tag> },
-            { title: 'Manager', dataIndex: 'manager', key: 'manager' },
-            { title: 'Start Date', dataIndex: 'startDate', key: 'startDate' },
-            { title: 'End Date', dataIndex: 'endDate', key: 'endDate' },
-            { title: 'Status', dataIndex: 'status', key: 'status', render: (s: string) => <Tag color={s === 'Draft' ? 'orange' : 'green'}>{s || 'In Progress'}</Tag> },
+            { title: 'Project ID', dataIndex: 'code', render: (c: string | null, r) => c || r.id.slice(0, 8) },
+            { title: 'Project Name', dataIndex: 'name', render: (v: string) => <Text strong>{v}</Text> },
+            { title: 'Client', render: (_: unknown, r) => r.client?.name || '—' },
+            {
+              title: 'Team',
+              render: (_: unknown, r) => {
+                const members = r.projectMembers || [];
+                if (!members.length) return '—';
+                return members.map((m) => `${m.employee.firstName} ${m.employee.lastName}`.trim()).join(', ');
+              },
+            },
+            {
+              title: 'Manager',
+              render: (_: unknown, r) => (r.manager ? `${r.manager.firstName} ${r.manager.lastName}`.trim() : '—'),
+            },
+            {
+              title: 'Start Date',
+              dataIndex: 'startDate',
+              render: (d: string | null) => (d ? dayjs(d).format('DD-MM-YYYY') : '—'),
+            },
+            {
+              title: 'End Date',
+              dataIndex: 'deadline',
+              render: (d: string | null) => (d ? dayjs(d).format('DD-MM-YYYY') : '—'),
+            },
+            { title: 'Status', dataIndex: 'status', render: (s: string) => <Tag color="blue">{s}</Tag> },
+            {
+              title: 'Actions',
+              render: (_: unknown, r) => (
+                <Button size="small" icon={<Edit size={14} />} onClick={() => openEdit(r)}>
+                  Edit
+                </Button>
+              ),
+            },
           ]}
         />
       </Card>

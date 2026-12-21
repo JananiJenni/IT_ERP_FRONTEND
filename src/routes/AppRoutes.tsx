@@ -144,8 +144,8 @@ export const AppRoutes: React.FC = () => {
         </Route>
         <Route path="clients">
           <Route index element={<ClientDashboardPage />} />
-          <Route path="master" element={<ClientsMasterPage defaultTab="clients" />} />
-          <Route path="enquiries" element={<ClientsMasterPage defaultTab="enquiries" />} />
+          <Route path="master" element={<ClientsMasterPage />} />
+          <Route path="enquiries" element={<ClientLifecycleHubPage section="enquiries" />} />
           <Route path="followups" element={<ClientLifecycleHubPage section="followups" />} />
           <Route path="projects" element={<ClientProjectsPage />} />
           <Route path="tracking" element={<ProjectTrackingPage />} />
