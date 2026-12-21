@@ -144,10 +144,11 @@ export const SIDEBAR_NAVIGATION_CONFIG: NavSectionConfig[] = [
     permissionKey: 'clients.view',
     children: [
       { key: 'client-dashboard', label: 'Client Dashboard', route: '/app/clients', icon: LayoutDashboard, permissionKey: 'clients.view' },
-      { key: 'clients-master', label: 'Client Management', route: '/app/clients/master', icon: Users, permissionKey: 'clients.view' },
+      { key: 'clients-master', label: 'Clients Master', route: '/app/clients/master', icon: Users, permissionKey: 'clients.view' },
+      { key: 'client-enquiries', label: 'Enquiries', route: '/app/clients/enquiries', icon: MessageSquare, permissionKey: 'clients.view' },
       { key: 'client-followups', label: 'Follow-ups & Communication', route: '/app/clients/followups', icon: PhoneCall, permissionKey: 'clients.view' },
       { key: 'client-projects', label: 'Client Projects', route: '/app/clients/projects', icon: Briefcase, permissionKey: 'clients.projects' },
-      { key: 'project-tracking-tasks', label: 'Tasks & Milestones', route: '/app/projects/tasks', icon: TrendingUp, permissionKey: 'clients.projects' },
+      { key: 'project-tracking-tasks', label: 'Tasks & Milestones', route: '/app/clients/tracking', icon: TrendingUp, permissionKey: 'clients.projects' },
       { key: 'client-payments', label: 'Client Payments', route: '/app/clients/payments', icon: CreditCard, permissionKey: 'clients.payments' },
       { key: 'client-invoices', label: 'Invoices', route: '/app/clients/invoices', icon: FileText, permissionKey: 'clients.payments' },
       { key: 'archived-projects', label: 'Archived Projects', route: '/app/clients/archived', icon: Archive, permissionKey: 'clients.projects' },
