@@ -6,7 +6,6 @@ import { THEME } from './clientStore';
 import { projectService, type BackendProject } from '../../services/projectService';
 import { milestoneService, type BackendMilestone } from '../../services/milestoneService';
 import { taskService, type BackendTask } from '../../services/taskService';
-import { employeeService } from '../../services/employeeService';
 
 const { Title, Text } = Typography;
 
@@ -14,7 +13,8 @@ export const ProjectTrackingPage: React.FC = () => {
   const [projects, setProjects] = useState<BackendProject[]>([]);
   const [milestones, setMilestones] = useState<BackendMilestone[]>([]);
   const [tasks, setTasks] = useState<BackendTask[]>([]);
-  const [employees, setEmployees] = useState<Array<{ id: string; name: string }>>([]);
+  const [projectMembers, setProjectMembers] = useState<Array<{ id: string; name: string }>>([]);
+  const [membersLoading, setMembersLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [msModal, setMsModal] = useState(false);
@@ -22,6 +22,7 @@ export const ProjectTrackingPage: React.FC = () => {
   const [editingTask, setEditingTask] = useState<BackendTask | null>(null);
   const [form] = Form.useForm();
   const [taskForm] = Form.useForm();
+  const selectedProjectId = Form.useWatch('projectId', taskForm);
 
   const loadData = async () => {
     setLoading(true);
@@ -41,16 +42,25 @@ export const ProjectTrackingPage: React.FC = () => {
     }
   };
 
+  const loadProjectMembers = async (projectId?: string) => {
+    if (!projectId) {
+      setProjectMembers([]);
+      return;
+    }
+    setMembersLoading(true);
+    try {
+      const members = await projectService.getMembers(projectId);
+      setProjectMembers(members);
+    } catch {
+      setProjectMembers([]);
+      message.error('Failed to load project team members');
+    } finally {
+      setMembersLoading(false);
+    }
+  };
+
   useEffect(() => {
     void loadData();
-    void employeeService.getAll({ limit: 100, status: 'Active' }).then((res) => {
-      setEmployees(
-        (res.items || []).map((e: { id: string; firstName: string; lastName: string; employeeCode?: string | null }) => ({
-          id: e.id,
-          name: `${e.firstName} ${e.lastName}`.trim() || e.employeeCode || 'Employee',
-        })),
-      );
-    }).catch(() => {});
   }, []);
 
   const progressRows = useMemo(() => {
@@ -129,6 +139,7 @@ export const ProjectTrackingPage: React.FC = () => {
             icon={<Plus size={16} />}
             onClick={() => {
               setEditingTask(null);
+              setProjectMembers([]);
               taskForm.resetFields();
               taskForm.setFieldsValue({ status: 'To Do', priority: 'Medium' });
               setTaskModal(true);
@@ -297,6 +308,7 @@ export const ProjectTrackingPage: React.FC = () => {
                           size="small"
                           onClick={() => {
                             setEditingTask(r);
+                            void loadProjectMembers(r.projectId);
                             taskForm.setFieldsValue({
                               projectId: r.projectId,
                               milestoneId: r.milestoneId || undefined,
@@ -367,9 +379,8 @@ export const ProjectTrackingPage: React.FC = () => {
               setTaskModal(false);
               await loadData();
             } catch (err: unknown) {
-              const msg =
-                (err as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message ||
-                'Failed to save task';
+              const typedErr = err as { response?: { data?: { message?: string | string[] } }; message?: string };
+              const msg = typedErr?.response?.data?.message || typedErr?.message || 'Failed to save task';
               message.error(Array.isArray(msg) ? msg.join(', ') : msg);
             } finally {
               setSaving(false);
@@ -379,6 +390,11 @@ export const ProjectTrackingPage: React.FC = () => {
           <Form.Item name="projectId" label="Project" rules={[{ required: true }]}>
             <Select
               disabled={!!editingTask}
+              placeholder="Select project"
+              onChange={(projectId: string) => {
+                taskForm.setFieldValue('assignedEmployeeId', undefined);
+                void loadProjectMembers(projectId);
+              }}
               options={projects.map((p) => ({ value: p.id, label: `${p.code || ''} ${p.name}`.trim() }))}
             />
           </Form.Item>
@@ -395,8 +411,12 @@ export const ProjectTrackingPage: React.FC = () => {
             <Select
               allowClear
               showSearch
+              disabled={!selectedProjectId}
+              loading={membersLoading}
+              placeholder={selectedProjectId ? 'Select team member' : 'Select a project first'}
+              notFoundContent={membersLoading ? 'Loading...' : 'No team members in this project'}
               optionFilterProp="label"
-              options={employees.map((e) => ({ value: e.id, label: e.name }))}
+              options={projectMembers.map((e) => ({ value: e.id, label: e.name }))}
             />
           </Form.Item>
           <Form.Item name="dueDate" label="Due Date">
