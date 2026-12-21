@@ -36,21 +36,26 @@ export const ProjectCreationAutomationPage: React.FC = () => {
   const [projects, setProjects] = useState<ProjectWithMembers[]>([]);
   const [tasks, setTasks] = useState<BackendTask[]>([]);
   const [employees, setEmployees] = useState<Array<{ id: string; userId?: string | null; name: string }>>([]);
+  const [departments, setDepartments] = useState<Array<{ id: string; name: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [editingProject, setEditingProject] = useState<ProjectWithMembers | null>(null);
+  const [deliverables, setDeliverables] = useState<string[]>([]);
+  const [deliverableInput, setDeliverableInput] = useState('');
   const [form] = Form.useForm();
 
   const loadData = async () => {
     setLoading(true);
     try {
-      const [projRes, taskRes, empRes] = await Promise.all([
+      const [projRes, taskRes, empRes, deptRes] = await Promise.all([
         projectService.getAll({ limit: 100 }),
         taskService.getAll(),
         employeeService.getAll({ limit: 100, status: 'Active' }),
+        employeeService.getDepartments(),
       ]);
       setProjects((projRes.items || []) as ProjectWithMembers[]);
       setTasks(taskRes);
+      setDepartments(Array.isArray(deptRes) ? deptRes : []);
       setEmployees(
         (empRes.items || []).map((e: { id: string; userId?: string | null; firstName: string; lastName: string; employeeCode?: string | null }) => ({
           id: e.id,
@@ -76,27 +81,51 @@ export const ProjectCreationAutomationPage: React.FC = () => {
       projectCode: record.code || record.id.slice(0, 8),
       clientName: record.client?.name || '—',
       name: record.name,
+      projectType: record.projectType || undefined,
+      category: record.category || undefined,
       projectValue: record.projectValue ? Number(record.projectValue) : 0,
+      advanceAmount: record.advanceAmount ? Number(record.advanceAmount) : 0,
       priority: record.priority || 'Medium',
       status: record.status || 'Active',
       paymentStatus: record.paymentStatus || 'Pending',
+      paymentTerms: record.paymentTerms || 'Net 30',
+      paymentNotes: record.paymentNotes || '',
+      objectives: record.objectives || '',
+      scope: record.scope || '',
       description: record.description || '',
+      techStack: record.techStack || [],
+      requiredSkills: record.requiredSkills || [],
       memberIds: (record.projectMembers || []).map((m) => m.employeeId),
       managerId: record.managerId || undefined,
+      teamLeaderId: record.teamLeaderId || undefined,
+      assignedTeam: record.assignedTeam || undefined,
       startDate: record.startDate ? dayjs(record.startDate) : undefined,
       deadline: record.deadline ? dayjs(record.deadline) : undefined,
     });
+    setDeliverables(record.deliverables || []);
+    setDeliverableInput('');
   };
 
   const handleSave = async (values: {
     name?: string;
+    projectType?: string;
+    category?: string;
     projectValue?: number;
+    advanceAmount?: number;
     priority?: string;
     status?: string;
     paymentStatus?: string;
+    paymentTerms?: string;
+    paymentNotes?: string;
+    objectives?: string;
+    scope?: string;
     description?: string;
+    techStack?: string[];
+    requiredSkills?: string[];
     memberIds?: string[];
     managerId?: string;
+    teamLeaderId?: string;
+    assignedTeam?: string;
     startDate?: dayjs.Dayjs;
     deadline?: dayjs.Dayjs;
   }) => {
@@ -126,13 +155,25 @@ export const ProjectCreationAutomationPage: React.FC = () => {
     try {
       await projectService.update(editingProject.id, {
         name: values.name,
+        projectType: values.projectType,
+        category: values.category,
         projectValue: values.projectValue !== undefined ? Number(values.projectValue) : undefined,
+        advanceAmount: values.advanceAmount !== undefined ? Number(values.advanceAmount) : undefined,
         priority: values.priority,
         status: values.status,
         paymentStatus: values.paymentStatus,
+        paymentTerms: values.paymentTerms,
+        paymentNotes: values.paymentNotes,
+        objectives: values.objectives,
+        scope: values.scope,
         description: values.description,
+        techStack: values.techStack || [],
+        requiredSkills: values.requiredSkills || [],
+        deliverables,
         memberIds: nextIds,
-        managerId: values.managerId || undefined,
+        managerId: values.managerId || null,
+        teamLeaderId: values.teamLeaderId || null,
+        assignedTeam: values.assignedTeam || null,
         startDate: values.startDate ? values.startDate.format('YYYY-MM-DD') : undefined,
         deadline: values.deadline ? values.deadline.format('YYYY-MM-DD') : undefined,
       });
@@ -140,9 +181,8 @@ export const ProjectCreationAutomationPage: React.FC = () => {
       setEditingProject(null);
       await loadData();
     } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message ||
-        'Failed to update project';
+      const typedErr = err as { response?: { data?: { message?: string | string[] } }; message?: string };
+      const msg = typedErr?.response?.data?.message || typedErr?.message || 'Failed to update project';
       message.error(Array.isArray(msg) ? msg.join(', ') : msg);
     } finally {
       setSaving(false);
@@ -159,7 +199,20 @@ export const ProjectCreationAutomationPage: React.FC = () => {
       <Card
         title={editingProject ? `Edit Project – ${editingProject.code || editingProject.name}` : 'Project Details (Click Edit on a row below)'}
         style={{ borderRadius: 14, marginBottom: 16 }}
-        extra={editingProject ? <Button onClick={() => { setEditingProject(null); form.resetFields(); }}>Clear</Button> : null}
+        extra={
+          editingProject ? (
+            <Button
+              onClick={() => {
+                setEditingProject(null);
+                setDeliverables([]);
+                setDeliverableInput('');
+                form.resetFields();
+              }}
+            >
+              Clear
+            </Button>
+          ) : null
+        }
       >
         <Form form={form} layout="vertical" onFinish={handleSave}>
           <Card size="small" title="1. Project Basic Details" style={{ marginBottom: 12, borderRadius: 10 }}>
@@ -173,6 +226,37 @@ export const ProjectCreationAutomationPage: React.FC = () => {
               <Form.Item name="name" label="Project Name" rules={[{ required: true }]}>
                 <Input />
               </Form.Item>
+              <Form.Item name="projectType" label="Project Type">
+                <Select
+                  allowClear
+                  placeholder="Select project type"
+                  options={[
+                    'Fixed Bid',
+                    'Time & Material',
+                    'Retainer',
+                    'Dedicated Team',
+                    'Support & Maintenance',
+                    'Internal',
+                  ].map((t) => ({ value: t, label: t }))}
+                />
+              </Form.Item>
+              <Form.Item name="category" label="Category">
+                <Select
+                  allowClear
+                  placeholder="Select category"
+                  options={[
+                    'Web Development',
+                    'Mobile App',
+                    'Cloud & API',
+                    'ERP / CRM',
+                    'UI/UX Design',
+                    'Data & AI',
+                    'DevOps & Infrastructure',
+                    'QA & Testing',
+                    'Consulting',
+                  ].map((c) => ({ value: c, label: c }))}
+                />
+              </Form.Item>
               <Form.Item name="priority" label="Priority" initialValue="Medium">
                 <Select options={['Low', 'Medium', 'High', 'Urgent'].map((p) => ({ value: p, label: p }))} />
               </Form.Item>
@@ -183,7 +267,7 @@ export const ProjectCreationAutomationPage: React.FC = () => {
           </Card>
 
           <Card size="small" title="2. Team & Manager" style={{ marginBottom: 12, borderRadius: 10 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
               <Form.Item name="managerId" label="Project Manager">
                 <Select
                   allowClear
@@ -193,6 +277,24 @@ export const ProjectCreationAutomationPage: React.FC = () => {
                   options={employees
                     .filter((e) => Boolean(e.userId))
                     .map((e) => ({ value: e.userId!, label: e.name }))}
+                />
+              </Form.Item>
+              <Form.Item name="teamLeaderId" label="Team Leader">
+                <Select
+                  allowClear
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="Select team leader"
+                  options={employees.map((e) => ({ value: e.id, label: e.name }))}
+                />
+              </Form.Item>
+              <Form.Item name="assignedTeam" label="Assign Team">
+                <Select
+                  allowClear
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="Select team / department"
+                  options={departments.map((d) => ({ value: d.name, label: d.name }))}
                 />
               </Form.Item>
               <Form.Item name="memberIds" label="Team Members">
@@ -208,14 +310,50 @@ export const ProjectCreationAutomationPage: React.FC = () => {
           </Card>
 
           <Card size="small" title="3. Budget & Payment Details" style={{ marginBottom: 12, borderRadius: 10 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
-              <Form.Item name="projectValue" label="Estimated Value (INR)">
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+              <Form.Item name="projectValue" label="Estimated Value (INR)" initialValue={0}>
                 <InputNumber style={{ width: '100%' }} min={0} />
+              </Form.Item>
+              <Form.Item name="advanceAmount" label="Advance Amount (INR)" initialValue={0}>
+                <InputNumber style={{ width: '100%' }} min={0} />
+              </Form.Item>
+              <Form.Item
+                noStyle
+                shouldUpdate={(prev, curr) =>
+                  prev.projectValue !== curr.projectValue || prev.advanceAmount !== curr.advanceAmount
+                }
+              >
+                {({ getFieldValue }) => {
+                  const total = Number(getFieldValue('projectValue') || 0);
+                  const advance = Number(getFieldValue('advanceAmount') || 0);
+                  const remaining = Math.max(0, total - advance);
+                  return (
+                    <Form.Item label="Remaining Amount (INR)">
+                      <Text strong>₹{remaining.toLocaleString('en-IN')}</Text>
+                    </Form.Item>
+                  );
+                }}
+              </Form.Item>
+              <Form.Item name="paymentTerms" label="Payment Terms" initialValue="Net 30">
+                <Select
+                  options={[
+                    'Net 15',
+                    'Net 30',
+                    'Net 45',
+                    'Net 60',
+                    'Milestone Based',
+                    '50% Advance / 50% Delivery',
+                    '100% Advance',
+                  ].map((t) => ({ value: t, label: t }))}
+                />
               </Form.Item>
               <Form.Item name="paymentStatus" label="Payment Status" initialValue="Pending">
                 <Select options={['Pending', 'Partial', 'Paid'].map((p) => ({ value: p, label: p }))} />
               </Form.Item>
             </div>
+            <Form.Item name="paymentNotes" label="Payment Notes" style={{ marginBottom: 0 }}>
+              <Input placeholder="Optional milestone or billing notes..." />
+            </Form.Item>
           </Card>
 
           <Card size="small" title="4. Project Timeline" style={{ marginBottom: 12, borderRadius: 10 }}>
@@ -242,8 +380,99 @@ export const ProjectCreationAutomationPage: React.FC = () => {
           </Card>
 
           <Card size="small" title="5. Project Scope & Requirements" style={{ marginBottom: 12, borderRadius: 10 }}>
-            <Form.Item name="description" label="Description / Requirements">
-              <Input.TextArea rows={3} />
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
+              <Form.Item name="objectives" label="Project Objectives">
+                <Input.TextArea rows={2} placeholder="What the project aims to achieve..." />
+              </Form.Item>
+              <Form.Item name="scope" label="Project Scope">
+                <Input.TextArea rows={2} placeholder="Detailed explanation of included work..." />
+              </Form.Item>
+            </div>
+            <Form.Item name="description" label="Key Requirements">
+              <Input.TextArea rows={3} placeholder="Detailed client requirements..." />
+            </Form.Item>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
+              <Form.Item name="techStack" label="Technology Stack">
+                <Select
+                  mode="tags"
+                  allowClear
+                  placeholder="Select technologies"
+                  options={[
+                    'React',
+                    'TypeScript',
+                    'Node.js',
+                    'NestJS',
+                    'Next.js',
+                    'PostgreSQL',
+                    'Prisma',
+                    'Redis',
+                    'Python',
+                    'AWS',
+                    'Docker',
+                    'Ant Design',
+                    'Tailwind CSS',
+                  ].map((t) => ({ value: t, label: t }))}
+                />
+              </Form.Item>
+              <Form.Item name="requiredSkills" label="Required Skills">
+                <Select
+                  mode="tags"
+                  allowClear
+                  placeholder="Select required skills"
+                  options={[
+                    'Frontend Development',
+                    'Backend Development',
+                    'Full Stack',
+                    'UI/UX Design',
+                    'Database Design',
+                    'API Integration',
+                    'DevOps',
+                    'QA / Testing',
+                    'Project Management',
+                  ].map((s) => ({ value: s, label: s }))}
+                />
+              </Form.Item>
+            </div>
+            <Form.Item label="Expected Deliverables" style={{ marginBottom: 0 }}>
+              <div style={{ display: 'flex', gap: 8, marginBottom: deliverables.length ? 8 : 0, maxWidth: 520 }}>
+                <Input
+                  value={deliverableInput}
+                  onChange={(e) => setDeliverableInput(e.target.value)}
+                  onPressEnter={(e) => {
+                    e.preventDefault();
+                    const trimmed = deliverableInput.trim();
+                    if (trimmed && !deliverables.includes(trimmed)) {
+                      setDeliverables([...deliverables, trimmed]);
+                      setDeliverableInput('');
+                    }
+                  }}
+                  placeholder="Add deliverable..."
+                />
+                <Button
+                  onClick={() => {
+                    const trimmed = deliverableInput.trim();
+                    if (trimmed && !deliverables.includes(trimmed)) {
+                      setDeliverables([...deliverables, trimmed]);
+                      setDeliverableInput('');
+                    }
+                  }}
+                >
+                  + Add Deliverable
+                </Button>
+              </div>
+              {deliverables.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {deliverables.map((item) => (
+                    <Tag
+                      key={item}
+                      closable
+                      onClose={() => setDeliverables((prev) => prev.filter((d) => d !== item))}
+                    >
+                      {item}
+                    </Tag>
+                  ))}
+                </div>
+              )}
             </Form.Item>
           </Card>
 
@@ -273,13 +502,26 @@ export const ProjectCreationAutomationPage: React.FC = () => {
               title: 'Team',
               render: (_: unknown, r) => {
                 const members = r.projectMembers || [];
-                if (!members.length) return '—';
-                return members.map((m) => `${m.employee.firstName} ${m.employee.lastName}`.trim()).join(', ');
+                const memberNames = members
+                  .map((m) => `${m.employee.firstName} ${m.employee.lastName}`.trim())
+                  .join(', ');
+                if (!r.assignedTeam && !memberNames) return '—';
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    {r.assignedTeam ? <Tag color="geekblue" style={{ width: 'fit-content', margin: 0 }}>{r.assignedTeam}</Tag> : null}
+                    {memberNames ? <span>{memberNames}</span> : null}
+                  </div>
+                );
               },
             },
             {
               title: 'Manager',
               render: (_: unknown, r) => (r.manager ? `${r.manager.firstName} ${r.manager.lastName}`.trim() : '—'),
+            },
+            {
+              title: 'Team Leader',
+              render: (_: unknown, r) =>
+                r.teamLeader ? `${r.teamLeader.firstName} ${r.teamLeader.lastName}`.trim() : '—',
             },
             {
               title: 'Start Date',
