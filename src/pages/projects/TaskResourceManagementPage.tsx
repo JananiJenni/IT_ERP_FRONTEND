@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Alert,
@@ -43,6 +43,10 @@ import {
 import { ResourceAllocationPage } from './ResourceAllocationPage';
 import { safeStorage } from '../../utils/safeStorage';
 import { useAuth } from '../../context/AuthContext';
+import { projectService, type BackendProject } from '../../services/projectService';
+import { taskService } from '../../services/taskService';
+import { milestoneService, type BackendMilestone } from '../../services/milestoneService';
+import apiClient from '../../services/apiClient';
 
 const { Title, Text } = Typography;
 
@@ -87,9 +91,20 @@ interface ItTask {
   comments: TaskComment[];
 }
 
-const ItTaskManagementSection: React.FC<{ externalProjectId?: string; openCreateTrigger?: number }> = ({
+const ItTaskManagementSection: React.FC<{
+  externalProjectId?: string;
+  openCreateTrigger?: number;
+  dbProjects?: BackendProject[];
+  dbTasks?: any[];
+  dbEmployees?: any[];
+  onReload?: () => Promise<void>;
+}> = ({
   externalProjectId,
   openCreateTrigger,
+  dbProjects = [],
+  dbTasks = [],
+  dbEmployees = [],
+  onReload,
 }) => {
   const { user } = useAuth();
   const isEmployee = String(user?.role || '').toUpperCase() === 'EMPLOYEE';
@@ -117,9 +132,46 @@ const ItTaskManagementSection: React.FC<{ externalProjectId?: string; openCreate
     })),
   );
 
+  React.useEffect(() => {
+    const mapped: ItTask[] = (dbTasks || []).map((t: any) => ({
+      id: t.id,
+      projectId: t.projectId,
+      projectName: t.project?.name || dbProjects.find((p) => p.id === t.projectId)?.name || '—',
+      module: t.milestone?.name || '—',
+      title: t.title || '',
+      type: 'Feature',
+      description: t.description || '',
+      priority: (t.priority as TaskPriority) || 'Medium',
+      teamName: (dbProjects.find((p) => p.id === t.projectId) as any)?.assignedTeam || '—',
+      assignee: t.assignedEmployee
+        ? `${t.assignedEmployee.firstName || ''} ${t.assignedEmployee.lastName || ''}`.trim()
+        : 'Unassigned',
+      assigneeEmail: t.assignedEmployee?.email || '',
+      startDate: t.createdAt ? dayjs(t.createdAt).format('YYYY-MM-DD') : '',
+      dueDate: t.dueDate ? dayjs(t.dueDate).format('YYYY-MM-DD') : '',
+      estimatedHours: 8,
+      actualHours: 0,
+      status: t.status === 'Done' ? 'Completed' : (t.status as TaskStatus) || 'To Do',
+      comments: [],
+    }));
+    setTasks(mapped);
+  }, [dbTasks, dbProjects]);
+
   const [viewMode, setViewMode] = useState<'list' | 'kanban'>('list');
   const [searchText, setSearchText] = useState('');
   const [selectedProjectId, setSelectedProjectId] = useState<string>(externalProjectId || opsData.projects[0]?.id || '');
+  const [milestones, setMilestones] = useState<BackendMilestone[]>([]);
+
+  React.useEffect(() => {
+    if (!selectedProjectId) {
+      setMilestones([]);
+      return;
+    }
+    milestoneService
+      .getAll(selectedProjectId)
+      .then((list) => setMilestones(list))
+      .catch(() => setMilestones([]));
+  }, [selectedProjectId]);
   const [form] = Form.useForm();
 
   React.useEffect(() => {
@@ -276,44 +328,39 @@ const ItTaskManagementSection: React.FC<{ externalProjectId?: string; openCreate
     setIsModalOpen(true);
   };
 
-  const handleSaveTask = (values: any) => {
+  const handleSaveTask = async (values: any) => {
     if (values.dueDate && values.startDate && dayjs(values.dueDate).isBefore(dayjs(values.startDate), 'day')) {
       message.error('Due Date must be on or after Start Date.');
       return;
     }
-    const proj = opsData.projects.find((p) => p.id === values.projectId);
-    const team = opsData.teams.find((t) => t.id === proj?.teamId);
-
-    const record: ItTask = {
-      id: values.id,
-      projectId: values.projectId,
-      projectName: proj?.name || '',
-      module: values.module || 'Core Module',
-      title: values.title.trim(),
-      type: values.type,
-      description: values.description || '',
-      priority: values.priority,
-      teamName: proj?.teamName || team?.name || 'Engineering',
-      assignee: values.assignee,
-      assigneeEmail: values.assigneeEmail || getEmployeeInfo(values.assignee)?.email,
-      startDate: values.startDate.format('YYYY-MM-DD'),
-      dueDate: values.dueDate.format('YYYY-MM-DD'),
-      estimatedHours: values.estimatedHours,
-      actualHours: editingTask?.actualHours ?? 0,
-      status: values.status,
-      remarks: values.remarks || '',
-      attachments: taskAttachments,
-      comments: editingTask?.comments || [],
-    };
-
-    if (editingTask) {
-      persistTasks(tasks.map((t) => (t.id === editingTask.id ? record : t)));
-      message.success(`Task ${record.id} updated.`);
-    } else {
-      persistTasks([record, ...tasks]);
-      message.success(`Task ${record.id} created and assigned to ${record.assignee}.`);
+    try {
+      const payload: any = {
+        projectId: values.projectId || selectedProjectId,
+        milestoneId: values.milestoneId || undefined,
+        assignedEmployeeId: values.assignedEmployeeId || undefined,
+        title: values.title,
+        description: values.description || undefined,
+        priority: values.priority || 'Medium',
+        startDate: values.startDate ? dayjs(values.startDate).format('YYYY-MM-DD') : undefined,
+        dueDate: values.dueDate ? dayjs(values.dueDate).format('YYYY-MM-DD') : undefined,
+        module: values.module || undefined,
+        taskType: values.type || undefined,
+        estimatedHours: values.estimatedHours !== undefined ? Number(values.estimatedHours) : undefined,
+        remarks: values.remarks || undefined,
+      };
+      if (editingTask) {
+        await taskService.update(editingTask.id, payload);
+        message.success('Task updated');
+      } else {
+        await taskService.create(payload);
+        message.success('Task created and assigned');
+      }
+      setIsModalOpen(false);
+      await onReload?.();
+    } catch (err: unknown) {
+      const msg = (err as { message?: string })?.message || 'Failed to save task';
+      message.error(Array.isArray(msg) ? msg.join(', ') : msg);
     }
-    setIsModalOpen(false);
   };
 
   const handleAddComment = () => {
@@ -337,7 +384,7 @@ const ItTaskManagementSection: React.FC<{ externalProjectId?: string; openCreate
       {/* Summary Cards */}
       <Row gutter={[14, 14]} style={{ marginBottom: 16 }}>
         {[
-          { label: 'Total Tasks', val: kpis.total, color: '#1D4ED8', iconBg: '#2563EB', bg: 'linear-gradient(135deg, #EFF6FF 0%, #DBEAFE 100%)', border: '#BFDBFE', icon: '✓', trend: '+12%' },
+          { label: 'Total Tasks', val: kpis.total, color: '#1D4ED8', iconBg: '#2563EB', bg: 'linear-gradient(135deg, #EFF6FF 0%, #DBEAFE 100%)', border: '#BFDBFE', icon: '✓' },
           { label: 'In Progress', val: kpis.inProgress, color: '#6D28D9', iconBg: '#7C3AED', bg: 'linear-gradient(135deg, #F5F3FF 0%, #EDE9FE 100%)', border: '#DDD6FE', icon: '◷', trend: '+0%' },
           { label: 'Completed', val: kpis.completed, color: '#047857', iconBg: '#10B981', bg: 'linear-gradient(135deg, #ECFDF5 0%, #D1FAE5 100%)', border: '#A7F3D0', icon: '✔', trend: '+0%' },
           { label: 'Overdue', val: kpis.overdue, color: '#BE123C', iconBg: '#EF4444', bg: 'linear-gradient(135deg, #FFF1F2 0%, #FFE4E6 100%)', border: '#FECDD3', icon: '!', trend: '+60%' },
@@ -412,7 +459,7 @@ const ItTaskManagementSection: React.FC<{ externalProjectId?: string; openCreate
           </Space>
           {!isEmployee && (
             <Space>
-              <Button type="primary" icon={<Plus size={14} />} disabled={!selectedProjectId} onClick={openCreateModal}>
+              <Button type="primary" icon={<Plus size={14} />} disabled={dbProjects.length === 0} onClick={openCreateModal}>
                 Create Task
               </Button>
             </Space>
@@ -586,9 +633,12 @@ const ItTaskManagementSection: React.FC<{ externalProjectId?: string; openCreate
                   placeholder="Select Project"
                   onChange={(val) => {
                     setSelectedProjectId(val);
-                    form.setFieldsValue({ assignee: undefined });
+                    form.setFieldsValue({ assignedEmployeeId: undefined, assigneeEmail: undefined, milestoneId: undefined });
                   }}
-                  options={opsData.projects.map((p) => ({ value: p.id, label: `${p.name} (${p.id})` }))}
+                  options={dbProjects.map((p) => ({
+                    value: p.id,
+                    label: p.code ? `${p.code} - ${p.name}` : p.name,
+                  }))}
                 />
               </Form.Item>
             </Col>
@@ -623,20 +673,32 @@ const ItTaskManagementSection: React.FC<{ externalProjectId?: string; openCreate
                 <Input placeholder="e.g. Authentication Module" />
               </Form.Item>
             </Col>
+            <Col span={24}>
+              <Form.Item label="Milestone" name="milestoneId">
+                <Select
+                  allowClear
+                  placeholder="Optional milestone"
+                  options={milestones.map((m) => ({ value: m.id, label: m.name }))}
+                />
+              </Form.Item>
+            </Col>
           </Row>
 
           <Row gutter={12}>
             <Col span={8}>
-              <Form.Item label="Assigned Employee" name="assignee" rules={[{ required: true, message: 'Select an employee' }]}>
+              <Form.Item label="Assigned Employee" name="assignedEmployeeId" rules={[{ required: true, message: 'Select an employee' }]}>
                 <Select
+                  showSearch
+                  optionFilterProp="label"
                   placeholder="Select Employee"
-                  onChange={(empName) => {
-                    const info = getEmployeeInfo(empName);
-                    if (info) {
-                      form.setFieldsValue({ assigneeEmail: info.email });
-                    }
+                  onChange={(empId) => {
+                    const emp = dbEmployees.find((e) => e.id === empId);
+                    form.setFieldsValue({ assigneeEmail: emp?.email || '' });
                   }}
-                  options={eligibleEmployees.map((e: string) => ({ value: e, label: e }))}
+                  options={dbEmployees.map((e) => ({
+                    value: e.id,
+                    label: `${e.employeeCode} - ${e.firstName} ${e.lastName}`.trim(),
+                  }))}
                 />
               </Form.Item>
             </Col>
@@ -644,9 +706,8 @@ const ItTaskManagementSection: React.FC<{ externalProjectId?: string; openCreate
               <Form.Item
                 label="Employee Email ID"
                 name="assigneeEmail"
-                rules={[{ type: 'email', message: 'Enter a valid email address' }]}
               >
-                <Input placeholder="employee@company.com" />
+                <Input readOnly placeholder="Auto-filled from employee" style={{ background: '#F8FAFC' }} />
               </Form.Item>
             </Col>
             <Col span={8}>
@@ -682,7 +743,10 @@ const ItTaskManagementSection: React.FC<{ externalProjectId?: string; openCreate
             </Col>
             <Col span={6}>
               <Form.Item label="Status" name="status">
-                <Select options={['To Do', 'In Progress', 'Review', 'Completed', 'Blocked'].map((v) => ({ value: v, label: v }))} />
+                <Select
+                  disabled={!!editingTask && !isEmployee}
+                  options={['To Do', 'In Progress', 'Review', 'Completed', 'Blocked'].map((v) => ({ value: v, label: v }))}
+                />
               </Form.Item>
             </Col>
             <Col span={12}>
@@ -707,6 +771,7 @@ const ItTaskManagementSection: React.FC<{ externalProjectId?: string; openCreate
           <div style={{ marginTop: 8 }}>
             <Text strong style={{ display: 'block', marginBottom: 6 }}>Task Attachments &amp; Documents</Text>
             <Upload.Dragger
+              disabled
               multiple
               accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.zip"
               showUploadList={false}
@@ -734,7 +799,7 @@ const ItTaskManagementSection: React.FC<{ externalProjectId?: string; openCreate
               }}
             >
               <p style={{ margin: 0, color: '#2563EB' }}><UploadIcon size={18} /></p>
-              <p style={{ margin: '4px 0 0', fontSize: 12.5, fontWeight: 600 }}>Click or drag files here (PDF, DOC, XLS, PPT, JPG, PNG, ZIP)</p>
+              <p style={{ margin: '4px 0 0', fontSize: 12.5, fontWeight: 600, color: '#94A3B8' }}>Not supported yet</p>
             </Upload.Dragger>
             {taskAttachments.length > 0 && (
               <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -877,37 +942,60 @@ export const TaskResourceManagementPage: React.FC = () => {
   const [assignedProjectId, setAssignedProjectId] = useState<string>(highlightProjectId);
   const [openCreateTrigger, setOpenCreateTrigger] = useState(0);
   const [projSearch, setProjSearch] = useState('');
+  const [projects, setProjects] = useState<BackendProject[]>([]);
+  const [tasks, setTasks] = useState<any[]>([]);
+  const [employees, setEmployees] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
 
-  const opsData = safeStorage.getItem<{ teams: any[]; projects: any[]; tasks: any[] }>('tech_erp_ops_hub_v1', {
-    teams: [],
-    projects: [],
-    tasks: [],
-  });
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [projRes, taskRes, empRes] = await Promise.all([
+        projectService.getAll({ limit: 100 }),
+        isEmployee ? taskService.getMyTasks() : taskService.getAll().catch(() => []),
+        apiClient.get<{ data?: any[] } | any[]>('/employees?limit=200').catch(() => ({ data: [] })),
+      ]);
+      setProjects(projRes.items ?? []);
+      setTasks(Array.isArray(taskRes) ? taskRes : []);
+      const empRaw = empRes.data;
+      setEmployees(Array.isArray(empRaw) ? empRaw : empRaw?.data ?? []);
+    } catch {
+      message.error('Failed to load projects and tasks');
+    } finally {
+      setLoading(false);
+    }
+  }, [isEmployee]);
 
-  const currentUserEmail = (user?.email || '').trim().toLowerCase();
-  const currentUserName = (user?.name || '').trim().toLowerCase();
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   const filteredProjects = useMemo(() => {
     const q = projSearch.trim().toLowerCase();
-    return (opsData.projects || []).filter((p) => {
-      if (isEmployee) {
-        const hasAssignedTask = (opsData.tasks || []).some((t: any) => {
-          if (t.projectId !== p.id) return false;
-          const tEmail = (t.assigneeEmail || '').trim().toLowerCase();
-          const tName = (t.assignee || '').trim().toLowerCase();
-          if (currentUserEmail && tEmail) return tEmail === currentUserEmail;
-          if (currentUserName && tName) return tName === currentUserName;
-          return false;
-        });
-        const isMember =
-          Array.isArray(p.members) &&
-          currentUserName &&
-          p.members.some((m: string) => m.trim().toLowerCase() === currentUserName);
-        if (!hasAssignedTask && !isMember) return false;
-      }
-      return !q || p.name?.toLowerCase().includes(q) || p.id?.toLowerCase().includes(q);
-    });
-  }, [opsData.projects, opsData.tasks, projSearch, isEmployee, currentUserEmail, currentUserName]);
+    return projects
+      .filter((p) => {
+        if (!q) return true;
+        return (
+          p.name?.toLowerCase().includes(q) ||
+          ((p as any).projectId || p.id)?.toLowerCase().includes(q) ||
+          p.client?.name?.toLowerCase().includes(q)
+        );
+      })
+      .map((p) => ({
+        ...p,
+        displayId: (p as any).projectId || p.id.slice(0, 8).toUpperCase(),
+        clientName: p.client?.name || '—',
+        teamName: (p as any).assignedTeam || '—',
+        manager: (p as any).manager
+          ? `${(p as any).manager.firstName || ''} ${(p as any).manager.lastName || ''}`.trim() || '—'
+          : '—',
+        teamLeader: (p as any).teamLeader
+          ? `${(p as any).teamLeader.firstName || ''} ${(p as any).teamLeader.lastName || ''}`.trim() || '—'
+          : '—',
+        startDateFmt: p.startDate ? dayjs(p.startDate).format('DD-MM-YYYY') : '—',
+        endDateFmt: (p as any).endDate ? dayjs((p as any).endDate).format('DD-MM-YYYY') : '—',
+      }));
+  }, [projects, projSearch]);
 
   return (
     <div style={{ padding: '4px 2px 24px' }}>
@@ -943,7 +1031,7 @@ export const TaskResourceManagementPage: React.FC = () => {
             style={{ width: 150 }}
             options={[
               { value: 'ALL', label: 'All Projects' },
-              ...opsData.projects.map((p: any) => ({ value: p.id, label: p.name })),
+              ...projects.map((p) => ({ value: p.id, label: p.name })),
             ]}
             onChange={(val) => {
               if (val !== 'ALL') {
@@ -956,7 +1044,10 @@ export const TaskResourceManagementPage: React.FC = () => {
             style={{ width: 145 }}
             options={[
               { value: 'ALL', label: 'All Teams' },
-              ...opsData.teams.map((t: any) => ({ value: t.id, label: t.name })),
+              ...Array.from(new Set(projects.map((p: any) => p.assignedTeam).filter(Boolean))).map((t) => ({
+                value: t,
+                label: t,
+              })),
             ]}
           />
           <Tag color="green" style={{ padding: '5px 14px', borderRadius: 20, fontWeight: 700, fontSize: 12.5, margin: 0 }}>
@@ -972,7 +1063,7 @@ export const TaskResourceManagementPage: React.FC = () => {
         items={[
           {
             key: 'projects',
-            label: `Projects (${opsData.projects.length})`,
+            label: `Projects (${projects.length})`,
             children: (
               <Card variant="borderless" style={{ borderRadius: 14, border: '1px solid #E2E8F0' }}>
                 <div style={{ marginBottom: 14 }}>
@@ -986,6 +1077,7 @@ export const TaskResourceManagementPage: React.FC = () => {
                 </div>
                 <Table
                   className="deep-purple-table"
+                  loading={loading}
                   rowKey="id"
                   dataSource={filteredProjects}
                   pagination={{ pageSize: 8 }}
@@ -993,12 +1085,12 @@ export const TaskResourceManagementPage: React.FC = () => {
                   columns={[
                     {
                       title: 'Project ID',
-                      dataIndex: 'id',
+                      dataIndex: 'displayId',
                       key: 'id',
-                      render: (id: string) => (
+                      render: (id: string, p: any) => (
                         <Space>
                           <Text strong style={{ color: '#2563EB', whiteSpace: 'nowrap' }}>{id}</Text>
-                          {id === highlightProjectId && <Tag color="green">New</Tag>}
+                          {p.id === highlightProjectId && <Tag color="green">New</Tag>}
                         </Space>
                       ),
                     },
@@ -1007,18 +1099,18 @@ export const TaskResourceManagementPage: React.FC = () => {
                     { title: 'Assigned Team', dataIndex: 'teamName', key: 'teamName', render: (t: string) => <Tag color="blue">{t || '—'}</Tag> },
                     { title: 'Project Manager', dataIndex: 'manager', key: 'manager' },
                     { title: 'Team Leader', dataIndex: 'teamLeader', key: 'teamLeader' },
-                    { title: 'Start Date', dataIndex: 'startDate', key: 'startDate' },
-                    { title: 'End Date', dataIndex: 'endDate', key: 'endDate' },
+                    { title: 'Start Date', dataIndex: 'startDateFmt', key: 'startDate' },
+                    { title: 'End Date', dataIndex: 'endDateFmt', key: 'endDate' },
                     {
                       title: 'Status',
                       dataIndex: 'status',
                       key: 'status',
-                      render: (s: string) => <Tag color={s === 'Completed' ? 'green' : 'blue'}>{s || 'In Progress'}</Tag>,
+                      render: (s: string) => <Tag color={s === 'COMPLETED' ? 'green' : 'blue'}>{s || '—'}</Tag>,
                     },
                     {
                       title: 'Tasks',
                       key: 'taskCount',
-                      render: (_: any, p: any) => (opsData.tasks || []).filter((t: any) => t.projectId === p.id).length,
+                      render: (_: any, p: any) => tasks.filter((t: any) => t.projectId === p.id).length,
                     },
                     ...(!isEmployee
                       ? [
@@ -1049,7 +1141,16 @@ export const TaskResourceManagementPage: React.FC = () => {
           {
             key: 'assignment',
             label: 'Task Assignment',
-            children: <ItTaskManagementSection externalProjectId={assignedProjectId} openCreateTrigger={openCreateTrigger} />,
+            children: (
+              <ItTaskManagementSection
+                externalProjectId={assignedProjectId}
+                openCreateTrigger={openCreateTrigger}
+                dbProjects={projects}
+                dbTasks={tasks}
+                dbEmployees={employees}
+                onReload={loadData}
+              />
+            ),
           },
         ]}
       />

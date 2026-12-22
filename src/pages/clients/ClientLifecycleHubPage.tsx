@@ -1,4 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { clientReportService, type ClientReportResponse } from '../../services/clientReportService';
+import apiClient from '../../services/apiClient';
 import {
   Button,
   Card,
@@ -162,6 +164,42 @@ const formatINR = (v: number) =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(v);
 
 export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = ({ section }) => {
+  const [dbArchivedProjects, setDbArchivedProjects] = useState<any[]>([]);
+  const [editingEnquiryId, setEditingEnquiryId] = useState<string | null>(null);
+  const [dbReport, setDbReport] = useState<ClientReportResponse | null>(null);
+  const [hubLoading, setHubLoading] = useState(false);
+
+  const loadHubData = useCallback(async () => {
+    if (section !== 'archived' && section !== 'reports') return;
+    setHubLoading(true);
+    try {
+      if (section === 'archived') {
+        const res = await apiClient.get<{ items?: any[] }>('/projects?limit=100&status=Archived');
+        setDbArchivedProjects(res.data?.items ?? []);
+      } else if (section === 'reports') {
+        const rep = await clientReportService.getReport();
+        setDbReport(rep);
+      }
+    } catch {
+      message.error('Failed to load data');
+    } finally {
+      setHubLoading(false);
+    }
+  }, [section]);
+
+  useEffect(() => {
+    loadHubData();
+  }, [loadHubData]);
+
+  const handleRestoreProject = async (id: string) => {
+    try {
+      await apiClient.patch(`/projects/${id}/restore`);
+      message.success('Project restored to Active');
+      await loadHubData();
+    } catch {
+      message.error('Failed to restore project');
+    }
+  };
   const notify = useAppNotification();
   const [clients, setClients] = useState<ClientItem[]>([]);
   const [projects, setProjects] = useState<ProjectItem[]>(() => clientStore.getProjects());
@@ -323,6 +361,24 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
     const vals = await form.validateFields();
     const client = clients.find((c) => c.clientId === vals.clientId);
     try {
+      if (editingEnquiryId) {
+        await enquiryService.update(editingEnquiryId, {
+          clientId: vals.clientId || undefined,
+          prospectName: vals.contactPerson || client?.clientName || 'Prospect',
+          email: vals.email || client?.email || undefined,
+          phone: vals.phone || client?.mobileNumber || undefined,
+          subject: vals.title,
+          requirements: vals.requirements,
+          source: vals.source || 'Website',
+          followUpDate: vals.expectedStartDate,
+        });
+        message.success('Enquiry updated');
+        setEditingEnquiryId(null);
+        setModalOpen(false);
+        form.resetFields();
+        await loadEnquiries();
+        return;
+      }
       const created = await enquiryService.create({
         clientId: vals.clientId || undefined,
         prospectName: vals.contactPerson || client?.clientName || 'Prospect',
@@ -555,7 +611,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
             </>
           )}
           {meta.addLabel && (
-            <Button type="primary" icon={<Plus size={15} />} onClick={() => { form.resetFields(); setModalOpen(true); }}>
+            <Button type="primary" icon={<Plus size={15} />} onClick={() => { setEditingEnquiryId(null); form.resetFields(); setModalOpen(true); }}>
               {meta.addLabel}
             </Button>
           )}
@@ -603,6 +659,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
                             key: 'edit',
                             label: 'Edit',
                             onClick: () => {
+                              setEditingEnquiryId((rec as any).backendId || (rec as any).id);
                               form.setFieldsValue({
                                 clientId: rec.clientId,
                                 title: rec.title,
@@ -762,18 +819,35 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
 
       {section === 'archived' && (
         <Card variant='borderless' className="reports-panel-card">
-          {archivedProjects.length ? (
+          {dbArchivedProjects.length ? (
             <Table
-              rowKey="projectId"
-              dataSource={archivedProjects}
+              loading={hubLoading}
+              rowKey="id"
+              dataSource={dbArchivedProjects.filter((p) => {
+                const q = search.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  p.name?.toLowerCase().includes(q) ||
+                  p.id?.toLowerCase().includes(q) ||
+                  p.client?.name?.toLowerCase().includes(q)
+                );
+              })}
               pagination={{ pageSize: 8 }}
               columns={[
-                { title: 'Project ID', dataIndex: 'projectId', key: 'projectId' },
-                { title: 'Project Name', dataIndex: 'projectName', key: 'projectName' },
-                { title: 'Client', dataIndex: 'clientName', key: 'clientName' },
-                { title: 'Value', dataIndex: 'projectValue', key: 'projectValue', render: (v: number) => formatINR(v) },
-                { title: 'Status', dataIndex: 'projectStatus', key: 'projectStatus', render: (s: string) => <Tag color="green">{s}</Tag> },
-                { title: 'Payment', dataIndex: 'paymentStatus', key: 'paymentStatus', render: (s: string) => <Tag color={s === 'Paid' ? 'green' : 'orange'}>{s}</Tag> },
+                { title: 'Project ID', dataIndex: 'id', key: 'id', render: (id: string) => id.slice(0, 8).toUpperCase() },
+                { title: 'Project Name', dataIndex: 'name', key: 'name' },
+                { title: 'Client', dataIndex: ['client', 'name'], key: 'clientName', render: (v: string) => v || '—' },
+                { title: 'Value', dataIndex: 'projectValue', key: 'projectValue', render: (v: number) => formatINR(Number(v || 0)) },
+                { title: 'Status', dataIndex: 'status', key: 'status', render: (s: string) => <Tag color="default">{s}</Tag> },
+                {
+                  title: 'Actions',
+                  key: 'actions',
+                  render: (_: any, r: any) => (
+                    <Button size="small" type="primary" onClick={() => handleRestoreProject(r.id)}>
+                      Restore
+                    </Button>
+                  ),
+                },
               ]}
             />
           ) : (
@@ -785,22 +859,28 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
       {section === 'reports' && (
         <Space direction="vertical" size="large" style={{ width: '100%' }}>
           <Row gutter={[14, 14]}>
-            <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Total Clients</Text><Title level={3}>{clients.length}</Title></Card></Col>
-            <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Total Enquiries</Text><Title level={3}>{enquiries.length}</Title></Card></Col>
-            <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Active Projects</Text><Title level={3}>{projects.length}</Title></Card></Col>
-            <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Payments Recorded</Text><Title level={3} style={{ color: '#16a34a' }}>{formatINR(payments.reduce((s, p) => s + p.amountReceived, 0))}</Title></Card></Col>
+            <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Total Clients</Text><Title level={3}>{dbReport?.summary.totalClients ?? 0}</Title></Card></Col>
+            <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Total Project Value</Text><Title level={3}>{formatINR(dbReport?.summary.totalProjectValue ?? 0)}</Title></Card></Col>
+            <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Total Invoiced</Text><Title level={3}>{formatINR(dbReport?.summary.totalInvoiced ?? 0)}</Title></Card></Col>
+            <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Payments Recorded</Text><Title level={3} style={{ color: '#16a34a' }}>{formatINR(dbReport?.summary.totalPaid ?? 0)}</Title></Card></Col>
           </Row>
           <Card title="Client-wise Revenue & Project Summary" variant='borderless' className="reports-panel-card">
             <Table
-              rowKey="projectId"
-              dataSource={projects}
+              loading={hubLoading}
+              rowKey="clientId"
+              dataSource={(dbReport?.rows ?? []).filter((r) => {
+                const q = search.trim().toLowerCase();
+                if (!q) return true;
+                return r.clientName.toLowerCase().includes(q);
+              })}
               pagination={{ pageSize: 8 }}
               columns={[
-                { title: 'Project', dataIndex: 'projectName', key: 'projectName' },
                 { title: 'Client', dataIndex: 'clientName', key: 'clientName' },
-                { title: 'Value', dataIndex: 'projectValue', key: 'projectValue', render: (v: number) => formatINR(v) },
-                { title: 'Project Status', dataIndex: 'projectStatus', key: 'projectStatus', render: (s: string) => <Tag color="blue">{s}</Tag> },
-                { title: 'Payment Status', dataIndex: 'paymentStatus', key: 'paymentStatus', render: (s: string) => <Tag color={s === 'Paid' ? 'green' : 'orange'}>{s}</Tag> },
+                { title: 'Projects', dataIndex: 'projectsCount', key: 'projectsCount' },
+                { title: 'Project Value', dataIndex: 'projectValue', key: 'projectValue', render: (v: number) => formatINR(v) },
+                { title: 'Invoiced', dataIndex: 'invoicedAmount', key: 'invoicedAmount', render: (v: number) => formatINR(v) },
+                { title: 'Paid', dataIndex: 'paidAmount', key: 'paidAmount', render: (v: number) => <Text style={{ color: '#16a34a' }}>{formatINR(v)}</Text> },
+                { title: 'Pending', dataIndex: 'pendingAmount', key: 'pendingAmount', render: (v: number) => <Text style={{ color: v > 0 ? '#dc2626' : '#16a34a' }}>{formatINR(v)}</Text> },
               ]}
             />
           </Card>

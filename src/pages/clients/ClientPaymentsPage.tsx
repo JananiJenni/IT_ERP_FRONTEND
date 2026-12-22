@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Card,
   Table,
@@ -17,24 +17,71 @@ import {
   Drawer,
   Space,
   Divider,
-  message,
+  Popconfirm,
+  App,
 } from 'antd';
 import { Plus, Search, Eye, Download, Upload as UploadIcon, Trash2, Printer } from 'lucide-react';
 import dayjs from 'dayjs';
-import { clientStore, THEME, type ClientPaymentItem } from './clientStore';
+import { jsPDF } from 'jspdf';
+import {
+  clientPaymentService,
+  type ClientPaymentRecord,
+} from '../../services/clientPaymentService';
+import {
+  clientInvoiceService,
+  type ClientInvoiceRecord,
+} from '../../services/clientInvoiceService';
+import { clientService } from '../../services/clientService';
+import { projectService, type BackendProject } from '../../services/projectService';
 import { useAuth } from '../../context/AuthContext';
+import { THEME } from './clientStore';
+
+type ClientOption = { id: string; name: string };
 
 const { Title, Text } = Typography;
 
 export const ClientPaymentsPage: React.FC = () => {
+  const { message } = App.useApp();
   const { user } = useAuth();
-  const clients = clientStore.getClients();
-  const invoices = (clientStore as any).getInvoices ? (clientStore as any).getInvoices() : [];
-  const [projects, setProjects] = useState(() => clientStore.getProjects());
-  const [payments, setPayments] = useState<ClientPaymentItem[]>(() => clientStore.getPayments());
+  const isProjectManager =
+    String(user?.role || '')
+      .trim()
+      .toUpperCase()
+      .replace(/\s+/g, '_') === 'PROJECT_MANAGER';
+  const [clients, setClients] = useState<ClientOption[]>([]);
+  const [projects, setProjects] = useState<BackendProject[]>([]);
+  const [invoices, setInvoices] = useState<ClientInvoiceRecord[]>([]);
+  const [payments, setPayments] = useState<ClientPaymentRecord[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
-  const [viewingPayment, setViewingPayment] = useState<ClientPaymentItem | null>(null);
-  const [receiptPayment, setReceiptPayment] = useState<ClientPaymentItem | null>(null);
+  const [viewingPayment, setViewingPayment] = useState<ClientPaymentRecord | null>(null);
+  const [receiptPayment, setReceiptPayment] = useState<ClientPaymentRecord | null>(null);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [payRes, clientRes, projRes, invRes] = await Promise.all([
+        clientPaymentService.getAll(),
+        clientService.getAll({ limit: 100 }),
+        projectService.getAll({ limit: 100 }),
+        clientInvoiceService.getAll().catch(() => []),
+      ]);
+      setPayments(payRes);
+      setClients(clientRes.items ?? []);
+      setProjects(projRes.items ?? []);
+      setInvoices(invRes);
+    } catch (err: unknown) {
+      const msg = (err as { message?: string })?.message || 'Failed to load client payments';
+      message.error(msg);
+    } finally {
+      setLoading(false);
+    }
+  }, [message]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   const [searchText, setSearchText] = useState('');
   const [methodFilter, setMethodFilter] = useState('ALL');
@@ -54,29 +101,16 @@ export const ClientPaymentsPage: React.FC = () => {
     return projects.filter((p) => p.clientId === watchedClientId);
   }, [projects, watchedClientId]);
 
-  const filteredProjectInvoices = useMemo(() => {
-    return invoices.filter(
-      (inv: any) =>
-        (!watchedClientId || inv.clientId === watchedClientId) &&
-        (!watchedProjectId || inv.projectId === watchedProjectId),
-    );
-  }, [invoices, watchedClientId, watchedProjectId]);
-
   const selectedProject = useMemo(
-    () => projects.find((p) => p.projectId === watchedProjectId),
+    () => projects.find((p) => p.id === watchedProjectId),
     [projects, watchedProjectId],
   );
 
-  const selectedInvoice = useMemo(
-    () => invoices.find((inv: any) => inv.invoiceNumber === watchedInvoiceNo),
-    [invoices, watchedInvoiceNo],
-  );
-
-  const invoiceTotal = selectedInvoice?.totalAmount ?? selectedProject?.projectValue ?? 0;
+  const invoiceTotal = Number((selectedProject as any)?.projectValue ?? 0);
   const previouslyPaid = useMemo(() => {
     if (!watchedProjectId) return 0;
     return payments
-      .filter((pay) => pay.projectId === watchedProjectId)
+      .filter((pay) => pay.projectId === watchedProjectId && pay.status !== 'Cancelled')
       .reduce((s, pay) => s + pay.amountReceived, 0);
   }, [payments, watchedProjectId]);
 
@@ -84,10 +118,11 @@ export const ClientPaymentsPage: React.FC = () => {
   const remainingBalance = Math.max(0, outstandingBalance - Number(watchedAmount || 0) - Number(watchedAdvance || 0));
 
   const stats = useMemo(() => {
-    const totalValue = projects.reduce((s, p) => s + p.projectValue, 0);
-    const totalReceived = payments.reduce((s, p) => s + p.amountReceived, 0);
+    const totalValue = projects.reduce((s, p) => s + Number((p as any).projectValue ?? 0), 0);
+    const activePayments = payments.filter((p) => p.status !== 'Cancelled');
+    const totalReceived = activePayments.reduce((s, p) => s + p.amountReceived, 0);
     const outstanding = Math.max(0, totalValue - totalReceived);
-    return { totalValue, totalReceived, outstanding, count: payments.length };
+    return { totalValue, totalReceived, outstanding, count: activePayments.length };
   }, [projects, payments]);
 
   const filteredPayments = useMemo(() => {
@@ -108,22 +143,48 @@ export const ClientPaymentsPage: React.FC = () => {
     });
   }, [payments, searchText, methodFilter, statusFilter]);
 
-  const buildReceiptHtml = (r: ClientPaymentItem) =>
+  const buildReceiptHtml = (r: ClientPaymentRecord) =>
     `<!doctype html><html><head><title>Payment Receipt ${r.paymentId}</title><style>body{font-family:sans-serif;padding:32px;color:#0f172a}h2{color:#1d4ed8;margin-bottom:4px}.box{border:1px solid #cbd5e1;border-radius:10px;padding:18px;margin-top:16px}.row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #f1f5f9}</style></head><body><h2>IT ERP SOLUTIONS — PAYMENT RECEIPT</h2><div>Receipt ID: <strong>${r.paymentId}</strong> | Date: ${r.paymentDate}</div><div class="box"><div class="row"><span>Client</span><strong>${r.clientName}</strong></div><div class="row"><span>Project</span><strong>${r.projectName}</strong></div><div class="row"><span>Payment Method</span><strong>${r.paymentMethod}</strong></div><div class="row"><span>Reference / UTR</span><strong>${r.referenceNumber || '—'}</strong></div><div class="row"><span>Amount Paid</span><strong>₹${r.amountReceived.toLocaleString('en-IN')}</strong></div><div class="row"><span>Status</span><strong>${r.status}</strong></div></div></body></html>`;
 
-  const handleDownloadReceipt = (r: ClientPaymentItem) => {
-    const html = buildReceiptHtml(r);
-    const blob = new Blob([html], { type: 'text/html;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `receipt-${r.paymentId}.html`;
-    a.click();
-    URL.revokeObjectURL(url);
-    message.success(`Downloaded receipt for ${r.paymentId}`);
+  const handleDownloadReceipt = (r: ClientPaymentRecord) => {
+    const doc = new jsPDF();
+    doc.setFontSize(16);
+    doc.setTextColor(29, 78, 216);
+    doc.text('IT ERP SOLUTIONS — PAYMENT RECEIPT', 14, 22);
+
+    doc.setFontSize(11);
+    doc.setTextColor(15, 23, 42);
+    doc.text(`Receipt ID: ${r.paymentId}`, 14, 34);
+    doc.text(`Date: ${r.paymentDate}`, 140, 34);
+
+    doc.setDrawColor(203, 213, 225);
+    doc.line(14, 40, 196, 40);
+
+    const rows: Array<[string, string]> = [
+      ['Client', r.clientName],
+      ['Project', r.projectName],
+      ['Payment Method', r.paymentMethod],
+      ['Reference / UTR', r.referenceNumber || '—'],
+      ['Amount Paid', `Rs. ${Number(r.amountReceived).toLocaleString('en-IN')}`],
+      ['Status', r.status],
+    ];
+
+    let y = 52;
+    for (const [label, value] of rows) {
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(100, 116, 139);
+      doc.text(label, 14, y);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(15, 23, 42);
+      doc.text(value, 80, y);
+      y += 12;
+    }
+
+    doc.save(`receipt-${r.paymentId}.pdf`);
+    message.success(`Downloaded PDF receipt for ${r.paymentId}`);
   };
 
-  const handlePrintReceipt = (r: ClientPaymentItem) => {
+  const handlePrintReceipt = (r: ClientPaymentRecord) => {
     const printWin = window.open('', '_blank', 'width=800,height=600');
     if (!printWin) {
       message.error('Please allow pop-ups to print the receipt.');
@@ -135,7 +196,7 @@ export const ClientPaymentsPage: React.FC = () => {
     printWin.print();
   };
 
-  const handleSavePayment = (values: any) => {
+  const handleSavePayment = async (values: any) => {
     if (!selectedProject) {
       message.error('Please select a valid project.');
       return;
@@ -150,40 +211,41 @@ export const ClientPaymentsPage: React.FC = () => {
       return;
     }
 
-    const newPaid = previouslyPaid + totalPaymentNow;
-    const nextStatus: 'Paid' | 'Partially Paid' = newPaid >= invoiceTotal ? 'Paid' : 'Partially Paid';
+    setSaving(true);
+    try {
+      const created = await clientPaymentService.create({
+        clientId: selectedProject.clientId || '',
+        projectId: selectedProject.id,
+        invoiceId: values.invoiceId || undefined,
+        amountReceived: Number(values.amountReceived || 0),
+        advanceAmount: Number(values.advanceAmount || 0),
+        paymentDate: values.paymentDate ? values.paymentDate.format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'),
+        paymentMethod: values.paymentMethod,
+        referenceNumber: values.chequeNumber || values.referenceNumber || undefined,
+        remarks: values.remarks || undefined,
+      });
+      message.success(`Recorded ${created.paymentId} for ₹${created.amountReceived.toLocaleString('en-IN')}`);
+      setModalOpen(false);
+      form.resetFields();
+      setProofFile(null);
+      await loadData();
+    } catch (err: unknown) {
+      const msg = (err as { message?: string })?.message || 'Failed to record payment';
+      message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+    } finally {
+      setSaving(false);
+    }
+  };
 
-    const newPayment: ClientPaymentItem = {
-      paymentId: `PAY-${String(payments.length + 1).padStart(4, '0')}`,
-      clientId: selectedProject.clientId,
-      clientName: selectedProject.clientName,
-      projectId: selectedProject.projectId,
-      projectName: selectedProject.projectName,
-      projectValue: invoiceTotal,
-      amountReceived: totalPaymentNow,
-      paymentDate: values.paymentDate ? values.paymentDate.format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'),
-      paymentMethod: values.paymentMethod,
-      referenceNumber: values.chequeNumber || values.referenceNumber || '',
-      status: nextStatus,
-      remarks: values.remarks,
-    };
-
-    const nextPayments = [newPayment, ...payments];
-    clientStore.savePayments(nextPayments);
-    setPayments(nextPayments);
-
-    const nextProjects = projects.map((p) =>
-      p.projectId === selectedProject.projectId
-        ? { ...p, paymentStatus: nextStatus }
-        : p,
-    );
-    clientStore.saveProjects(nextProjects);
-    setProjects(nextProjects);
-
-    message.success(`Recorded ${newPayment.paymentId} for ₹${values.amountReceived.toLocaleString('en-IN')}`);
-    setModalOpen(false);
-    form.resetFields();
-    setProofFile(null);
+  const handleCancelPayment = async (id: string) => {
+    try {
+      await clientPaymentService.cancel(id);
+      message.success('Payment cancelled');
+      await loadData();
+    } catch (err: unknown) {
+      const msg = (err as { message?: string })?.message || 'Failed to cancel payment';
+      message.error(msg);
+    }
   };
 
   return (
@@ -200,12 +262,13 @@ export const ClientPaymentsPage: React.FC = () => {
         <Button
           type="primary"
           icon={<Plus size={15} />}
+          disabled={isProjectManager}
           onClick={() => {
             form.resetFields();
             setProofFile(null);
             setModalOpen(true);
           }}
-          style={{ background: THEME.blue, borderColor: THEME.blue, borderRadius: 8, fontWeight: 700, height: 38 }}
+          style={{ background: '#2563EB', borderColor: '#2563EB', borderRadius: 8, fontWeight: 700, height: 38 }}
         >
           Record Payment
         </Button>
@@ -276,21 +339,27 @@ export const ClientPaymentsPage: React.FC = () => {
             {
               title: 'Already Paid',
               key: 'alreadyPaid',
-              render: (_: any, r: ClientPaymentItem) => {
-                const totalPaid = payments
-                  .filter((p) => p.projectId === r.projectId)
+              render: (_: any, r: ClientPaymentRecord) => {
+                const idx = payments.findIndex((x) => x.id === r.id);
+                const priorPayments = idx >= 0 ? payments.slice(idx + 1) : [];
+                const alreadyPaid = priorPayments
+                  .filter((p) => p.projectId === r.projectId && p.status !== 'Cancelled')
                   .reduce((s, p) => s + p.amountReceived, 0);
-                return <Text strong style={{ color: '#1D4ED8' }}>₹{totalPaid.toLocaleString('en-IN')}</Text>;
+                return <Text strong style={{ color: '#1D4ED8' }}>₹{alreadyPaid.toLocaleString('en-IN')}</Text>;
               },
             },
             {
               title: 'Remaining Balance',
               key: 'remainingBalance',
-              render: (_: any, r: ClientPaymentItem) => {
-                const totalPaid = payments
-                  .filter((p) => p.projectId === r.projectId)
+              render: (_: any, r: ClientPaymentRecord) => {
+                const idx = payments.findIndex((x) => x.id === r.id);
+                const priorPayments = idx >= 0 ? payments.slice(idx + 1) : [];
+                const alreadyPaid = priorPayments
+                  .filter((p) => p.projectId === r.projectId && p.status !== 'Cancelled')
                   .reduce((s, p) => s + p.amountReceived, 0);
-                const rem = Math.max(0, Number(r.projectValue || 0) - totalPaid);
+                const paidIncludingCurrent =
+                  alreadyPaid + (r.status !== 'Cancelled' ? r.amountReceived : 0);
+                const rem = Math.max(0, Number(r.projectValue || 0) - paidIncludingCurrent);
                 return (
                   <Text strong style={{ color: rem > 0 ? '#DC2626' : '#059669' }}>
                     ₹{rem.toLocaleString('en-IN')}
@@ -300,11 +369,11 @@ export const ClientPaymentsPage: React.FC = () => {
             },
             { title: 'Method', dataIndex: 'paymentMethod', key: 'paymentMethod', render: (m) => <Tag color="blue">{m}</Tag> },
             { title: 'Reference / UTR', dataIndex: 'referenceNumber', key: 'referenceNumber', render: (r) => r || '—' },
-            { title: 'Status', dataIndex: 'status', key: 'status', render: (s) => <Tag color={s === 'Paid' ? 'green' : 'orange'}>{s}</Tag> },
+            { title: 'Status', dataIndex: 'status', key: 'status', render: (s) => <Tag color={s === 'Paid' ? 'green' : s === 'Cancelled' ? 'default' : 'orange'}>{s}</Tag> },
             {
               title: 'Actions',
               key: 'actions',
-              render: (_: any, r: ClientPaymentItem) => (
+              render: (_: any, r: ClientPaymentRecord) => (
                 <Space size={6}>
                   <Button size="small" icon={<Eye size={13} />} onClick={() => setViewingPayment(r)}>
                     View
@@ -312,6 +381,16 @@ export const ClientPaymentsPage: React.FC = () => {
                   <Button size="small" type="primary" icon={<Download size={13} />} onClick={() => setReceiptPayment(r)}>
                     Receipt
                   </Button>
+                  {r.status !== 'Cancelled' && (
+                    <Popconfirm
+                      title="Cancel this payment?"
+                      description="The payment will be marked as Cancelled and excluded from totals."
+                      onConfirm={() => handleCancelPayment(r.id)}
+                      okText="Cancel Payment"
+                    >
+                      <Button size="small" danger icon={<Trash2 size={13} />} />
+                    </Popconfirm>
+                  )}
                 </Space>
               ),
             },
@@ -337,7 +416,7 @@ export const ClientPaymentsPage: React.FC = () => {
                   showSearch
                   placeholder="Select Client"
                   onChange={() => form.setFieldsValue({ projectId: undefined, invoiceNumber: undefined })}
-                  options={clients.map((c) => ({ value: c.clientId, label: c.clientName }))}
+                  options={clients.map((c) => ({ value: c.id, label: c.name }))}
                 />
               </Form.Item>
             </Col>
@@ -347,20 +426,32 @@ export const ClientPaymentsPage: React.FC = () => {
                   showSearch
                   placeholder="Select Project"
                   onChange={() => form.setFieldsValue({ invoiceNumber: undefined })}
-                  options={filteredClientProjects.map((p) => ({ value: p.projectId, label: p.projectName }))}
+                  options={filteredClientProjects.map((p) => ({ value: p.id, label: p.name }))}
                 />
               </Form.Item>
             </Col>
-            {filteredProjectInvoices.length > 0 && (
+            {invoices.some(
+              (inv) =>
+                inv.recordStatus !== 'Cancelled' &&
+                (!watchedClientId || inv.clientId === watchedClientId) &&
+                (!watchedProjectId || inv.projectId === watchedProjectId),
+            ) && (
               <Col span={24}>
-                <Form.Item label="Invoice Number (Optional)" name="invoiceNumber">
+                <Form.Item label="Invoice (Optional)" name="invoiceId">
                   <Select
                     allowClear
                     placeholder="Select Invoice"
-                    options={filteredProjectInvoices.map((inv: any) => ({
-                      value: inv.invoiceNumber,
-                      label: `${inv.invoiceNumber} — ₹${(inv.totalAmount || 0).toLocaleString('en-IN')}`,
-                    }))}
+                    options={invoices
+                      .filter(
+                        (inv) =>
+                          inv.recordStatus !== 'Cancelled' &&
+                          (!watchedClientId || inv.clientId === watchedClientId) &&
+                          (!watchedProjectId || inv.projectId === watchedProjectId),
+                      )
+                      .map((inv) => ({
+                        value: inv.id,
+                        label: `${inv.invoiceNumber} — Total ₹${inv.totalAmount.toLocaleString('en-IN')} (Pending ₹${inv.pendingAmount.toLocaleString('en-IN')})`,
+                      }))}
                   />
                 </Form.Item>
               </Col>
