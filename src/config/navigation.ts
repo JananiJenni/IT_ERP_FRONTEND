@@ -166,7 +166,7 @@ export const SIDEBAR_NAVIGATION_CONFIG: NavSectionConfig[] = [
       { key: 'project-dashboard', label: 'Project Dashboard', route: '/app/projects', icon: LayoutDashboard, permissionKey: 'clients.projects' },
       { key: 'project-create', label: 'Create Project', route: '/app/projects/create', icon: FileText, permissionKey: 'clients.projects' },
       { key: 'hr-tasks', label: 'Task Management', route: '/app/hr/tasks', icon: CheckSquare, permissionKey: 'hr.employees' },
-      { key: 'project-tracking', label: 'Project Tracking', route: '/app/clients/tracking', icon: TrendingUp, permissionKey: 'clients.projects' },
+      { key: 'project-tracking', label: 'Project Tracking', route: '/app/projects/tracking', icon: TrendingUp, permissionKey: 'clients.projects' },
       { key: 'project-milestones', label: 'Project Milestones', route: '/app/projects/milestones', icon: Target, permissionKey: 'clients.projects' },
       { key: 'resource-allocation', label: 'Resource Allocation', route: '/app/projects/resources', icon: Users, permissionKey: 'clients.projects' },
     ],
