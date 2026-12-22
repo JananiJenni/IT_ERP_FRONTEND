@@ -1,144 +1,184 @@
-import React, { useState } from 'react';
-import { safeStorage } from '../../utils/safeStorage';
-import { Card, Table, Button, Input, Select, Modal, Form, DatePicker, InputNumber, Tag, Progress, Space, Typography, Alert, Row, Col } from 'antd';
-import { Plus, Search, Eye, Edit } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { App, Card, Table, Button, Input, Select, Modal, Form, DatePicker, Tag, Progress, Space, Typography, Alert, Row, Col, Popconfirm } from 'antd';
+import { Plus, Search, Eye, Edit, Trash2 } from 'lucide-react';
 import dayjs from 'dayjs';
 import { colors } from '../../theme/colors';
+import { milestoneService, type BackendMilestone } from '../../services/milestoneService';
+import { projectService, type BackendProject } from '../../services/projectService';
 
 const { Title, Text } = Typography;
 
-export type MilestoneStatus = 'Not Started' | 'In Progress' | 'Completed' | 'Delayed';
+export type MilestoneStatus = 'Not Started' | 'In Progress' | 'Completed';
 
-export interface ProjectMilestoneRecord {
-  id: string;
-  milestoneName: string;
-  projectName: string;
-  description: string;
-  startDate: string;
-  dueDate: string;
-  completionStatus: MilestoneStatus;
-  progress: number;
-}
-
-const statusColor: Record<MilestoneStatus, string> = {
+const statusColor: Record<string, string> = {
   'Not Started': 'default',
   'In Progress': 'blue',
   Completed: 'green',
-  Delayed: 'red',
 };
 
-const INITIAL_MILESTONES: ProjectMilestoneRecord[] = [
-  {
-    id: 'MS-101',
-    milestoneName: 'API Security & OAuth2 Gateway',
-    projectName: 'Core Banking API Gateway',
-    description: 'Token rotation, rate limiting, and RBAC middleware.',
-    startDate: '2026-12-01',
-    dueDate: '2026-12-20',
-    completionStatus: 'In Progress',
-    progress: 65,
-  },
-  {
-    id: 'MS-102',
-    milestoneName: 'Real-Time Telemetry Dashboard',
-    projectName: 'Patient Telemetry Portal',
-    description: 'Live vitals stream and alert thresholds.',
-    startDate: '2026-12-03',
-    dueDate: '2026-12-28',
-    completionStatus: 'In Progress',
-    progress: 40,
-  },
-  {
-    id: 'MS-103',
-    milestoneName: 'Database Schema & Migration',
-    projectName: 'Cloud ERP Migration',
-    description: 'PostgreSQL schema cutover and verification.',
-    startDate: '2026-11-15',
-    dueDate: '2026-12-05',
-    completionStatus: 'Completed',
-    progress: 100,
-  },
-  {
-    id: 'MS-104',
-    milestoneName: 'UAT & Production Cutover',
-    projectName: 'Core Banking API Gateway',
-    description: 'End-to-end load testing and production release.',
-    startDate: '2026-12-21',
-    dueDate: '2027-01-05',
-    completionStatus: 'Not Started',
-    progress: 0,
-  },
-];
-
 export const ProjectMilestonesPage: React.FC = () => {
-  const [milestones, setMilestones] = useState<ProjectMilestoneRecord[]>(INITIAL_MILESTONES);
-  const [searchText, setSearchText] = useState('');
+  const { message } = App.useApp();
+  const [milestones, setMilestones] = useState<BackendMilestone[]>([]);
+  const [projects, setProjects] = useState<BackendProject[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [viewing, setViewing] = useState<BackendMilestone | null>(null);
+  const [editing, setEditing] = useState<BackendMilestone | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
-  const [editing, setEditing] = useState<ProjectMilestoneRecord | null>(null);
-  const [viewing, setViewing] = useState<ProjectMilestoneRecord | null>(null);
   const [form] = Form.useForm();
 
-  const filtered = milestones.filter((m) => {
-    const matchesSearch =
-      m.milestoneName.toLowerCase().includes(searchText.toLowerCase()) ||
-      m.projectName.toLowerCase().includes(searchText.toLowerCase());
-    const matchesStatus = statusFilter === 'ALL' || m.completionStatus === statusFilter;
-    return matchesSearch && matchesStatus;
-  });
+  const loadData = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [msRes, projRes] = await Promise.all([
+        milestoneService.getAll(),
+        projectService.getAll({ limit: 100 }),
+      ]);
+      setMilestones(msRes);
+      setProjects(projRes.items || []);
+    } catch {
+      setError('Failed to load milestones');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadData();
+  }, []);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return milestones.filter((m) => {
+      const matchesSearch =
+        !q ||
+        m.name.toLowerCase().includes(q) ||
+        (m.project?.name || '').toLowerCase().includes(q) ||
+        (m.description || '').toLowerCase().includes(q);
+      const matchesStatus = statusFilter === 'ALL' || m.status === statusFilter;
+      return matchesSearch && matchesStatus;
+    });
+  }, [milestones, search, statusFilter]);
+
+  const totalCount = milestones.length;
+  const inProgressCount = milestones.filter((m) => m.status === 'In Progress').length;
+  const completedCount = milestones.filter((m) => m.status === 'Completed').length;
+  const overdueCount = milestones.filter(
+    (m) => m.status !== 'Completed' && dayjs(m.dueDate).isBefore(dayjs(), 'day'),
+  ).length;
+
+  const getProgress = (m: BackendMilestone) => {
+    const list = m.tasks || [];
+    if (!list.length) return 0;
+    const done = list.filter((t) => t.status === 'Done').length;
+    return Math.round((done / list.length) * 100);
+  };
+
+  const handleDelete = async (id: string) => {
+    try {
+      await milestoneService.remove(id);
+      message.success('Milestone deleted');
+      await loadData();
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message ||
+        (err as { message?: string })?.message ||
+        'Failed to delete milestone';
+      message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+    }
+  };
 
   const openCreate = () => {
     setEditing(null);
     form.resetFields();
-    form.setFieldsValue({ completionStatus: 'Not Started', progress: 0 });
+    form.setFieldsValue({ status: 'Not Started' });
     setModalOpen(true);
   };
 
-  const openEdit = (record: ProjectMilestoneRecord) => {
+  const openEdit = (record: BackendMilestone) => {
     setEditing(record);
     form.setFieldsValue({
-      ...record,
-      startDate: record.startDate ? dayjs(record.startDate) : undefined,
+      projectId: record.projectId,
+      name: record.name,
+      description: record.description || '',
       dueDate: record.dueDate ? dayjs(record.dueDate) : undefined,
+      status: record.status,
     });
     setModalOpen(true);
   };
 
-  const handleSave = (values: any) => {
-    const formatted: ProjectMilestoneRecord = {
-      ...values,
-      id: editing ? editing.id : `MS-${String(milestones.length + 1).padStart(4, '0')}`,
-      startDate: values.startDate ? values.startDate.format('YYYY-MM-DD') : '',
-      dueDate: values.dueDate ? values.dueDate.format('YYYY-MM-DD') : '',
-    };
-    if (editing) {
-      setMilestones((prev) => prev.map((m) => (m.id === editing.id ? formatted : m)));
-    } else {
-      setMilestones((prev) => [...prev, formatted]);
+  const handleSave = async (values: {
+    projectId: string;
+    name: string;
+    description?: string;
+    dueDate: dayjs.Dayjs;
+    status?: string;
+  }) => {
+    setSaving(true);
+    try {
+      if (editing) {
+        await milestoneService.update(editing.id, {
+          name: values.name,
+          description: values.description,
+          dueDate: values.dueDate.format('YYYY-MM-DD'),
+          status: values.status,
+        });
+        message.success('Milestone updated');
+      } else {
+        await milestoneService.create({
+          projectId: values.projectId,
+          name: values.name,
+          description: values.description,
+          dueDate: values.dueDate.format('YYYY-MM-DD'),
+          status: values.status || 'Not Started',
+        });
+        message.success('Milestone created');
+      }
+      setModalOpen(false);
+      await loadData();
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message ||
+        'Failed to save milestone';
+      message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+    } finally {
+      setSaving(false);
     }
-    setModalOpen(false);
   };
 
   return (
-    <div style={{ padding: 24, background: colors.canvasBg, minHeight: '100%' }}>
+    <div style={{ padding: 24 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
         <div>
-          <Title level={3} style={{ margin: 0, color: colors.primaryText }}>Project Milestones</Title>
-          <Text style={{ color: colors.secondaryText }}>Track internal project milestones, timelines, and upcoming deadlines</Text>
+          <Title level={3} style={{ margin: 0, color: colors.navy }}>Project Milestones</Title>
+          <Text type="secondary">Track project milestones, due dates, and completion progress</Text>
         </div>
         <Button type="primary" icon={<Plus size={16} />} onClick={openCreate}>
           Add Milestone
         </Button>
       </div>
 
-      <Card style={{ borderRadius: colors.borderRadiusCard, border: `1px solid ${colors.cardBorder}` }}>
+      {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
+
+      <Row gutter={[16, 16]} style={{ marginBottom: 20 }}>
+        <Col xs={12} md={6}><Card style={{ borderRadius: 12 }}><Text type="secondary">Total Milestones</Text><Title level={3} style={{ margin: 0 }}>{totalCount}</Title></Card></Col>
+        <Col xs={12} md={6}><Card style={{ borderRadius: 12 }}><Text type="secondary">In Progress</Text><Title level={3} style={{ margin: 0, color: '#2563EB' }}>{inProgressCount}</Title></Card></Col>
+        <Col xs={12} md={6}><Card style={{ borderRadius: 12 }}><Text type="secondary">Completed</Text><Title level={3} style={{ margin: 0, color: '#16A34A' }}>{completedCount}</Title></Card></Col>
+        <Col xs={12} md={6}><Card style={{ borderRadius: 12 }}><Text type="secondary">Overdue</Text><Title level={3} style={{ margin: 0, color: '#DC2626' }}>{overdueCount}</Title></Card></Col>
+      </Row>
+
+      <Card style={{ borderRadius: 14 }}>
         <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
           <Col xs={24} sm={12} md={8}>
             <Input
-              prefix={<Search size={15} color={colors.secondaryText} />}
+              prefix={<Search size={15} />}
               placeholder="Search milestone or project..."
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
               allowClear
             />
           </Col>
@@ -148,39 +188,50 @@ export const ProjectMilestonesPage: React.FC = () => {
               <Select.Option value="Not Started">Not Started</Select.Option>
               <Select.Option value="In Progress">In Progress</Select.Option>
               <Select.Option value="Completed">Completed</Select.Option>
-              <Select.Option value="Delayed">Delayed</Select.Option>
             </Select>
           </Col>
         </Row>
 
         <Table
+          loading={loading}
           dataSource={filtered}
           rowKey="id"
           pagination={{ pageSize: 10 }}
+          locale={{ emptyText: 'No milestones found' }}
           columns={[
-            { title: 'Milestone Name', dataIndex: 'milestoneName', key: 'milestoneName' },
-            { title: 'Project Name', dataIndex: 'projectName', key: 'projectName' },
-            { title: 'Start Date', dataIndex: 'startDate', key: 'startDate' },
-            { title: 'Due Date', dataIndex: 'dueDate', key: 'dueDate' },
+            { title: 'Milestone', dataIndex: 'name', render: (v: string) => <Text strong>{v}</Text> },
+            { title: 'Project', render: (_: unknown, r) => r.project?.name || '—' },
             {
-              title: 'Progress',
-              dataIndex: 'progress',
-              key: 'progress',
-              render: (val: number) => <Progress percent={val || 0} strokeColor={colors.primary} size="small" />,
+              title: 'Due Date',
+              dataIndex: 'dueDate',
+              render: (d: string, r) => {
+                const isOverdue = r.status !== 'Completed' && dayjs(d).isBefore(dayjs(), 'day');
+                return (
+                  <span>
+                    {dayjs(d).format('DD-MM-YYYY')}{' '}
+                    {isOverdue && <Tag color="red">Overdue</Tag>}
+                  </span>
+                );
+              },
             },
             {
-              title: 'Completion Status',
-              dataIndex: 'completionStatus',
-              key: 'completionStatus',
-              render: (s: MilestoneStatus) => <Tag color={statusColor[s]}>{s}</Tag>,
+              title: 'Progress',
+              render: (_: unknown, r) => <Progress percent={getProgress(r)} size="small" />,
+            },
+            {
+              title: 'Status',
+              dataIndex: 'status',
+              render: (s: string) => <Tag color={statusColor[s] || 'default'}>{s}</Tag>,
             },
             {
               title: 'Actions',
-              key: 'actions',
-              render: (_, record) => (
+              render: (_: unknown, r) => (
                 <Space>
-                  <Button type="text" size="small" icon={<Eye size={15} />} onClick={() => setViewing(record)} />
-                  <Button type="text" size="small" icon={<Edit size={15} />} onClick={() => openEdit(record)} />
+                  <Button size="small" icon={<Eye size={14} />} onClick={() => setViewing(r)} />
+                  <Button size="small" icon={<Edit size={14} />} onClick={() => openEdit(r)} />
+                  <Popconfirm title="Delete this milestone?" onConfirm={() => handleDelete(r.id)}>
+                    <Button size="small" danger icon={<Trash2 size={14} />} />
+                  </Popconfirm>
                 </Space>
               ),
             },
@@ -189,112 +240,53 @@ export const ProjectMilestonesPage: React.FC = () => {
       </Card>
 
       <Modal
-        title={editing ? 'Edit Milestone' : 'Add Project Milestone'}
+        title={editing ? 'Edit Milestone' : 'Add Milestone'}
         open={modalOpen}
+        confirmLoading={saving}
         onCancel={() => setModalOpen(false)}
         onOk={() => form.submit()}
-        okText={editing ? 'Update' : 'Save'}
       >
         <Form form={form} layout="vertical" onFinish={handleSave}>
-          <Form.Item name="milestoneName" label="Milestone Name" rules={[{ required: true, message: 'Enter milestone name' }]}>
-            <Input placeholder="e.g. Phase 1 API Integration" />
+          <Form.Item name="projectId" label="Project" rules={[{ required: true }]}>
+            <Select
+              disabled={!!editing}
+              options={projects.map((p) => ({ value: p.id, label: `${p.code || ''} ${p.name}`.trim() }))}
+            />
           </Form.Item>
-          <Form.Item name="projectName" label="Project Name" rules={[{ required: true, message: 'Enter project name' }]}>
-            <Input placeholder="e.g. Cloud ERP Migration" />
+          <Form.Item name="name" label="Milestone Name" rules={[{ required: true }]}>
+            <Input />
+          </Form.Item>
+          <Form.Item name="dueDate" label="Due Date" rules={[{ required: true }]}>
+            <DatePicker style={{ width: '100%' }} format="DD-MM-YYYY" />
+          </Form.Item>
+          <Form.Item name="status" label="Status" initialValue="Not Started">
+            <Select
+              options={[
+                { value: 'Not Started', label: 'Not Started' },
+                { value: 'In Progress', label: 'In Progress' },
+                { value: 'Completed', label: 'Completed' },
+              ]}
+            />
           </Form.Item>
           <Form.Item name="description" label="Description">
-            <Input.TextArea rows={2} placeholder="Milestone deliverables" />
+            <Input.TextArea rows={2} />
           </Form.Item>
-          <Row gutter={12}>
-            <Col span={12}>
-              <Form.Item name="startDate" label="Start Date" rules={[{ required: true }]}>
-                <DatePicker style={{ width: '100%' }} />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item name="dueDate" label="Due Date" rules={[{ required: true }]}>
-                <DatePicker style={{ width: '100%' }} />
-              </Form.Item>
-            </Col>
-          </Row>
-          <Row gutter={12}>
-            <Col span={12}>
-              <Form.Item name="completionStatus" label="Completion Status">
-                <Select
-                  options={[
-                    { value: 'Not Started', label: 'Not Started' },
-                    { value: 'In Progress', label: 'In Progress' },
-                    { value: 'Completed', label: 'Completed' },
-                    { value: 'Delayed', label: 'Delayed' },
-                  ]}
-                />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item name="progress" label="Progress (%)">
-                <InputNumber min={0} max={100} style={{ width: '100%' }} />
-              </Form.Item>
-            </Col>
-          </Row>
         </Form>
       </Modal>
 
       <Modal
-        title="Milestone Details"
+        title={viewing ? `Milestone – ${viewing.name}` : 'Milestone Details'}
         open={!!viewing}
         onCancel={() => setViewing(null)}
-        footer={<Button type="primary" onClick={() => setViewing(null)}>Close</Button>}
-        width={540}
+        footer={null}
       >
         {viewing && (
-          <div style={{ paddingTop: 6 }}>
-            <div
-              style={{
-                background: 'linear-gradient(135deg, #0F295C 0%, #1D4ED8 100%)',
-                color: '#FFFFFF',
-                borderRadius: 14,
-                padding: '16px 18px',
-                marginBottom: 14,
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                <Tag color="cyan" style={{ margin: 0, fontWeight: 700 }}>{viewing.id}</Tag>
-                <Tag color={statusColor[viewing.completionStatus]} style={{ margin: 0, fontWeight: 700 }}>
-                  {viewing.completionStatus}
-                </Tag>
-              </div>
-              <div style={{ fontSize: 16, fontWeight: 800 }}>{viewing.milestoneName}</div>
-              <div style={{ fontSize: 12.5, opacity: 0.85, marginTop: 2 }}>{viewing.projectName}</div>
-            </div>
-
-            <Row gutter={12} style={{ marginBottom: 14 }}>
-              <Col span={12}>
-                <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 10, padding: '10px 12px' }}>
-                  <div style={{ fontSize: 11, color: '#64748B' }}>Start Date</div>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{viewing.startDate}</div>
-                </div>
-              </Col>
-              <Col span={12}>
-                <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 10, padding: '10px 12px' }}>
-                  <div style={{ fontSize: 11, color: '#64748B' }}>Due Date</div>
-                  <div style={{ fontWeight: 700, color: '#0F172A' }}>{viewing.dueDate}</div>
-                </div>
-              </Col>
-            </Row>
-
-            <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 10, padding: '10px 12px', marginBottom: 14 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 4 }}>
-                <span style={{ color: '#64748B', fontWeight: 600 }}>Completion Progress</span>
-                <strong style={{ color: '#2563EB' }}>{viewing.progress}%</strong>
-              </div>
-              <Progress percent={viewing.progress} showInfo={false} strokeColor="#2563EB" />
-            </div>
-
-            <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 10, padding: '10px 12px' }}>
-              <div style={{ fontSize: 11, color: '#64748B', marginBottom: 4 }}>Description</div>
-              <div style={{ fontSize: 13, color: '#0F172A' }}>{viewing.description || '—'}</div>
-            </div>
-          </div>
+          <Space direction="vertical" style={{ width: '100%' }}>
+            <Text><strong>Project:</strong> {viewing.project?.name || '—'}</Text>
+            <Text><strong>Due Date:</strong> {dayjs(viewing.dueDate).format('DD-MM-YYYY')}</Text>
+            <Text><strong>Status:</strong> {viewing.status}</Text>
+            <Text><strong>Description:</strong> {viewing.description || '—'}</Text>
+          </Space>
         )}
       </Modal>
     </div>

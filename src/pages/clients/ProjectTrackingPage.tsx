@@ -283,22 +283,10 @@ export const ProjectTrackingPage: React.FC = () => {
                     {
                       title: 'Status',
                       dataIndex: 'status',
-                      render: (s: string, r) => (
-                        <Select
-                          size="small"
-                          value={s}
-                          style={{ width: 130 }}
-                          onChange={async (val) => {
-                            try {
-                              await taskService.update(r.id, { status: val });
-                              message.success('Task status updated');
-                              await loadData();
-                            } catch {
-                              message.error('Failed to update task status');
-                            }
-                          }}
-                          options={['To Do', 'In Progress', 'Review', 'Done'].map((st) => ({ value: st, label: st }))}
-                        />
+                      render: (s: string) => (
+                        <Tag color={s === 'Done' ? 'green' : s === 'In Progress' ? 'blue' : s === 'Review' ? 'orange' : 'default'}>
+                          {s}
+                        </Tag>
                       ),
                     },
                     {
@@ -431,7 +419,7 @@ export const ProjectTrackingPage: React.FC = () => {
             <DatePicker style={{ width: '100%' }} format="DD-MM-YYYY" />
           </Form.Item>
           <Form.Item name="status" label="Status" initialValue="To Do">
-            <Select options={['To Do', 'In Progress', 'Review', 'Done'].map((s) => ({ value: s, label: s }))} />
+            <Select disabled={!!editingTask} options={['To Do', 'In Progress', 'Review', 'Done'].map((s) => ({ value: s, label: s }))} />
           </Form.Item>
         </Form>
       </Modal>

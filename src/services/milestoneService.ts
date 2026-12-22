@@ -56,4 +56,8 @@ export const milestoneService = {
     const res = await apiClient.patch<BackendMilestone>(`/milestones/${id}`, payload);
     return res.data;
   },
+
+  async remove(id: string): Promise<void> {
+    await apiClient.delete(`/milestones/${id}`);
+  },
 };

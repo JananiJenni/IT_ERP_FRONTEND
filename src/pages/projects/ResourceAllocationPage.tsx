@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Card,
   Table,
@@ -17,125 +17,28 @@ import {
   Col,
   Tabs,
   Drawer,
-  message,
+  Popconfirm,
+  App,
 } from 'antd';
 import { Plus, Search, Edit, Eye, UserCheck, Users, AlertTriangle, IndianRupee } from 'lucide-react';
 import dayjs from 'dayjs';
-import { clientStore } from '../clients/clientStore';
+import {
+  resourceAllocationService,
+  type AvailabilityStatus,
+  type ResourceAllocationRecord,
+} from '../../services/resourceAllocationService';
+import { projectService, type BackendProject } from '../../services/projectService';
+import { milestoneService, type BackendMilestone } from '../../services/milestoneService';
+import apiClient from '../../services/apiClient';
 
 const { Title, Text } = Typography;
 
-export type AvailabilityStatus =
-  | 'Available'
-  | 'Partially Allocated'
-  | 'Fully Allocated'
-  | 'Overallocated'
-  | 'On Leave'
-  | 'Unavailable';
-
-export interface ResourceAllocationRecord {
+interface EmployeeOption {
   id: string;
-  employeeId: string;
-  employeeName: string;
-  department: string;
-  designation?: string;
-  clientName: string;
-  projectId: string;
-  projectName: string;
-  projectManager: string;
-  assignedRole: string;
-  milestone: string;
-  allocationType: 'Full-time' | 'Part-time' | 'Temporary';
-  allocationPercentage: number;
-  startDate: string;
-  endDate: string;
-  hoursPerDay: number;
-  estimatedHours: number;
-  hourlyCost: number;
-  resourceCost: number;
-  availabilityStatus: AvailabilityStatus;
-}
-
-const STORAGE_KEY = 'erp_it_resource_allocations_v1';
-
-const DEFAULT_ALLOCATIONS: ResourceAllocationRecord[] = [
-  {
-    id: 'ALC-101',
-    employeeId: 'EMP-101',
-    employeeName: 'Arun Kumar',
-    department: 'Platform Engineering',
-    designation: 'Tech Lead',
-    clientName: 'Freshworks Technologies',
-    projectId: 'OP-101',
-    projectName: 'Core Banking API Gateway',
-    projectManager: 'Arun Kumar',
-    assignedRole: 'Backend Architect',
-    milestone: 'API Security & OAuth2',
-    allocationType: 'Full-time',
-    allocationPercentage: 80,
-    startDate: '2026-12-01',
-    endDate: '2026-12-31',
-    availabilityStatus: 'Partially Allocated',
-    hoursPerDay: 6.5,
-    estimatedHours: 140,
-    hourlyCost: 600,
-    resourceCost: 85000,
-  },
-  {
-    id: 'ALC-102',
-    employeeId: 'EMP-102',
-    employeeName: 'Vikram Seth',
-    department: 'Platform Engineering',
-    designation: 'Senior Developer',
-    clientName: 'Zoho Corp India',
-    projectId: 'OP-102',
-    projectName: 'Patient Telemetry Portal',
-    projectManager: 'Priya Sharma',
-    assignedRole: 'Full-Stack Developer',
-    milestone: 'Dashboard & Real-time Streams',
-    allocationType: 'Full-time',
-    allocationPercentage: 100,
-    startDate: '2026-12-01',
-    endDate: '2027-01-15',
-    availabilityStatus: 'Fully Allocated',
-    hoursPerDay: 8,
-    estimatedHours: 160,
-    hourlyCost: 470,
-    resourceCost: 75000,
-  },
-  {
-    id: 'ALC-103',
-    employeeId: 'EMP-103',
-    employeeName: 'Divya Menon',
-    department: 'Product & UI/UX',
-    designation: 'UI/UX Designer',
-    clientName: 'Freshworks Technologies',
-    projectId: 'OP-101',
-    projectName: 'Core Banking API Gateway',
-    projectManager: 'Arun Kumar',
-    assignedRole: 'UI/UX Lead',
-    milestone: 'Developer Portal UI',
-    allocationType: 'Part-time',
-    allocationPercentage: 50,
-    startDate: '2026-12-05',
-    endDate: '2026-12-28',
-    availabilityStatus: 'Partially Allocated',
-    hoursPerDay: 4,
-    estimatedHours: 80,
-    hourlyCost: 560,
-    resourceCost: 45000,
-  },
-];
-
-function readAllocations(): ResourceAllocationRecord[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_ALLOCATIONS;
-    const parsed = JSON.parse(raw) as ResourceAllocationRecord[];
-    return parsed.length > 0 ? parsed : DEFAULT_ALLOCATIONS;
-  } catch {
-    return DEFAULT_ALLOCATIONS;
-  }
+  employeeCode: string;
+  firstName: string;
+  lastName: string;
+  department?: { name: string } | null;
 }
 
 const availabilityColor: Record<AvailabilityStatus, string> = {
@@ -145,6 +48,7 @@ const availabilityColor: Record<AvailabilityStatus, string> = {
   Overallocated: 'red',
   'On Leave': 'gold',
   Unavailable: 'default',
+  Released: 'default',
 };
 
 const THEME_PURPLE = {
@@ -157,39 +61,66 @@ const THEME_PURPLE = {
 };
 
 export const ResourceAllocationPage: React.FC = () => {
-  const [allocations, setAllocations] = useState<ResourceAllocationRecord[]>(() => readAllocations());
-  const projects = clientStore.getProjects();
-  const milestones = clientStore.getMilestones();
+  const { message } = App.useApp();
+  const [allocations, setAllocations] = useState<ResourceAllocationRecord[]>([]);
+  const [projects, setProjects] = useState<BackendProject[]>([]);
+  const [employees, setEmployees] = useState<EmployeeOption[]>([]);
+  const [milestones, setMilestones] = useState<BackendMilestone[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const [searchText, setSearchText] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<ResourceAllocationRecord | null>(null);
   const [viewing, setViewing] = useState<ResourceAllocationRecord | null>(null);
+  const [selectedProjectId, setSelectedProjectId] = useState<string | undefined>(undefined);
   const [form] = Form.useForm();
 
-  const persist = (next: ResourceAllocationRecord[]) => {
-    setAllocations(next);
+  const loadData = useCallback(async () => {
+    setLoading(true);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // ignore storage errors
+      const [allocRes, projRes, empRes, msRes] = await Promise.all([
+        resourceAllocationService.getAll(),
+        projectService.getAll({ limit: 100 }),
+        apiClient.get<{ data?: EmployeeOption[] } | EmployeeOption[]>('/employees?limit=200'),
+        milestoneService.getAll(),
+      ]);
+      setAllocations(allocRes);
+      setProjects(projRes.items ?? []);
+      const empRaw = empRes.data;
+      setEmployees(Array.isArray(empRaw) ? empRaw : empRaw?.data ?? []);
+      setMilestones(msRes);
+    } catch (err: unknown) {
+      const msg = (err as { message?: string })?.message || 'Failed to load resource allocations';
+      message.error(msg);
+    } finally {
+      setLoading(false);
     }
-  };
+  }, [message]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const activeAllocations = useMemo(
+    () => allocations.filter((a) => a.status !== 'Released'),
+    [allocations],
+  );
 
   const stats = useMemo(() => {
-    const uniqueEmps = new Set(allocations.map((a) => a.employeeId)).size;
-    const partial = allocations.filter((a) => a.availabilityStatus === 'Partially Allocated').length;
-    const full = allocations.filter((a) => a.availabilityStatus === 'Fully Allocated').length;
-    const over = allocations.filter((a) => a.availabilityStatus === 'Overallocated').length;
-    const totalCost = allocations.reduce((s, a) => s + (a.resourceCost || 0), 0);
+    const uniqueEmps = new Set(activeAllocations.map((a) => a.employeeId)).size;
+    const partial = activeAllocations.filter((a) => a.availabilityStatus === 'Partially Allocated').length;
+    const full = activeAllocations.filter((a) => a.availabilityStatus === 'Fully Allocated').length;
+    const over = activeAllocations.filter((a) => a.availabilityStatus === 'Overallocated').length;
+    const totalCost = activeAllocations.reduce((s, a) => s + (a.resourceCost || 0), 0);
     return { uniqueEmps, partial, full, over, totalCost, activeProjects: projects.length };
-  }, [allocations, projects.length]);
+  }, [activeAllocations, projects.length]);
 
   const filtered = allocations.filter((a) => {
     const matchesSearch =
       a.employeeName.toLowerCase().includes(searchText.toLowerCase()) ||
-      a.employeeId.toLowerCase().includes(searchText.toLowerCase()) ||
+      a.employeeCode.toLowerCase().includes(searchText.toLowerCase()) ||
       a.projectName.toLowerCase().includes(searchText.toLowerCase());
     const matchesStatus = statusFilter === 'ALL' || a.availabilityStatus === statusFilter;
     return matchesSearch && matchesStatus;
@@ -197,9 +128,9 @@ export const ResourceAllocationPage: React.FC = () => {
 
   const openCreate = () => {
     setEditing(null);
+    setSelectedProjectId(undefined);
     form.resetFields();
     form.setFieldsValue({
-      id: `RA-${String(allocations.length + 1).padStart(4, '0')}`,
       allocationType: 'Full-time',
       allocationPercentage: 50,
       hoursPerDay: 8,
@@ -210,61 +141,91 @@ export const ResourceAllocationPage: React.FC = () => {
 
   const openEdit = (record: ResourceAllocationRecord) => {
     setEditing(record);
+    setSelectedProjectId(record.projectId);
     form.setFieldsValue({
-      ...record,
+      employeeId: record.employeeId,
+      department: record.department,
+      projectId: record.projectId,
+      clientName: record.clientName,
+      milestoneName: record.milestone || undefined,
+      assignedRole: record.assignedRole,
+      allocationType: record.allocationType,
+      allocationPercentage: record.allocationPercentage,
       startDate: record.startDate ? dayjs(record.startDate) : undefined,
       endDate: record.endDate ? dayjs(record.endDate) : undefined,
+      hoursPerDay: record.hoursPerDay,
+      hourlyCost: record.hourlyCost,
     });
     setModalOpen(true);
   };
 
-  const handleSave = (values: any) => {
-    const proj = projects.find((p) => p.projectId === values.projectId);
-    const start = values.startDate ? values.startDate : dayjs();
-    const end = values.endDate ? values.endDate : dayjs().add(30, 'day');
-    const days = Math.max(1, end.diff(start, 'day') + 1);
-    const estimatedHours = Math.round(days * (values.hoursPerDay || 8) * ((values.allocationPercentage || 100) / 100));
-    const resourceCost = estimatedHours * (values.hourlyCost || 0);
-
-    const existingPct = allocations
-      .filter((a) => a.employeeId === values.employeeId && a.id !== editing?.id)
-      .reduce((s, a) => s + a.allocationPercentage, 0);
-    const totalPct = existingPct + (values.allocationPercentage || 0);
-
-    if (totalPct > 100) {
-      message.warning(`Warning: Total allocation for ${values.employeeName} is ${totalPct}% (Overallocated)`);
-    }
-
-    const availabilityStatus: AvailabilityStatus =
-      totalPct > 100 ? 'Overallocated' : totalPct === 100 ? 'Fully Allocated' : 'Partially Allocated';
-
-    const formatted: ResourceAllocationRecord = {
-      ...values,
-      id: editing ? editing.id : `RA-${String(allocations.length + 1).padStart(4, '0')}`,
-      clientName: proj?.clientName ?? values.clientName ?? '',
-      projectName: proj?.projectName ?? values.projectName ?? '',
-      projectManager: proj?.projectManager ?? values.projectManager ?? '',
-      startDate: start.format('YYYY-MM-DD'),
-      endDate: end.format('YYYY-MM-DD'),
-      estimatedHours,
-      resourceCost,
-      availabilityStatus,
-    };
-
-    if (editing) {
-      persist(allocations.map((a) => (a.id === editing.id ? formatted : a)));
-      message.success('Allocation updated');
-    } else {
-      persist([formatted, ...allocations]);
-      message.success('Resource allocated');
-    }
-    setModalOpen(false);
+  const handleEmployeeChange = (empId: string) => {
+    const emp = employees.find((e) => e.id === empId);
+    form.setFieldValue('department', emp?.department?.name || '—');
   };
 
-  const handleRelease = (id: string) => {
-    persist(allocations.filter((a) => a.id !== id));
-    message.success('Resource released');
+  const handleProjectChange = (projId: string) => {
+    setSelectedProjectId(projId);
+    const proj = projects.find((p) => p.id === projId);
+    form.setFieldValue('clientName', proj?.client?.name || '—');
+    form.setFieldValue('milestoneName', undefined);
   };
+
+  const handleSave = async (values: any) => {
+    if (values.endDate && values.startDate && values.endDate.isBefore(values.startDate, 'day')) {
+      message.error('End date must be on or after start date');
+      return;
+    }
+    setSaving(true);
+    try {
+      const payload = {
+        employeeId: values.employeeId,
+        projectId: values.projectId,
+        milestoneName: values.milestoneName || undefined,
+        assignedRole: values.assignedRole,
+        allocationType: values.allocationType,
+        allocationPercentage: Number(values.allocationPercentage),
+        startDate: values.startDate.format('YYYY-MM-DD'),
+        endDate: values.endDate.format('YYYY-MM-DD'),
+        hoursPerDay: Number(values.hoursPerDay ?? 8),
+        hourlyCost: Number(values.hourlyCost ?? 0),
+      };
+
+      if (editing) {
+        await resourceAllocationService.update(editing.id, payload);
+        message.success('Allocation updated');
+      } else {
+        await resourceAllocationService.create(payload);
+        message.success('Resource allocated');
+      }
+      setModalOpen(false);
+      await loadData();
+    } catch (err: unknown) {
+      const msg = (err as { message?: string })?.message || 'Failed to save allocation';
+      message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRelease = async (id: string) => {
+    try {
+      await resourceAllocationService.release(id);
+      message.success('Resource released');
+      await loadData();
+    } catch (err: unknown) {
+      const msg = (err as { message?: string })?.message || 'Failed to release resource';
+      message.error(msg);
+    }
+  };
+
+  const projectMilestones = useMemo(
+    () =>
+      selectedProjectId
+        ? milestones.filter((m) => m.projectId === selectedProjectId)
+        : milestones,
+    [milestones, selectedProjectId],
+  );
 
   return (
     <div style={{ padding: 24, background: THEME_PURPLE.bg, minHeight: '100%' }}>
@@ -336,20 +297,22 @@ export const ResourceAllocationPage: React.FC = () => {
                         <Select.Option value="Partially Allocated">Partially Allocated</Select.Option>
                         <Select.Option value="Fully Allocated">Fully Allocated</Select.Option>
                         <Select.Option value="Overallocated">Overallocated</Select.Option>
+                        <Select.Option value="Released">Released</Select.Option>
                       </Select>
                     </Col>
                   </Row>
 
                   <Table
                     className="deep-purple-table"
+                    loading={loading}
                     dataSource={filtered}
                     rowKey="id"
                     scroll={{ x: 'max-content' }}
                     pagination={{ pageSize: 10 }}
                     columns={[
-                      { title: 'Allocation ID', dataIndex: 'id' },
+                      { title: 'Allocation ID', dataIndex: 'id', render: (id: string) => id.slice(0, 8).toUpperCase() },
                       { title: 'Employee Name', dataIndex: 'employeeName' },
-                      { title: 'Employee ID', dataIndex: 'employeeId' },
+                      { title: 'Employee ID', dataIndex: 'employeeCode' },
                       { title: 'Department', dataIndex: 'department' },
                       { title: 'Client', dataIndex: 'clientName' },
                       { title: 'Project', dataIndex: 'projectName' },
@@ -372,8 +335,19 @@ export const ResourceAllocationPage: React.FC = () => {
                         render: (_, record) => (
                           <Space>
                             <Button type="text" size="small" icon={<Eye size={15} />} onClick={() => setViewing(record)} />
-                            <Button type="text" size="small" icon={<Edit size={15} />} onClick={() => openEdit(record)} />
-                            <Button type="link" size="small" danger onClick={() => handleRelease(record.id)}>Release</Button>
+                            {record.status !== 'Released' && (
+                              <>
+                                <Button type="text" size="small" icon={<Edit size={15} />} onClick={() => openEdit(record)} />
+                                <Popconfirm
+                                  title="Release this resource?"
+                                  description="The record will be marked as Released and excluded from active capacity."
+                                  onConfirm={() => handleRelease(record.id)}
+                                  okText="Release"
+                                >
+                                  <Button type="link" size="small" danger>Release</Button>
+                                </Popconfirm>
+                              </>
+                            )}
                           </Space>
                         ),
                       },
@@ -388,11 +362,12 @@ export const ResourceAllocationPage: React.FC = () => {
               children: (
                 <Table
                   className="deep-purple-table"
+                  loading={loading}
                   dataSource={Array.from(
-                    allocations.reduce((map, a) => {
-                      const cur = map.get(a.employeeName) || {
+                    activeAllocations.reduce((map, a) => {
+                      const cur = map.get(a.employeeId) || {
                         employeeName: a.employeeName,
-                        employeeId: a.employeeId,
+                        employeeCode: a.employeeCode,
                         department: a.department,
                         projects: [] as string[],
                         totalPct: 0,
@@ -401,13 +376,13 @@ export const ResourceAllocationPage: React.FC = () => {
                       if (!cur.projects.includes(a.projectName)) cur.projects.push(a.projectName);
                       cur.totalPct += a.allocationPercentage || 0;
                       cur.totalCost += a.resourceCost || 0;
-                      map.set(a.employeeName, cur);
+                      map.set(a.employeeId, cur);
                       return map;
                     }, new Map<string, any>()).values(),
                   )}
-                  rowKey="employeeName"
+                  rowKey="employeeCode"
                   columns={[
-                    { title: 'Emp ID', dataIndex: 'employeeId', render: (v: string) => <Text strong style={{ color: '#2563EB' }}>{v}</Text> },
+                    { title: 'Emp ID', dataIndex: 'employeeCode', render: (v: string) => <Text strong style={{ color: '#2563EB' }}>{v}</Text> },
                     { title: 'Employee', dataIndex: 'employeeName', render: (v: string) => <strong>{v}</strong> },
                     { title: 'Department', dataIndex: 'department' },
                     {
@@ -445,41 +420,99 @@ export const ResourceAllocationPage: React.FC = () => {
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         onOk={() => form.submit()}
+        confirmLoading={saving}
         width={720}
       >
         <Form form={form} layout="vertical" onFinish={handleSave}>
           <Row gutter={12}>
-            <Col span={8}><Form.Item name="id" label="Allocation ID"><Input disabled /></Form.Item></Col>
             <Col span={8}>
-              <Form.Item name="projectId" label="Select Project" rules={[{ required: true }]}>
-                <Select options={projects.map((p) => ({ value: p.projectId, label: p.projectName }))} />
+              <Form.Item name="employeeId" label="Employee" rules={[{ required: true, message: 'Select an employee' }]}>
+                <Select
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="Select employee"
+                  onChange={handleEmployeeChange}
+                  options={employees.map((e) => ({
+                    value: e.id,
+                    label: `${e.employeeCode} - ${e.firstName} ${e.lastName}`.trim(),
+                  }))}
+                />
               </Form.Item>
             </Col>
             <Col span={8}>
-              <Form.Item name="milestone" label="Project Milestone">
-                <Select allowClear options={milestones.map((m) => ({ value: m.milestoneName, label: m.milestoneName }))} />
+              <Form.Item name="department" label="Department">
+                <Input disabled placeholder="Auto-filled from employee" />
               </Form.Item>
             </Col>
-            <Col span={8}><Form.Item name="employeeId" label="Employee ID" rules={[{ required: true }]}><Input placeholder="EMP-001" /></Form.Item></Col>
-            <Col span={8}><Form.Item name="employeeName" label="Employee Name" rules={[{ required: true }]}><Input placeholder="Arun Kumar" /></Form.Item></Col>
-            <Col span={8}><Form.Item name="department" label="Department" initialValue="Engineering"><Input /></Form.Item></Col>
-            <Col span={8}><Form.Item name="assignedRole" label="Assigned Role" initialValue="Developer"><Input /></Form.Item></Col>
+            <Col span={8}>
+              <Form.Item name="projectId" label="Select Project" rules={[{ required: true, message: 'Select a project' }]}>
+                <Select
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="Select project"
+                  onChange={handleProjectChange}
+                  options={projects.map((p) => ({
+                    value: p.id,
+                    label: p.name,
+                  }))}
+                />
+              </Form.Item>
+            </Col>
+            <Col span={8}>
+              <Form.Item name="clientName" label="Client">
+                <Input disabled placeholder="Auto-filled from project" />
+              </Form.Item>
+            </Col>
+            <Col span={8}>
+              <Form.Item name="milestoneName" label="Project Milestone">
+                <Select
+                  allowClear
+                  placeholder="Optional milestone"
+                  options={projectMilestones.map((m) => ({ value: m.name, label: m.name }))}
+                />
+              </Form.Item>
+            </Col>
+            <Col span={8}>
+              <Form.Item name="assignedRole" label="Assigned Role" rules={[{ required: true, message: 'Enter role' }]} initialValue="Developer">
+                <Input />
+              </Form.Item>
+            </Col>
             <Col span={8}>
               <Form.Item name="allocationType" label="Allocation Type">
                 <Select options={[{ value: 'Full-time', label: 'Full-time' }, { value: 'Part-time', label: 'Part-time' }, { value: 'Temporary', label: 'Temporary' }]} />
               </Form.Item>
             </Col>
-            <Col span={8}><Form.Item name="allocationPercentage" label="Allocation (%)" rules={[{ required: true }]}><InputNumber min={5} max={150} style={{ width: '100%' }} /></Form.Item></Col>
-            <Col span={8}><Form.Item name="startDate" label="Start Date" rules={[{ required: true }]}><DatePicker style={{ width: '100%' }} /></Form.Item></Col>
-            <Col span={8}><Form.Item name="endDate" label="End Date" rules={[{ required: true }]}><DatePicker style={{ width: '100%' }} /></Form.Item></Col>
-            <Col span={4}><Form.Item name="hoursPerDay" label="Hrs/Day"><InputNumber min={1} max={16} style={{ width: '100%' }} /></Form.Item></Col>
-            <Col span={4}><Form.Item name="hourlyCost" label="₹/Hr"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col span={8}>
+              <Form.Item name="allocationPercentage" label="Allocation (%)" rules={[{ required: true }]}>
+                <InputNumber min={1} max={100} style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+            <Col span={4}>
+              <Form.Item name="hoursPerDay" label="Hrs/Day">
+                <InputNumber min={0.5} max={16} step={0.5} style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+            <Col span={4}>
+              <Form.Item name="hourlyCost" label="₹/Hr">
+                <InputNumber min={0} style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="startDate" label="Start Date" rules={[{ required: true }]}>
+                <DatePicker style={{ width: '100%' }} format="DD-MM-YYYY" />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="endDate" label="End Date" rules={[{ required: true }]}>
+                <DatePicker style={{ width: '100%' }} format="DD-MM-YYYY" />
+              </Form.Item>
+            </Col>
           </Row>
         </Form>
       </Modal>
 
       <Drawer
-        title={viewing ? `Allocation Details – ${viewing.id}` : 'Allocation Details'}
+        title={viewing ? `Allocation Details – ${viewing.id.slice(0, 8).toUpperCase()}` : 'Allocation Details'}
         open={!!viewing}
         onClose={() => setViewing(null)}
         width={520}
@@ -496,13 +529,13 @@ export const ResourceAllocationPage: React.FC = () => {
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                <Tag color="cyan" style={{ margin: 0, fontWeight: 700 }}>{viewing.id}</Tag>
+                <Tag color="cyan" style={{ margin: 0, fontWeight: 700 }}>{viewing.id.slice(0, 8).toUpperCase()}</Tag>
                 <Tag color={availabilityColor[viewing.availabilityStatus]} style={{ margin: 0, fontWeight: 700 }}>
                   {viewing.availabilityStatus}
                 </Tag>
               </div>
               <div style={{ fontSize: 16, fontWeight: 800 }}>
-                {viewing.employeeName} <span style={{ opacity: 0.85, fontSize: 13 }}>({viewing.employeeId})</span>
+                {viewing.employeeName} <span style={{ opacity: 0.85, fontSize: 13 }}>({viewing.employeeCode})</span>
               </div>
               <div style={{ fontSize: 12.5, opacity: 0.85, marginTop: 2 }}>{viewing.department} • {viewing.assignedRole}</div>
             </div>
