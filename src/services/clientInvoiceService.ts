@@ -1,0 +1,51 @@
+import apiClient from './apiClient';
+
+export interface ClientInvoiceRecord {
+  id: string;
+  invoiceNumber: string;
+  clientId: string;
+  clientName: string;
+  projectId: string;
+  projectName: string;
+  projectValue: number;
+  issueDate: string;
+  dueDate: string;
+  subtotal: number;
+  taxAmount: number;
+  totalAmount: number;
+  paidAmount: number;
+  pendingAmount: number;
+  status: 'Paid' | 'Partially Paid' | 'Unpaid' | 'Overdue' | 'Cancelled';
+  recordStatus: 'Active' | 'Cancelled';
+  cancelledAt: string | null;
+  notes: string;
+}
+
+export interface CreateClientInvoicePayload {
+  clientId: string;
+  projectId: string;
+  issueDate: string;
+  dueDate: string;
+  subtotal: number;
+  taxAmount?: number;
+  notes?: string;
+}
+
+export const clientInvoiceService = {
+  getAll: async (): Promise<ClientInvoiceRecord[]> => {
+    const res = await apiClient.get<ClientInvoiceRecord[]>('/client-invoices');
+    return Array.isArray(res.data) ? res.data : [];
+  },
+
+  create: async (payload: CreateClientInvoicePayload): Promise<ClientInvoiceRecord> => {
+    const res = await apiClient.post<ClientInvoiceRecord>('/client-invoices', payload);
+    return res.data;
+  },
+
+  cancel: async (id: string): Promise<{ id: string; status: string }> => {
+    const res = await apiClient.patch<{ id: string; status: string }>(
+      `/client-invoices/${id}/cancel`,
+    );
+    return res.data;
+  },
+};

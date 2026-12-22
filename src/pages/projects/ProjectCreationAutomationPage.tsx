@@ -4,11 +4,14 @@ import {
   Button,
   Card,
   DatePicker,
+  Descriptions,
+  Drawer,
   Form,
   Input,
   InputNumber,
   Modal,
   Select,
+  Space,
   Table,
   Tag,
   Typography,
@@ -16,7 +19,7 @@ import {
   message,
 } from 'antd';
 import dayjs from 'dayjs';
-import { Edit, Upload as UploadIcon } from 'lucide-react';
+import { Edit, Eye, Upload as UploadIcon } from 'lucide-react';
 import { projectService, type BackendProject } from '../../services/projectService';
 import { employeeService } from '../../services/employeeService';
 import { taskService, type BackendTask } from '../../services/taskService';
@@ -40,6 +43,7 @@ export const ProjectCreationAutomationPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [editingProject, setEditingProject] = useState<ProjectWithMembers | null>(null);
+  const [viewingProject, setViewingProject] = useState<ProjectWithMembers | null>(null);
   const [deliverables, setDeliverables] = useState<string[]>([]);
   const [deliverableInput, setDeliverableInput] = useState('');
   const [form] = Form.useForm();
@@ -537,14 +541,53 @@ export const ProjectCreationAutomationPage: React.FC = () => {
             {
               title: 'Actions',
               render: (_: unknown, r) => (
-                <Button size="small" icon={<Edit size={14} />} onClick={() => openEdit(r)}>
-                  Edit
-                </Button>
+                <Space>
+                  <Button size="small" icon={<Eye size={14} />} onClick={() => setViewingProject(r)}>
+                    View
+                  </Button>
+                  <Button size="small" icon={<Edit size={14} />} onClick={() => openEdit(r)}>
+                    Edit
+                  </Button>
+                </Space>
               ),
             },
           ]}
         />
       </Card>
+
+      <Drawer
+        title={viewingProject ? `Project Details – ${viewingProject.code || viewingProject.name}` : 'Project Details'}
+        open={!!viewingProject}
+        onClose={() => setViewingProject(null)}
+        size="large"
+      >
+        {viewingProject && (
+          <Descriptions bordered column={1} size="small">
+            <Descriptions.Item label="Project ID">{viewingProject.code || viewingProject.id.slice(0, 8)}</Descriptions.Item>
+            <Descriptions.Item label="Project Name">{viewingProject.name}</Descriptions.Item>
+            <Descriptions.Item label="Client">{viewingProject.client?.name || '—'}</Descriptions.Item>
+            <Descriptions.Item label="Manager">
+              {viewingProject.manager ? `${viewingProject.manager.firstName} ${viewingProject.manager.lastName}`.trim() : '—'}
+            </Descriptions.Item>
+            <Descriptions.Item label="Team Members">
+              {(viewingProject.projectMembers || []).length
+                ? (viewingProject.projectMembers || []).map((m) => `${m.employee.firstName} ${m.employee.lastName}`.trim()).join(', ')
+                : '—'}
+            </Descriptions.Item>
+            <Descriptions.Item label="Project Value (₹)">
+              {viewingProject.projectValue ? `₹${Number(viewingProject.projectValue).toLocaleString('en-IN')}` : '₹0'}
+            </Descriptions.Item>
+            <Descriptions.Item label="Start Date">
+              {viewingProject.startDate ? dayjs(viewingProject.startDate).format('DD-MM-YYYY') : '—'}
+            </Descriptions.Item>
+            <Descriptions.Item label="End Date">
+              {viewingProject.deadline ? dayjs(viewingProject.deadline).format('DD-MM-YYYY') : '—'}
+            </Descriptions.Item>
+            <Descriptions.Item label="Status">{viewingProject.status}</Descriptions.Item>
+            <Descriptions.Item label="Description">{viewingProject.description || '—'}</Descriptions.Item>
+          </Descriptions>
+        )}
+      </Drawer>
     </div>
   );
 };

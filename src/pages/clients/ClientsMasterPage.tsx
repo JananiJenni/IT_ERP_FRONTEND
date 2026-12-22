@@ -1,4 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import {
+  clientRequirementService,
+  type ClientRequirementRecord,
+} from '../../services/clientRequirementService';
 import dayjs from 'dayjs';
 import { Alert, Card, Table, Button, Input, Select, Tag, Modal, Form, Space, Typography, Drawer, Tabs, Row, Col, Popconfirm, message, Radio, Divider, Dropdown } from 'antd';
 import { Plus, Search, Eye, Edit, Trash2, Users, Phone, Mail, MoreVertical } from 'lucide-react';
@@ -22,6 +26,9 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
   const [error, setError] = useState<string | null>(null);
   const [employees, setEmployees] = useState<Array<{ id: string; name: string }>>([]);
   const [requirements, setRequirements] = useState<RequirementItem[]>([]);
+  const [dbRequirements, setDbRequirements] = useState<ClientRequirementRecord[]>([]);
+  const [reqLoading, setReqLoading] = useState(false);
+  const [editingReqId, setEditingReqId] = useState<string | null>(null);
   const [projects, setProjects] = useState(() => clientStore.getProjects());
   const payments = clientStore.getPayments();
   const [reqModalOpen, setReqModalOpen] = useState(false);
@@ -35,6 +42,19 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
   const [leadStatusClient, setLeadStatusClient] = useState<ClientItem | null>(null);
   const [leadStatusValue, setLeadStatusValue] = useState<string>('Active');
   const [viewingClient, setViewingClient] = useState<ClientItem | null>(null);
+
+  useEffect(() => {
+    if (!viewingClient?.clientId) {
+      setDbRequirements([]);
+      return;
+    }
+    setReqLoading(true);
+    clientRequirementService
+      .getAll(viewingClient.clientId)
+      .then((list) => setDbRequirements(list))
+      .catch(() => message.error('Failed to load requirements'))
+      .finally(() => setReqLoading(false));
+  }, [viewingClient?.clientId]);
   const [clientEnquiries, setClientEnquiries] = useState<BackendEnquiry[]>([]);
   const [allEnquiries, setAllEnquiries] = useState<BackendEnquiry[]>([]);
   const [loadingClientEnquiries, setLoadingClientEnquiries] = useState(false);
@@ -584,14 +604,6 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
                   menu={{
                     items: [
                       {
-                        key: 'lead-status',
-                        label: 'Change Lead Status',
-                        onClick: () => {
-                          setLeadStatusClient(record);
-                          setLeadStatusValue(record.clientStatus || 'Active');
-                        },
-                      },
-                      {
                         key: 'edit',
                         label: 'Edit',
                         onClick: () => openEditModal(record),
@@ -806,12 +818,12 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
                 children: (
                   <Space direction="vertical" style={{ width: '100%' }}>
                     <Button type="primary" size="small" icon={<Plus size={14} />} onClick={() => {
+                      setEditingReqId(null);
                       reqForm.resetFields();
                       reqForm.setFieldsValue({
-                        requirementId: `REQ-${String(requirements.length + 1).padStart(4, '0')}`,
                         clientId: viewingClient.clientId,
                         priority: 'Medium',
-                        status: 'Submitted',
+                        status: 'Open',
                       });
                       setReqModalOpen(true);
                     }}>
@@ -819,57 +831,72 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
                     </Button>
                     <Table
                       size="small"
-                      rowKey="requirementId"
-                      dataSource={requirements.filter((r) => r.clientId === viewingClient.clientId)}
+                      loading={reqLoading}
+                      rowKey="id"
+                      dataSource={dbRequirements}
                       columns={[
                         { title: 'Req ID', dataIndex: 'requirementId' },
                         { title: 'Title', dataIndex: 'title' },
-                        { title: 'Status', dataIndex: 'status', render: (s: string) => <Tag color={s === 'Client Approved' ? 'green' : 'blue'}>{s}</Tag> },
+                        { title: 'Priority', dataIndex: 'priority' },
+                        { title: 'Status', dataIndex: 'status', render: (s: string) => <Tag color={s === 'Approved' ? 'green' : 'blue'}>{s}</Tag> },
                         {
                           title: 'Action',
-                          render: (_, r: RequirementItem) =>
-                            r.status === 'Client Approved' ? (
+                          render: (_: any, r: ClientRequirementRecord) => (
+                            <Space size={4}>
                               <Button
                                 type="link"
                                 size="small"
                                 onClick={() => {
-                                  const newProj = {
-                                    projectId: `PRJ-${String(projects.length + 1).padStart(4, '0')}`,
-                                    projectName: r.title,
+                                  setEditingReqId(r.id);
+                                  reqForm.setFieldsValue({
+                                    requirementId: r.requirementId,
                                     clientId: r.clientId,
-                                    clientName: r.clientName,
+                                    title: r.title,
                                     description: r.description,
-                                    projectValue: 100000,
-                                    startDate: r.requestedDate || '2026-12-09',
-                                    endDate: r.expectedDeliveryDate || '2026-12-31',
                                     priority: r.priority,
-                                    projectStatus: 'Not Started' as const,
-                                    paymentStatus: 'Pending' as const,
-                                  };
-                                  const next = [newProj, ...projects];
-                                  setProjects(next);
-                                  clientStore.saveProjects(next);
-                                  message.success(`Converted ${r.requirementId} to Project ${newProj.projectId}`);
+                                    status: r.status,
+                                  });
+                                  setReqModalOpen(true);
                                 }}
                               >
-                                Convert to Project
+                                Edit
                               </Button>
-                            ) : (
-                              <Button
-                                type="link"
-                                size="small"
-                                onClick={() => {
-                                  const next = requirements.map((item) =>
-                                    item.requirementId === r.requirementId ? { ...item, status: 'Client Approved' as const } : item
-                                  );
-                                  setRequirements(next);
-                                  clientStore.saveRequirements(next);
-                                  message.success('Requirement approved');
+                              {r.status !== 'Approved' && (
+                                <Button
+                                  type="link"
+                                  size="small"
+                                  onClick={async () => {
+                                    try {
+                                      await clientRequirementService.update(r.id, { status: 'Approved' });
+                                      message.success('Requirement approved');
+                                      const list = await clientRequirementService.getAll(viewingClient.clientId);
+                                      setDbRequirements(list);
+                                    } catch {
+                                      message.error('Failed to approve requirement');
+                                    }
+                                  }}
+                                >
+                                  Approve
+                                </Button>
+                              )}
+                              <Popconfirm
+                                title="Delete this requirement?"
+                                onConfirm={async () => {
+                                  try {
+                                    await clientRequirementService.remove(r.id);
+                                    message.success('Requirement deleted');
+                                    const list = await clientRequirementService.getAll(viewingClient.clientId);
+                                    setDbRequirements(list);
+                                  } catch {
+                                    message.error('Failed to delete requirement');
+                                  }
                                 }}
+                                okText="Delete"
                               >
-                                Approve
-                              </Button>
-                            ),
+                                <Button type="link" size="small" danger>Delete</Button>
+                              </Popconfirm>
+                            </Space>
+                          ),
                         },
                       ]}
                     />

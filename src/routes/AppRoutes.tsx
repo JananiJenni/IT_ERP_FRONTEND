@@ -29,6 +29,7 @@ import { ClientsMasterPage } from '../pages/clients/ClientsMasterPage';
 import { ClientProjectsPage } from '../pages/clients/ClientProjectsPage';
 import { ProjectTrackingPage } from '../pages/clients/ProjectTrackingPage';
 import { ClientPaymentsPage } from '../pages/clients/ClientPaymentsPage';
+import { ClientInvoicesPage } from '../pages/clients/ClientInvoicesPage';
 import { FinancialReportsPage } from '../pages/finance/FinancialReportsPage';
 import { ClientLifecycleHubPage } from '../pages/clients/ClientLifecycleHubPage';
 
@@ -150,6 +151,7 @@ export const AppRoutes: React.FC = () => {
           <Route path="projects" element={<ClientProjectsPage />} />
           <Route path="tracking" element={<ProjectTrackingPage />} />
           <Route path="payments" element={<ClientPaymentsPage />} />
+          <Route path="invoices" element={<ClientInvoicesPage />} />
           <Route path="invoices" element={<ClientLifecycleHubPage section="invoices" />} />
           <Route path="archived" element={<ClientLifecycleHubPage section="archived" />} />
           <Route path="reports" element={<ClientLifecycleHubPage section="reports" />} />
@@ -158,12 +160,14 @@ export const AppRoutes: React.FC = () => {
           <Route path="documents" element={<ItModuleWorkspacePage moduleKey="client-documents" />} />
           <Route path="tracking" element={<ProjectTrackingPage />} />
           <Route path="payments" element={<ClientPaymentsPage />} />
+          <Route path="invoices" element={<ClientInvoicesPage />} />
         </Route>
         <Route path="projects">
           <Route index element={<ProjectDashboardPage />} />
           <Route path="operations" element={<ProjectOperationsHubPage />} />
           <Route path="create" element={<ProjectCreationAutomationPage />} />
           <Route path="tasks/create" element={<CreateTaskPage />} />
+          <Route path="tracking" element={<ProjectTrackingPage />} />
           <Route path="milestones" element={<ProjectMilestonesPage />} />
           <Route path="timesheets" element={<ItModuleWorkspacePage moduleKey="timesheets" />} />
           <Route path="resources" element={<ResourceAllocationPage />} />
