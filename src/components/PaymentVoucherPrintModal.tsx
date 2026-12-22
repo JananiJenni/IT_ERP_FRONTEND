@@ -1,6 +1,7 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Button } from 'antd';
 import { Printer, Download, CheckCircle, FileText } from 'lucide-react';
+import { companyProfileService, type CompanyProfileData } from '../services/companyProfileService';
 
 export interface PaymentVoucherDoc {
   voucherNumber: string;
@@ -45,16 +46,35 @@ interface PaymentVoucherPrintModalProps {
   open: boolean;
   onClose: () => void;
   voucher: PaymentVoucherDoc | null;
+  branchGstin?: string;
 }
 
 export const PaymentVoucherPrintModal: React.FC<PaymentVoucherPrintModalProps> = ({
   open,
   onClose,
   voucher,
+  branchGstin,
 }) => {
   const printRef = useRef<HTMLDivElement>(null);
+  const [companyProfile, setCompanyProfile] = useState<CompanyProfileData | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    companyProfileService
+      .get()
+      .then((profile) => setCompanyProfile(profile))
+      .catch(() => {});
+  }, [open]);
 
   if (!voucher) return null;
+
+  const displayCompanyName = companyProfile?.companyName || companyProfile?.legalName || 'Company Profile Not Configured';
+  const displayAddress = [companyProfile?.address, companyProfile?.city, companyProfile?.state, companyProfile?.pincode]
+    .filter(Boolean)
+    .join(', ');
+  const displayGstin = branchGstin || companyProfile?.gstin || '—';
+  const displayPhone = companyProfile?.phone || '—';
+  const displayEmail = companyProfile?.email || '—';
 
   const handlePrint = () => {
     const printWindow = window.open('', '_blank', 'width=900,height=1000');
@@ -197,11 +217,11 @@ export const PaymentVoucherPrintModal: React.FC<PaymentVoucherPrintModalProps> =
               <td style="vertical-align: top; width: 60%;">
                 <div class="title">UNIVERSAL ERP &bull; DISBURSEMENT VOUCHER</div>
                 <div style="font-size: 12px; color: #475569; margin-top: 3px; font-weight: 600;">
-                  Sri Thillai Enterprise Automation Solutions Pvt Ltd
+                  ${displayCompanyName}
                 </div>
                 <div style="font-size: 11px; color: #64748B;">
-                  Regd Office: Plot 18, Technology Highway, Ambattur Industrial Estate, Chennai 600058<br/>
-                  GSTIN: 33AAACT9918K1ZX &bull; Phone: +91 44 2688 1200 &bull; Email: accounts@universalerp.com
+                  ${displayAddress ? `Regd Office: ${displayAddress}<br/>` : ''}
+                  GSTIN: ${displayGstin} &bull; Phone: ${displayPhone} &bull; Email: ${displayEmail}
                 </div>
               </td>
               <td style="vertical-align: top; text-align: right; width: 40%;">
@@ -372,8 +392,11 @@ export const PaymentVoucherPrintModal: React.FC<PaymentVoucherPrintModalProps> =
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #1E3A8A', paddingBottom: 14, marginBottom: 16 }}>
             <div>
               <div style={{ fontSize: 18, fontWeight: 900, color: '#1E3A8A' }}>UNIVERSAL ERP DISBURSEMENT VOUCHER</div>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#334155', marginTop: 2 }}>Sri Thillai Enterprise Automation Solutions Pvt Ltd</div>
-              <div style={{ fontSize: 11, color: '#64748B' }}>GSTIN: 33AAACT9918K1ZX &bull; Chennai Central Operations Hub</div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: '#334155', marginTop: 2 }}>{displayCompanyName}</div>
+              <div style={{ fontSize: 11, color: '#64748B' }}>
+                GSTIN: {displayGstin}
+                {displayAddress ? ` • ${displayAddress}` : ''}
+              </div>
             </div>
             <div style={{ textAlign: 'right' }}>
               <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', color: '#1E40AF', padding: '4px 10px', borderRadius: 6, fontWeight: 800, fontSize: 13, fontFamily: 'monospace' }}>

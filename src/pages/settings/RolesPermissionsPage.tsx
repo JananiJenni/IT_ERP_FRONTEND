@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
+  App,
   Avatar,
   Button,
   Card,
@@ -19,7 +20,6 @@ import {
   Tag,
   Tooltip,
   Typography,
-  message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
@@ -38,7 +38,6 @@ import {
 } from 'lucide-react';
 import {
   ERP_PERMISSION_MODULES,
-  ROLE_USERS_DIRECTORY,
   roleService,
   type ModulePermission,
   type PermissionAction,
@@ -68,6 +67,7 @@ const countGrantedPermissions = (perms: ModulePermission[]): number =>
   );
 
 export const RolesPermissionsPage: React.FC = () => {
+  const { message } = App.useApp();
   const [roles, setRoles] = useState<RoleRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [dataSourceMode, setDataSourceMode] = useState<'api' | 'local'>('local');
@@ -83,10 +83,16 @@ export const RolesPermissionsPage: React.FC = () => {
 
   const loadRoles = async () => {
     setLoading(true);
-    const { roles: loaded, source } = await roleService.listRoles();
-    setRoles(loaded);
-    setDataSourceMode(source);
-    setLoading(false);
+    try {
+      const { roles: loaded, source } = await roleService.listRoles();
+      setRoles(loaded);
+      setDataSourceMode(source);
+    } catch (err: unknown) {
+      const msg = (err as { message?: string })?.message || 'Failed to load roles';
+      message.error(msg);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -183,9 +189,13 @@ export const RolesPermissionsPage: React.FC = () => {
   const handleSaveRole = async () => {
     try {
       const vals = await form.validateFields();
-      const duplicate = roles.some(
-        (r) => r.name.trim().toLowerCase() === String(vals.name).trim().toLowerCase() && r.id !== editingRole?.id,
-      );
+      const trimmedName = String(vals.name).trim();
+      const isNameChanged = !editingRole || trimmedName !== editingRole.name;
+      const duplicate =
+        isNameChanged &&
+        roles.some(
+          (r) => r.name.trim().toLowerCase() === trimmedName.toLowerCase() && r.id !== editingRole?.id,
+        );
       if (duplicate) {
         message.error('A role with this name already exists.');
         return;
@@ -216,22 +226,29 @@ export const RolesPermissionsPage: React.FC = () => {
         message.success(`Role "${created.name}" created`);
       }
       setDrawerOpen(false);
+    } catch (err: unknown) {
+      const msg = (err as { message?: string })?.message;
+      if (msg) message.error(msg);
     } finally {
       setSaving(false);
     }
   };
 
   const handleDuplicate = async (role: RoleRecord) => {
-    const { role: created } = await roleService.createRole({
-      name: `${role.name} (Copy)`,
-      description: role.description,
-      status: 'Active',
-      isSystem: false,
-      assignedUsers: [],
-      permissions: role.permissions.map((p) => ({ ...p })),
-    });
-    setRoles((prev) => [created, ...prev]);
-    message.success(`Duplicated "${role.name}" as "${created.name}"`);
+    try {
+      const { role: created } = await roleService.createRole({
+        name: `${role.name} (Copy)`,
+        description: role.description,
+        status: 'Active',
+        isSystem: false,
+        assignedUsers: [],
+        permissions: role.permissions.map((p) => ({ ...p })),
+      });
+      setRoles((prev) => [created, ...prev]);
+      message.success(`Duplicated "${role.name}" as "${created.name}"`);
+    } catch (err: unknown) {
+      message.error((err as { message?: string })?.message || 'Failed to duplicate role');
+    }
   };
 
   const handleToggleStatus = async (role: RoleRecord) => {
@@ -240,9 +257,13 @@ export const RolesPermissionsPage: React.FC = () => {
       return;
     }
     const nextStatus: 'Active' | 'Inactive' = role.status === 'Active' ? 'Inactive' : 'Active';
-    const { role: saved } = await roleService.updateRole({ ...role, status: nextStatus });
-    setRoles((prev) => prev.map((r) => (r.id === saved.id ? saved : r)));
-    message.success(`Role "${saved.name}" is now ${nextStatus}`);
+    try {
+      const { role: saved } = await roleService.updateRole({ ...role, status: nextStatus });
+      setRoles((prev) => prev.map((r) => (r.id === saved.id ? saved : r)));
+      message.success(`Role "${saved.name}" is now ${nextStatus}`);
+    } catch (err: unknown) {
+      message.error((err as { message?: string })?.message || 'Failed to update role status');
+    }
   };
 
   const handleDelete = (role: RoleRecord) => {
@@ -256,9 +277,13 @@ export const RolesPermissionsPage: React.FC = () => {
       okText: 'Delete Role',
       okButtonProps: { danger: true },
       onOk: async () => {
-        await roleService.deleteRole(role.id);
-        setRoles((prev) => prev.filter((r) => r.id !== role.id));
-        message.success(`Role "${role.name}" deleted`);
+        try {
+          await roleService.deleteRole(role.id);
+          setRoles((prev) => prev.filter((r) => r.id !== role.id));
+          message.success(`Role "${role.name}" deleted`);
+        } catch (err: unknown) {
+          message.error((err as { message?: string })?.message || 'Failed to delete role');
+        }
       },
     });
   };
@@ -296,9 +321,9 @@ export const RolesPermissionsPage: React.FC = () => {
       width: 160,
       render: (users: string[]) => (
         <Space size={6} style={{ whiteSpace: 'nowrap' }}>
-          <Avatar.Group maxCount={3} size="small" maxStyle={{ backgroundColor: '#2f5bea', color: '#fff' }}>
-            {users.map((u) => (
-              <Tooltip title={u} key={u}>
+          <Avatar.Group max={{ count: 3, style: { backgroundColor: '#2f5bea', color: '#fff' } }} size="small">
+            {users.map((u, idx) => (
+              <Tooltip title={u} key={`${u}-${idx}`}>
                 <Avatar style={{ backgroundColor: '#0b1b3f' }}>{u.slice(0, 2).toUpperCase()}</Avatar>
               </Tooltip>
             ))}
@@ -383,7 +408,7 @@ export const RolesPermissionsPage: React.FC = () => {
         <Alert
           type="info"
           showIcon
-          message="Frontend RBAC Mode"
+          title="Frontend RBAC Mode"
           description="No backend API server detected in this workspace. Role updates are persisted locally and immediately drive sidebar module visibility."
           style={{ borderRadius: 12 }}
         />
@@ -477,7 +502,7 @@ export const RolesPermissionsPage: React.FC = () => {
       <Drawer
         open={drawerOpen}
         title={editingRole ? `Edit Role: ${editingRole.name}` : 'Create New Role'}
-        width={820}
+        size={820}
         onClose={() => setDrawerOpen(false)}
         extra={
           <Space>
@@ -503,15 +528,6 @@ export const RolesPermissionsPage: React.FC = () => {
             <Col xs={24}>
               <Form.Item name="description" label="Role Description">
                 <Input.TextArea rows={2} placeholder="Describe the responsibilities and access scope..." />
-              </Form.Item>
-            </Col>
-            <Col xs={24}>
-              <Form.Item name="assignedUsers" label="Assign Users">
-                <Select
-                  mode="multiple"
-                  placeholder="Select users for this role"
-                  options={ROLE_USERS_DIRECTORY.map((u) => ({ value: u.name, label: `${u.name} (${u.email})` }))}
-                />
               </Form.Item>
             </Col>
           </Row>
@@ -566,11 +582,11 @@ export const RolesPermissionsPage: React.FC = () => {
       <Drawer
         open={Boolean(viewingRole)}
         title={viewingRole ? `Role Details: ${viewingRole.name}` : ''}
-        width={680}
+        size={680}
         onClose={() => setViewingRole(null)}
       >
         {viewingRole && (
-          <Space direction="vertical" size="large" style={{ width: '100%' }}>
+          <Space orientation="vertical" size="large" style={{ width: '100%' }}>
             <Descriptions bordered column={2} size="small">
               <Descriptions.Item label="Role Name">{viewingRole.name}</Descriptions.Item>
               <Descriptions.Item label="Status">

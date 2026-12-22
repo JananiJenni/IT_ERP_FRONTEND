@@ -207,6 +207,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem('universal_erp_user_v2', JSON.stringify(res.user));
     if (res.user.companyId) {
       localStorage.setItem('universal_erp_company_id_v2', res.user.companyId);
+      const matched = companies.find((c) => c.id === res.user.companyId);
+      setSelectedCompany(matched || ({ id: res.user.companyId, name: (res.user as any).companyName || 'Company' } as Company));
     }
     setUser(res.user);
     const loginUserPerms = Array.isArray((res.user as any)?.modulePermissions)
@@ -223,6 +225,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const logout = () => {
     setUser(null);
     localStorage.removeItem('universal_erp_user_v2');
+    localStorage.removeItem('universal_erp_company_id_v2');
     localStorage.removeItem('access_token');
     localStorage.removeItem('universal_erp_token');
     localStorage.removeItem('refresh_token');

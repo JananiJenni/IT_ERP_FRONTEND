@@ -22,8 +22,19 @@ apiClient.interceptors.request.use(
       config.headers.Authorization = `Bearer ${token}`;
     }
 
-    // Attach active company ID if present (from company key or authenticated user)
-    let companyId = localStorage.getItem('universal_erp_company_id_v2');
+    // Attach active company ID from JWT / authenticated user, never a stale mock company ID
+    let companyId: string | null = null;
+    if (token && token.split('.').length === 3) {
+      try {
+        const base64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+        const payload = JSON.parse(atob(base64));
+        if (payload?.companyId) {
+          companyId = payload.companyId;
+        }
+      } catch {
+        // ignore malformed token
+      }
+    }
     if (!companyId) {
       try {
         const savedUser = localStorage.getItem('universal_erp_user_v2');
@@ -93,8 +104,8 @@ apiClient.interceptors.response.use(
           localStorage.removeItem('universal_erp_token');
           localStorage.removeItem('refresh_token');
           localStorage.removeItem('universal_erp_user_v2');
-          if (!window.location.pathname.includes('/sales/login')) {
-            window.location.replace('/sales/login');
+          if (!window.location.pathname.includes('/login')) {
+            window.location.replace('/login');
           }
         } finally {
           isRefreshing = false;
