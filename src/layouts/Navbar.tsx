@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { apiClient } from '../services/apiClient';
 import {
   Dropdown,
   Avatar,
@@ -95,40 +96,41 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
   const pkgMeta = ERP_PACKAGES[currentPkg] || ERP_PACKAGES.COMPLETE;
 
   // Real Enterprise Notifications matching the ERP context
-  const [notifications, setNotifications] = useState([
-    {
-      id: 'REC-9718',
-      title: 'Sales Order Approved',
-      desc: 'Order SO-1047 from Kumar & Co (?48,750) has been approved and moved to delivery dispatch.',
-      time: '10 mins ago',
-      type: 'success',
-      read: false,
-    },
-    {
-      id: 'REC-5868',
-      title: 'Invoice Payment Overdue',
-      desc: 'Invoice INV-2026-88 for ?3,20,000 exceeded 30 days. Priority follow-up required.',
-      time: '45 mins ago',
-      type: 'warning',
-      read: false,
-    },
-    {
-      id: 'REC-1727',
-      title: 'Preventive Service Scheduled',
-      desc: 'Annual Maintenance visit assigned to Field Tech Ramesh for tomorrow 10:00 AM.',
-      time: '2 hours ago',
-      type: 'info',
-      read: false,
-    },
-    {
-      id: 'REC-7753',
-      title: 'Low Stock Alert',
-      desc: 'Item "15KW Variable Frequency Drive" is below reorder threshold (8 units remaining).',
-      time: '5 hours ago',
-      type: 'urgent',
-      read: true,
-    },
-  ]);
+  const [notifications, setNotifications] = useState<any[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    const loadNotifications = async () => {
+      const token =
+        localStorage.getItem('access_token') ||
+        localStorage.getItem('universal_erp_token');
+      if (!token) return;
+      try {
+        const res = await apiClient.get('/notifications');
+        const raw = res.data?.data || res.data;
+        if (active && Array.isArray(raw)) {
+          setNotifications(
+            raw.map((n: any) => ({
+              id: n.id,
+              title: n.title,
+              desc: n.message,
+              time: n.createdAt ? new Date(n.createdAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : '',
+              type: n.type || 'info',
+              read: Boolean(n.isRead),
+            })),
+          );
+        }
+      } catch {
+        // ignore
+      }
+    };
+    loadNotifications();
+    const timer = window.setInterval(loadNotifications, 30000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 

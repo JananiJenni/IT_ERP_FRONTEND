@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { attendanceService } from '../../services/attendanceService';
 import { apiClient } from '../../services/apiClient';
 import { AttendanceAlertsBell } from '../../components/AttendanceAlertsBell';
@@ -31,6 +31,7 @@ import {
 import type { ColumnsType } from 'antd/es/table';
 import {
   Clock,
+  Eye,
   CheckCircle,
   AlertTriangle,
   Download,
@@ -639,60 +640,177 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
     }
   }, [records]);
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await attendanceService.getAllAdmin({ page: 1, limit: 100 });
-        if (cancelled || !res.items.length) return;
+  const loadAttendance = useCallback(async () => {
+    try {
+      const res = await attendanceService.getAllAdmin({ page: 1, limit: 100 });
+      if (!res.items.length) return;
 
-        const fmtTime = (iso?: string | null) =>
-          iso
-            ? new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })
-            : '--:--';
+      const fmtTime = (iso?: string | null) =>
+        iso
+          ? new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })
+          : '--:--';
 
-        const statusMap: Record<string, AttendanceRecord['status']> = {
-          PRESENT: 'Present',
-          LATE: 'Late',
-          HALF_DAY: 'Half Day',
-          ABSENT: 'Absent',
-          ON_LEAVE: 'On Leave',
+      const statusMap: Record<string, AttendanceRecord['status']> = {
+        PRESENT: 'Present',
+        LATE: 'Late',
+        HALF_DAY: 'Half Day',
+        ABSENT: 'Absent',
+        ON_LEAVE: 'On Leave',
+      };
+
+      const dbRecords: AttendanceRecord[] = res.items.map((r: any) => {
+        const name = `${r.employee?.firstName ?? ''} ${r.employee?.lastName ?? ''}`.trim();
+        const grossNum = r.checkOut && r.workHours ? Number(r.workHours) : 0;
+        const breakMins = r.breakDuration ?? 0;
+        const netNum = r.checkOut && r.workHours ? Math.max(0, grossNum - breakMins / 60) : 0;
+        const grossHrs = r.checkOut && r.workHours ? `${grossNum.toFixed(2)} hrs` : '--';
+        const netHrs = r.checkOut && r.workHours ? `${netNum.toFixed(2)} hrs` : '--';
+        return {
+          key: r.id,
+          employeeId: r.employeeId,
+          empId: r.employee?.employeeCode ?? r.employeeId,
+          name: name || r.employee?.email || 'Unknown',
+          email: r.employee?.email ?? '',
+          date: r.date ? String(r.date).slice(0, 10) : '',
+          checkIn: fmtTime(r.checkIn),
+          checkOut: fmtTime(r.checkOut),
+          punchInTimestamp: r.checkIn ? new Date(r.checkIn).getTime() : undefined,
+          punchOutTimestamp: r.checkOut ? new Date(r.checkOut).getTime() : undefined,
+          lunchBreakMins: r.lunchDuration ?? 0,
+          teaBreakMins: r.teaBreakDuration ?? Math.max(0, (r.breakDuration ?? 0) - (r.lunchDuration ?? 0)),
+          totalBreakMins: r.breakDuration ?? 0,
+          grossHours: grossHrs,
+          netHours: netHrs,
+          status: statusMap[r.status] ?? 'Present',
+          overtime: r.overtime ? `${Number(r.overtime).toFixed(1)} hrs` : '0.0 hrs',
+          otCheckIn: r.otIn ? fmtTime(r.otIn) : undefined,
+          otCheckOut: r.otOut ? fmtTime(r.otOut) : undefined,
+          source: 'Web Portal',
+          isPunchedIn: !!r.checkIn && !r.checkOut,
+          isOnBreak: Boolean(r.isOnBreak),
+          isOnLunch: Boolean(r.isOnLunch),
         };
+      });
 
-        const dbRecords: AttendanceRecord[] = res.items.map((r: any) => {
-          const name = `${r.employee?.firstName ?? ''} ${r.employee?.lastName ?? ''}`.trim();
-          const hrs = r.workHours ? `${Number(r.workHours).toFixed(2)} hrs` : '--';
-          return {
-            key: r.id,
-            empId: r.employee?.employeeCode ?? r.employeeId,
-            name: name || r.employee?.email || 'Unknown',
-            email: r.employee?.email ?? '',
-            date: r.date ? String(r.date).slice(0, 10) : '',
-            checkIn: fmtTime(r.checkIn),
-            checkOut: fmtTime(r.checkOut),
-            punchInTimestamp: r.checkIn ? new Date(r.checkIn).getTime() : undefined,
-            punchOutTimestamp: r.checkOut ? new Date(r.checkOut).getTime() : undefined,
-            lunchBreakMins: 0,
-            teaBreakMins: 0,
-            totalBreakMins: r.breakDuration ?? 0,
-            grossHours: hrs,
-            netHours: hrs,
-            status: statusMap[r.status] ?? 'Present',
-            overtime: r.overtime ? `${Number(r.overtime).toFixed(1)} hrs` : '0.0 hrs',
-            source: 'Web Portal',
-            isPunchedIn: !!r.checkIn && !r.checkOut,
-          };
-        });
-
-        setRecords(dbRecords);
-      } catch (e) {
-        console.error('Load attendance failed:', e);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+      setRecords(dbRecords);
+    } catch (e) {
+      console.error('Load attendance failed:', e);
+    }
   }, []);
+
+  const [permissionBalance, setPermissionBalance] = useState<{ limit: number; taken: number; remaining: number }>({
+    limit: 4,
+    taken: 0,
+    remaining: 4,
+  });
+  const [selectedPermModal, setSelectedPermModal] = useState<any | null>(null);
+  const [permRejectReason, setPermRejectReason] = useState('');
+
+  const loadPermissions = useCallback(async () => {
+    try {
+      const myRes = await apiClient.get('/permissions/my');
+      const myData = myRes.data?.data || myRes.data;
+      if (myData?.balance) setPermissionBalance(myData.balance);
+      const myItems = Array.isArray(myData?.items) ? myData.items : [];
+
+      let hrItems: any[] = [];
+      if (isHrOrAdmin) {
+        const hrRes = await apiClient.get('/permissions');
+        const raw = hrRes.data?.data || hrRes.data;
+        hrItems = Array.isArray(raw) ? raw : [];
+      }
+
+      const sourceList = isHrOrAdmin && hrItems.length > 0 ? hrItems : myItems;
+      if (sourceList.length > 0) {
+        const mapped = sourceList.map((p: any) => ({
+          id: p.id,
+          empId: p.employee?.employeeCode || p.employeeId,
+          empName: p.employee
+            ? `${p.employee.firstName || ''} ${p.employee.lastName || ''}`.trim()
+            : user?.name || 'Employee',
+          empEmail: p.employee?.email || user?.email || '',
+          department: p.employee?.department?.name || '—',
+          role: p.employee?.designation?.name || '—',
+          fromTime: p.fromTime,
+          toTime: p.toTime,
+          durationMinutes: p.durationMinutes,
+          rawReason: p.reason,
+          approveNote: p.approveNote,
+          rejectReason: p.rejectReason,
+          reviewedAt: p.reviewedAt,
+          leaveType: `Permission (${p.durationMinutes || 60} mins)`,
+          startDate: p.date ? String(p.date).slice(0, 10) : '',
+          endDate: p.date ? String(p.date).slice(0, 10) : '',
+          days: 1,
+          reason: `${p.fromTime} - ${p.toTime}: ${p.reason}${p.rejectReason ? ` (Rejected: ${p.rejectReason})` : ''}`,
+          status: (p.status === 'APPROVED' ? 'Approved' : p.status === 'REJECTED' ? 'Rejected' : 'Pending') as 'Pending' | 'Approved' | 'Rejected',
+          appliedOn: p.createdAt ? String(p.createdAt).slice(0, 10) : '',
+          isPermissionApi: true,
+        }));
+        setLeaves((prev) => [
+          ...mapped,
+          ...prev.filter((l: any) => !l.isPermissionApi && !String(l.leaveType || '').startsWith('Permission')),
+        ]);
+      }
+    } catch {
+      // ignore if not logged in
+    }
+  }, [isHrOrAdmin, user?.name, user?.email]);
+
+  const loadMissingPunches = useCallback(async () => {
+    try {
+      const res = await apiClient.get('/attendance/missing-punch');
+      const raw = res.data?.data || res.data;
+      if (Array.isArray(raw)) {
+        setMissingPunchRequests(
+          raw.map((m: any) => ({
+            id: m.id,
+            attendanceId: m.attendanceId,
+            empId: m.employee?.employeeCode || m.employeeId,
+            empName: m.employee
+              ? `${m.employee.firstName || ''} ${m.employee.lastName || ''}`.trim()
+              : 'Employee',
+            empEmail: m.employee?.email || '',
+            department: '—',
+            attendanceDate: m.date ? String(m.date).slice(0, 10) : '',
+            actualPunchIn: '--:--',
+            scheduledPunchOut: '06:30 PM',
+            graceEndTime: '07:00 PM',
+            reasonCategory: m.reasonCategory || 'Pending Reason',
+            explanation: m.explanation || '',
+            attachmentName: m.attachmentName,
+            attachmentUrl: m.attachmentUrl,
+            submittedAt: m.createdAt
+              ? new Date(m.createdAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
+              : '',
+            status:
+              m.status === 'APPROVED'
+                ? 'Approved'
+                : m.status === 'REJECTED'
+                  ? 'Rejected'
+                  : 'Pending HR Review',
+            hrRemarks: m.hrRemarks,
+          })),
+        );
+      }
+    } catch {
+      // ignore
+    }
+  }, [isHrOrAdmin]);
+
+  useEffect(() => {
+    loadAttendance();
+    loadPermissions();
+    loadMissingPunches();
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('tab') === 'missing-punch' && isHrOrAdmin) {
+      setViewRole('hr');
+      setHrMainTab('employee-attendance');
+      setActiveTab('missing-punch');
+    } else if (params.get('openMissingPunch') === '1') {
+      setIsMissingPunchModalOpen(true);
+    }
+  }, [loadAttendance, loadPermissions, loadMissingPunches, isHrOrAdmin]);
 
   useEffect(() => {
     try {
@@ -802,11 +920,14 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
   const [taskUpdateForm] = Form.useForm();
 
   // Active current logged-in employee record (defaults to EMP-001 Janani or match by user email)
-  const currentEmpId = useMemo(() => {
+  const currentEmpId = useMemo<string>(() => {
+    if ((user as any)?.employeeCode) return String((user as any).employeeCode);
     const userEmail = (user?.email || '').toLowerCase();
+    const fromRecords = records.find((r) => r.email?.toLowerCase() === userEmail && r.empId && !r.empId.includes('-'.repeat(1)) || (r.empId && /^EMP-/i.test(r.empId) && r.email?.toLowerCase() === userEmail));
+    if (fromRecords?.empId) return fromRecords.empId;
     const matched = COMPANY_EMPLOYEES.find(e => e.email.toLowerCase() === userEmail);
-    return matched ? matched.id : 'EMP-001';
-  }, [user]);
+    return matched ? matched.id : String((user as any)?.employeeId || 'EMP-001');
+  }, [user, records]);
 
   useEffect(() => {
     setIsFingerprintRegistered(localStorage.getItem(`erp_emp_fingerprint_${currentEmpId}`) === 'true');
@@ -817,13 +938,20 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
   }, [currentEmpId]);
 
   const currentEmpName = user?.name?.replace(/\s*\(.*?\)\s*/g, '').trim() || currentEmp.name;
-  const currentEmpEmail = currentEmp.email;
+  const currentEmpEmail = user?.email || currentEmp.email;
 
   const todayDateStr = dayjs().format('YYYY-MM-DD');
 
   const myAttendance = useMemo(() => {
     // Only match attendance record for TODAY. Do not fallback to old dates (which caused 73+ hour timers)!
-    const todayRec = records.find((r) => (r.empId === currentEmpId || r.email.toLowerCase() === currentEmpEmail.toLowerCase()) && r.date === todayDateStr);
+    const authEmpUuid = (user as any)?.employeeId;
+    const todayRec = records.find(
+      (r) =>
+        r.date === todayDateStr &&
+        ((authEmpUuid && (r as any).employeeId === authEmpUuid) ||
+          r.empId === currentEmpId ||
+          r.email.toLowerCase() === currentEmpEmail.toLowerCase()),
+    );
     if (todayRec) return todayRec;
 
     return {
@@ -970,7 +1098,8 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
   }, [leaves, currentEmpId, currentEmpEmail]);
 
   // --------------------------------------------------------------------------
-  const handleOtPunchIn = () => {
+  const handleOtPunchIn = async () => {
+    if (quickSubmitting) return;
     if (!myAttendance.checkOut || myAttendance.checkOut === '--:--') {
       message.warning('Complete regular Punch Out before starting Overtime (OT).');
       return;
@@ -979,36 +1108,47 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
       message.info('OT Punch In already recorded for today.');
       return;
     }
-    const nowTimeStr = dayjs().format('hh:mm A');
-    setRecords((prev) =>
-      prev.map((r) => (r.key === myAttendance.key ? ({ ...r, otCheckIn: nowTimeStr, otStartMs: Date.now(), otStatus: 'Pending' } as any) : r)),
-    );
-    message.success(`OT Punch In recorded at ${nowTimeStr}`);
+    setQuickSubmitting(true);
+    try {
+      await apiClient.post('/attendance/punch', { action: 'ot_in', location: 'Web Portal' });
+      await loadAttendance();
+      message.success(`OT Punch In recorded at ${dayjs().format('hh:mm A')}`);
+    } catch (err: any) {
+      console.error('OT Punch In failed:', err);
+      const msg = err?.response?.data?.message || err?.message || 'OT Punch In failed';
+      message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+    } finally {
+      setQuickSubmitting(false);
+    }
   };
 
-  const handleOtPunchOut = () => {
-    const startMs = (myAttendance as any).otStartMs;
-    if (!startMs || (myAttendance as any).otCheckOut) {
-      message.warning('No active OT session to punch out.');
-      return;
+  const handleOtPunchOut = async () => {
+    if (quickSubmitting) return;
+    setQuickSubmitting(true);
+    try {
+      await apiClient.post('/attendance/punch', { action: 'ot_out', location: 'Web Portal' });
+      await loadAttendance();
+      message.success(`OT Punch Out recorded at ${dayjs().format('hh:mm A')}`);
+    } catch (err: any) {
+      console.error('OT Punch Out failed:', err);
+      const msg = err?.response?.data?.message || err?.message || 'OT Punch Out failed';
+      message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+    } finally {
+      setQuickSubmitting(false);
     }
-    const nowTimeStr = dayjs().format('hh:mm A');
-    const otMins = Math.max(1, Math.round((Date.now() - startMs) / 60000));
-    const otLabel = `${Math.floor(otMins / 60)}h ${otMins % 60}m`;
-    setRecords((prev) =>
-      prev.map((r) => (r.key === myAttendance.key ? ({ ...r, otCheckOut: nowTimeStr, overtime: otLabel, otStatus: 'Pending' } as any) : r)),
-    );
-    message.success(`OT Punch Out recorded at ${nowTimeStr} (${otLabel})`);
   };
 
   // EMPLOYEE SELF-SERVICE ACTIONS: PUNCH IN, PUNCH OUT, LUNCH, TEA BREAK
   // (Changes instantly sync to HR Table and Employee Table)
   // --------------------------------------------------------------------------
   const handleEmployeePunchIn = async () => {
+    console.log('[TodayCard] handleEmployeePunchIn called');
     try {
       await attendanceService.checkIn({ location: 'Web Portal', notes: 'Employee Punch In' });
-    } catch {
-      // Continue with local attendance state if user has no linked employeeId or already checked in
+    } catch (err: any) {
+      console.error('Punch In failed:', err);
+      const msg = err?.response?.data?.message || err?.message;
+      if (msg) message.error(Array.isArray(msg) ? msg.join(', ') : msg);
     }
     const nowTimeStr = dayjs().format('hh:mm A');
     const nowTimestamp = Date.now();
@@ -1068,8 +1208,10 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
   const handleEmployeePunchOut = async () => {
     try {
       await attendanceService.checkOut({ location: 'Web Portal', notes: 'Employee Punch Out' });
-    } catch {
-      // Continue with local attendance state if no backend check-in record exists
+    } catch (err: any) {
+      console.error('Punch Out failed:', err);
+      const msg = err?.response?.data?.message || err?.message;
+      if (msg) message.error(Array.isArray(msg) ? msg.join(', ') : msg);
     }
     const nowTimeStr = dayjs().format('hh:mm A');
     const nowTimestamp = Date.now();
@@ -1121,7 +1263,28 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
   };
 
   // Submit Employee Missing Punch Reason Form
-  const handleSubmitMissingPunchReason = (values: any) => {
+  const handleSubmitMissingPunchReason = async (values: any) => {
+    try {
+      const fd = new FormData();
+      fd.append('reasonCategory', values.reasonCategory);
+      fd.append('explanation', values.explanation);
+      fd.append('date', todayDateStr);
+      const fileObj = values.attachment?.[0]?.originFileObj;
+      if (fileObj) {
+        fd.append('file', fileObj);
+      }
+      await apiClient.post('/attendance/missing-punch', fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      await loadMissingPunches();
+      setIsMissingPunchModalOpen(false);
+      missingPunchForm.resetFields();
+      message.success('Missing punch-out reason submitted to HR!');
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message || 'Failed to submit missing punch reason';
+      message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+    }
+    return;
     const newReqId = `MPR-2026-${String(missingPunchRequests.length + 1).padStart(3, '0')}`;
     const newReq: MissingPunchRequest = {
       id: newReqId,
@@ -1159,7 +1322,22 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
   };
 
   // HR Review: Approve Missing Punch Request
-  const handleHrApproveMissingPunch = (req: MissingPunchRequest, confirmedPunchOut: string, remarks: string) => {
+  const handleHrApproveMissingPunch = async (req: MissingPunchRequest, confirmedPunchOut: string, remarks: string) => {
+    console.log('approve clicked', req.id);
+    try {
+      await apiClient.patch(`/attendance/missing-punch/${req.id}/approve`, {
+        correctedPunchOut: confirmedPunchOut,
+        hrRemarks: remarks,
+      });
+      await loadMissingPunches();
+      await loadAttendance();
+      setIsHrMissingReviewModalOpen(false);
+      message.success(`Missing punch request ${req.id} approved!`);
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message || 'Failed to approve missing punch request';
+      message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+    }
+    return;
     setMissingPunchRequests((prev) =>
       prev.map((m) => {
         if (m.id !== req.id) return m;
@@ -1211,7 +1389,23 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
   };
 
   // HR Review: Reject Missing Punch Request
-  const handleHrRejectMissingPunch = (req: MissingPunchRequest, remarks: string) => {
+  const handleHrRejectMissingPunch = async (req: MissingPunchRequest, remarks: string) => {
+    if (!remarks?.trim()) {
+      message.warning('Rejection reason is required');
+      return;
+    }
+    try {
+      await apiClient.patch(`/attendance/missing-punch/${req.id}/reject`, {
+        hrRemarks: remarks.trim(),
+      });
+      await loadMissingPunches();
+      setIsHrMissingReviewModalOpen(false);
+      message.success(`Missing punch request ${req.id} rejected.`);
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message || 'Failed to reject missing punch request';
+      message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+    }
+    return;
     setMissingPunchRequests((prev) =>
       prev.map((m) => {
         if (m.id !== req.id) return m;
@@ -1771,8 +1965,13 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
       key: 'permission',
       width: 140,
       render: (_, r) => {
+        const rowMonth = String(r.date || '').slice(0, 7);
         const empPerms = leaves.filter(
-          (l) => l.empId === r.empId && l.leaveType.startsWith('Permission')
+          (l) =>
+            (l.empId === r.empId || (r.email && l.empEmail === r.email)) &&
+            l.leaveType.startsWith('Permission') &&
+            l.status === 'Approved' &&
+            (!rowMonth || String(l.startDate || '').slice(0, 7) === rowMonth)
         );
         const latest = empPerms[0];
         return (
@@ -1965,8 +2164,13 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
       key: 'permission',
       width: 140,
       render: (_, r) => {
+        const rowMonth = String(r.date || '').slice(0, 7);
         const empPerms = leaves.filter(
-          (l) => l.empId === r.empId && l.leaveType.startsWith('Permission')
+          (l) =>
+            (l.empId === r.empId || (r.email && l.empEmail === r.email)) &&
+            l.leaveType.startsWith('Permission') &&
+            l.status === 'Approved' &&
+            (!rowMonth || String(l.startDate || '').slice(0, 7) === rowMonth)
         );
         const latest = empPerms[0];
         return (
@@ -2079,14 +2283,73 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
     {
       title: 'Queries / Reason',
       key: 'queriesReason',
-      render: (_: any, r: AttendanceRecord) =>
-        r.status === 'On Leave' || (r as any).permissionStatus === 'Pending' ? (
+      render: (_: any, r: AttendanceRecord) => {
+        const mp = missingPunchRequests.find(
+          (m: any) =>
+            m.attendanceId === r.key ||
+            (m.attendanceDate === r.date && (m.empId === r.empId || m.empEmail === r.email)),
+        );
+        if (mp) {
+          const color =
+            mp.status === 'Approved' ? 'green' : mp.status === 'Rejected' ? 'red' : 'gold';
+          return (
+            <Space size={6}>
+              <Tag color={color} style={{ margin: 0, fontWeight: 600 }}>
+                {mp.status === 'Pending HR Review' ? 'Pending' : mp.status}
+              </Tag>
+              <Button
+                type="text"
+                size="small"
+                icon={<Eye size={15} color="#2563EB" />}
+                onClick={() => {
+                  setSelectedMissingRequest(mp);
+                  setHrReviewPunchOutTime(mp.scheduledPunchOut || '06:30 PM');
+                  setHrReviewRemarks(mp.hrRemarks || '');
+                  setIsHrMissingReviewModalOpen(true);
+                }}
+              />
+            </Space>
+          );
+        }
+        return r.status === 'On Leave' || (r as any).permissionStatus === 'Pending' ? (
           <Text style={{ fontSize: 12.5, color: '#334155' }}>
             {(r as any).permissionReason || (r as any).leaveReason || (r as any).remarks || 'Leave / Permission Request'}
           </Text>
         ) : (
           <Text type="secondary">—</Text>
-        ),
+        );
+      },
+    },
+    {
+      title: 'Permission Queries',
+      key: 'permissionQueries',
+      render: (_: any, r: AttendanceRecord) => {
+        const perm = leaves.find(
+          (l: any) =>
+            l.isPermissionApi &&
+            l.startDate === r.date &&
+            (l.empId === r.empId || l.empEmail === r.email),
+        );
+        if (!perm) return <Text type="secondary">—</Text>;
+        const color =
+          perm.status === 'Approved' ? 'green' : perm.status === 'Rejected' ? 'red' : 'gold';
+        return (
+          <Space size={6}>
+            <Tag color={color} style={{ margin: 0, fontWeight: 600 }}>
+              {perm.status}
+            </Tag>
+            <Button
+              type="text"
+              size="small"
+              icon={<Eye size={15} color="#2563EB" />}
+              onClick={() => {
+                setSelectedPermModal(perm);
+                setPermRejectReason('');
+              }}
+            />
+          </Space>
+        );
+      },
     },
     {
       title: 'Actions',
@@ -2156,99 +2419,52 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
 
   return (
     <div style={{ padding: '4px 0 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* 1. TOP HERO BANNER */}
+      {/* 1. TOP HEADER ROW WITH VIEW SWITCHER */}
       <div
         style={{
-          background: 'linear-gradient(135deg, #071952 0%, #0F2D8A 55%, #1D4ED8 100%)',
-          borderRadius: 16,
-          padding: '24px 28px',
+          background: '#FFFFFF',
+          borderRadius: 14,
+          border: '1px solid #E2E8F0',
+          padding: '16px 22px',
           display: 'flex',
           flexWrap: 'wrap',
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 16,
-          boxShadow: '0 10px 28px rgba(7, 25, 82, 0.18)',
-          position: 'relative',
-          overflow: 'hidden',
+          boxShadow: '0 2px 8px rgba(0, 0, 0, 0.02)',
         }}
       >
-        <div>
-          <span
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div
             style={{
-              display: 'inline-block',
-              padding: '4px 12px',
-              borderRadius: 999,
-              background: 'rgba(255, 255, 255, 0.14)',
-              color: '#E2E8F0',
-              fontSize: 12,
-              fontWeight: 600,
-              marginBottom: 10,
+              width: 44,
+              height: 44,
+              borderRadius: 12,
+              background: '#EEF2FF',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#6E56CF',
             }}
           >
-            {viewRole === 'hr' ? 'HR administrator' : 'Employee self-service'}
-          </span>
-          <h1
-            style={{
-              margin: 0,
-              fontSize: 28,
-              fontWeight: 800,
-              color: '#FFFFFF',
-              letterSpacing: '-0.02em',
-            }}
-          >
-            Attendance & time
-          </h1>
-          <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'rgba(255,255,255,0.78)', maxWidth: 460 }}>
-            Punch logs, lunch and tea break deductions, and task assignment by Gmail, all in sync.
-          </p>
+            <Clock size={22} />
+          </div>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <h1 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em' }}>
+                Attendance & Time Management
+              </h1>
+              <Tag color={viewRole === 'hr' ? 'purple' : 'blue'} style={{ fontWeight: 800, borderRadius: 10 }}>
+                {viewRole === 'hr' ? 'HR Administrator Master View' : 'Employee Self-Service View'}
+              </Tag>
+            </div>
+            <p style={{ margin: '2px 0 0', fontSize: 13, color: '#64748B' }}>
+              Real-time synchronized punch logs, lunch/tea break timer deductions, and instant task assignment via Gmail
+            </p>
+          </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setQuickAction(myAttendance.isPunchedIn ? 'punch_out' : 'punch_in');
-            setIsQuickAttendanceOpen(true);
-          }}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 10,
-            padding: '10px 18px',
-            borderRadius: 12,
-            border: 'none',
-            background: '#FFFFFF',
-            color: '#0F172A',
-            fontWeight: 700,
-            fontSize: 13.5,
-            cursor: 'pointer',
-            boxShadow: '0 6px 18px rgba(15, 23, 42, 0.15)',
-          }}
-        >
-          <span
-            style={{
-              width: 10,
-              height: 10,
-              borderRadius: '50%',
-              background: myAttendance.isPunchedIn ? '#10B981' : '#3B82F6',
-              boxShadow: myAttendance.isPunchedIn
-                ? '0 0 0 4px rgba(16, 185, 129, 0.2)'
-                : '0 0 0 4px rgba(59, 130, 246, 0.2)',
-            }}
-          />
-          {myAttendance.isPunchedIn ? 'Punch out now' : 'Quick attendance'}
-        </button>
-      </div>
-
-      {/* Right Controls: Role Switcher & Action Buttons */}
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 12,
-        }}
-      >
+        {/* Right Controls: Role Switcher & Action Buttons */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           {/* Quick View Toggle (HR Master View only) */}
           {viewRole === 'hr' && (
@@ -2292,8 +2508,8 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                 }}
               >
                 {[
-                  { key: 'my-attendance', label: 'My attendance' },
-                  { key: 'employee-attendance', label: 'Employee attendance' },
+                  { key: 'my-attendance', label: 'My Attendance (HR Punch-In / Out)' },
+                  { key: 'employee-attendance', label: 'Employee Attendance (Monitor)' },
                 ].map((tab) => {
                   const active = hrMainTab === tab.key;
                   return (
@@ -2308,13 +2524,13 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                       style={{
                         border: 'none',
                         cursor: 'pointer',
-                        padding: '8px 18px',
+                        padding: '8px 16px',
                         borderRadius: 9,
                         fontSize: 13,
                         fontWeight: active ? 700 : 600,
-                        color: active ? '#FFFFFF' : '#475569',
-                        background: active ? '#071952' : 'transparent',
-                        boxShadow: active ? '0 2px 8px rgba(7, 25, 82, 0.18)' : 'none',
+                        color: active ? '#1D4ED8' : '#475569',
+                        background: active ? '#FFFFFF' : 'transparent',
+                        boxShadow: active ? '0 2px 6px rgba(15, 23, 42, 0.08)' : 'none',
                         transition: 'all 0.2s ease',
                       }}
                     >
@@ -2381,14 +2597,14 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                 danger
                 type="primary"
                 icon={<Clock size={14} />}
-                disabled={!(myAttendance as any).otStartMs || Boolean((myAttendance as any).otCheckOut)}
+                disabled={!(myAttendance as any).otCheckIn || Boolean((myAttendance as any).otCheckOut) || quickSubmitting}
                 onClick={handleOtPunchOut}
                 style={{
                   borderRadius: 8,
                   fontWeight: 700,
                   fontSize: 12.5,
                   color: '#FFFFFF',
-                  opacity: (!(myAttendance as any).otStartMs || Boolean((myAttendance as any).otCheckOut)) ? 0.55 : 1,
+                  opacity: (!(myAttendance as any).otCheckIn || Boolean((myAttendance as any).otCheckOut) || quickSubmitting) ? 0.55 : 1,
                   background: 'linear-gradient(135deg, #dc2626 0%, #ef4444 100%)',
                   border: 'none',
                   boxShadow: '0 4px 12px rgba(220, 38, 38, 0.22)',
@@ -2569,7 +2785,53 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
               </div>
             </div>
 
-            {activeTab === 'missing-punch' ? (
+            {activeTab === 'requests' ? (
+              <Table
+                rowKey="id"
+                dataSource={leaves.filter((l: any) => l.isPermissionApi)}
+                pagination={{ pageSize: 10 }}
+                columns={[
+                  { title: 'Emp ID', dataIndex: 'empId', key: 'empId' },
+                  { title: 'Name', dataIndex: 'empName', key: 'empName' },
+                  { title: 'Department', dataIndex: 'department', key: 'department', render: (v: string) => v || '—' },
+                  { title: 'Role', dataIndex: 'role', key: 'role', render: (v: string) => v || '—' },
+                  { title: 'Date', dataIndex: 'startDate', key: 'startDate' },
+                  {
+                    title: 'Time (from - to)',
+                    key: 'timeRange',
+                    render: (_: any, r: any) => `${r.fromTime || '--'} - ${r.toTime || '--'}`,
+                  },
+                  {
+                    title: 'Permission Query',
+                    key: 'permQuery',
+                    align: 'center' as const,
+                    render: (_: any, r: any) => (
+                      <Button
+                        type="text"
+                        icon={<Eye size={16} color="#2563EB" />}
+                        onClick={() => {
+                          setSelectedPermModal(r);
+                          setPermRejectReason('');
+                        }}
+                      />
+                    ),
+                  },
+                  {
+                    title: 'Status',
+                    dataIndex: 'status',
+                    key: 'status',
+                    render: (st: string) => (
+                      <Tag
+                        color={st === 'Approved' ? 'green' : st === 'Rejected' ? 'red' : 'gold'}
+                        style={{ fontWeight: 700 }}
+                      >
+                        {st}
+                      </Tag>
+                    ),
+                  },
+                ]}
+              />
+            ) : activeTab === 'missing-punch' ? (
               /* HR MISSING PUNCH REQUESTS & CORRECTION APPROVAL DESK */
               <div style={{ padding: '6px 0' }}>
                 <div
@@ -2697,12 +2959,76 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                       key: 'actions',
                       render: (_, r) => (
                         <Space>
-                          <Button size="small" type="primary" onClick={() => message.success('Approved ' + r.empName)}>Approve</Button>
-                          <Button size="small" danger onClick={() => message.error('Rejected ' + r.empName)}>Reject</Button>
+                          <Button
+                            size="small"
+                            type="primary"
+                            onClick={async () => {
+                              if ((r as any).isPermissionApi) {
+                                try {
+                                  await apiClient.patch(`/permissions/${r.id}/approve`);
+                                  await loadPermissions();
+                                  message.success(`Approved ${r.empName}`);
+                                } catch (err: any) {
+                                  const msg = err?.response?.data?.message || err?.message || 'Failed to approve';
+                                  message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+                                }
+                              } else {
+                                await handleHrApproveMissingPunch(r, r.scheduledPunchOut || '06:30 PM', '');
+                              }
+                            }}
+                          >
+                            Approve
+                          </Button>
+                          <Button
+                            size="small"
+                            danger
+                            onClick={async () => {
+                              if ((r as any).isPermissionApi) {
+                                const rejectReason = window.prompt('Enter rejection reason:');
+                                if (!rejectReason?.trim()) {
+                                  message.warning('Rejection reason is required');
+                                  return;
+                                }
+                                try {
+                                  await apiClient.patch(`/permissions/${r.id}/reject`, {
+                                    rejectReason: rejectReason.trim(),
+                                  });
+                                  await loadPermissions();
+                                  message.success(`Rejected ${r.empName}`);
+                                } catch (err: any) {
+                                  const msg = err?.response?.data?.message || err?.message || 'Failed to reject';
+                                  message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+                                }
+                              } else {
+                                const reason = window.prompt('Enter rejection reason:');
+                                if (!reason?.trim()) {
+                                  message.warning('Rejection reason is required');
+                                  return;
+                                }
+                                await handleHrRejectMissingPunch(r, reason.trim());
+                              }
+                            }}
+                          >
+                            Reject
+                          </Button>
+                          <Button
+                            size="small"
+                            onClick={async () => {
+                              try {
+                                await apiClient.post(`/attendance/missing-punch/${r.id}/remind`);
+                                message.success(`Reminder sent to ${r.empName}`);
+                              } catch (err: any) {
+                                message.error(err?.response?.data?.message || 'Failed to send reminder');
+                              }
+                            }}
+                          >
+                            Remind
+                          </Button>
                           {r.status === 'Pending HR Review' ? (
                             <Button
                               type="primary"
                               size="small"
+                              disabled={!r.explanation}
                               onClick={() => {
                                 setSelectedMissingRequest(r);
                                 setHrReviewPunchOutTime(r.scheduledPunchOut || '06:30 PM');
@@ -2716,6 +3042,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                           ) : (
                             <Button
                               size="small"
+                              disabled={!r.explanation}
                               onClick={() => {
                                 setSelectedMissingRequest(r);
                                 setHrReviewPunchOutTime(r.actualPunchOut || r.scheduledPunchOut);
@@ -2882,7 +3209,18 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                   {/* 1. Punch In */}
                   <div
                     onClick={() => {
-                      if (!myAttendance.isPunchedIn) handleEmployeePunchIn();
+                      const isCompleted =
+                        Boolean(myAttendance.checkIn && myAttendance.checkIn !== '--:--') &&
+                        Boolean(myAttendance.checkOut && myAttendance.checkOut !== '--:--');
+                      if (isCompleted) {
+                        message.info('Completed for today');
+                        return;
+                      }
+                      if (myAttendance.isPunchedIn) {
+                        message.info('Already punched in for today');
+                        return;
+                      }
+                      handleEmployeePunchIn();
                     }}
                     style={{
                       background: 'linear-gradient(135deg, #5B21B6 0%, #6D28D9 100%)',
@@ -2890,7 +3228,11 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                       padding: '10px 8px',
                       color: '#FFFFFF',
                       textAlign: 'center',
-                      cursor: myAttendance.isPunchedIn ? 'default' : 'pointer',
+                      cursor:
+                        myAttendance.isPunchedIn ||
+                        (myAttendance.checkIn !== '--:--' && myAttendance.checkOut !== '--:--')
+                          ? 'not-allowed'
+                          : 'pointer',
                       display: 'flex',
                       flexDirection: 'column',
                       alignItems: 'center',
@@ -2907,15 +3249,33 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                     <div>
                       <div style={{ fontSize: 12.5, fontWeight: 800 }}>Punch In</div>
                       <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.85)', marginTop: 2 }}>
-                        {myAttendance.isPunchedIn ? myAttendance.checkIn : '09:00 - 09:30 AM'}
+                        {myAttendance.checkIn && myAttendance.checkIn !== '--:--' ? myAttendance.checkIn : '09:00 - 09:30 AM'}
                       </div>
                     </div>
                   </div>
 
                   {/* 2. Break */}
                   <div
-                    onClick={() => {
-                      if (myAttendance.isPunchedIn) handleToggleTeaBreak();
+                    onClick={async () => {
+                      if (!myAttendance.isPunchedIn || quickSubmitting) return;
+                      const action = myAttendance.isOnBreak ? 'break_end' : 'break_start';
+                      setQuickSubmitting(true);
+                      try {
+                        await apiClient.post('/attendance/punch', { action, location: 'Web Portal' });
+                        await loadAttendance();
+                        message.success(myAttendance.isOnBreak ? 'Break ended' : 'Break started');
+                      } catch (err: any) {
+                        console.error('Break action failed:', err);
+                        const msg = err?.response?.data?.message || err?.message || 'Break action failed';
+                        if (err?.response?.status === 400) {
+                          message.warning(Array.isArray(msg) ? msg.join(', ') : msg);
+                          await loadAttendance();
+                        } else {
+                          message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+                        }
+                      } finally {
+                        setQuickSubmitting(false);
+                      }
                     }}
                     style={{
                       backgroundColor: '#F5F3FF',
@@ -2935,15 +3295,37 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                       <Coffee size={16} color="#6D28D9" />
                     </div>
                     <div>
-                      <div style={{ fontSize: 12.5, fontWeight: 800, color: '#1E1B4B' }}>Break</div>
-                      <div style={{ fontSize: 10.5, color: '#64748B', marginTop: 2 }}>(15 min)</div>
+                      <div style={{ fontSize: 12.5, fontWeight: 800, color: '#1E1B4B' }}>
+                        {myAttendance.isOnBreak ? 'End Break' : 'Break'}
+                      </div>
+                      <div style={{ fontSize: 10.5, color: '#64748B', marginTop: 2 }}>
+                        {myAttendance.isOnBreak ? 'Running...' : `${myAttendance.teaBreakMins || 0} min`}
+                      </div>
                     </div>
                   </div>
 
                   {/* 3. Lunch */}
                   <div
-                    onClick={() => {
-                      if (myAttendance.isPunchedIn) handleToggleLunch();
+                    onClick={async () => {
+                      if (!myAttendance.isPunchedIn || quickSubmitting) return;
+                      const action = myAttendance.isOnLunch ? 'lunch_end' : 'lunch_start';
+                      setQuickSubmitting(true);
+                      try {
+                        await apiClient.post('/attendance/punch', { action, location: 'Web Portal' });
+                        await loadAttendance();
+                        message.success(myAttendance.isOnLunch ? 'Lunch ended' : 'Lunch started');
+                      } catch (err: any) {
+                        console.error('Lunch action failed:', err);
+                        const msg = err?.response?.data?.message || err?.message || 'Lunch action failed';
+                        if (err?.response?.status === 400) {
+                          message.warning(Array.isArray(msg) ? msg.join(', ') : msg);
+                          await loadAttendance();
+                        } else {
+                          message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+                        }
+                      } finally {
+                        setQuickSubmitting(false);
+                      }
                     }}
                     style={{
                       backgroundColor: '#ECFDF5',
@@ -2963,15 +3345,36 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                       <Utensils size={16} color="#059669" />
                     </div>
                     <div>
-                      <div style={{ fontSize: 12.5, fontWeight: 800, color: '#1E1B4B' }}>Lunch</div>
-                      <div style={{ fontSize: 10.5, color: '#64748B', marginTop: 2 }}>(1 hr)</div>
+                      <div style={{ fontSize: 12.5, fontWeight: 800, color: '#1E1B4B' }}>
+                        {myAttendance.isOnLunch ? 'End Lunch' : 'Lunch'}
+                      </div>
+                      <div style={{ fontSize: 10.5, color: '#64748B', marginTop: 2 }}>
+                        {myAttendance.isOnLunch ? 'Running...' : `${myAttendance.lunchBreakMins || 0} min`}
+                      </div>
                     </div>
                   </div>
 
                   {/* 4. Punch Out */}
                   <div
-                    onClick={() => {
-                      if (myAttendance.isPunchedIn && !(myAttendance.checkOut && myAttendance.checkOut !== '--:--')) handleEmployeePunchOut();
+                    onClick={async () => {
+                      if (!myAttendance.isPunchedIn || (myAttendance.checkOut && myAttendance.checkOut !== '--:--') || quickSubmitting) return;
+                      setQuickSubmitting(true);
+                      try {
+                        await apiClient.post('/attendance/punch', { action: 'punch_out', location: 'Web Portal' });
+                        await loadAttendance();
+                        message.success(`${currentEmpName} punch out (${dayjs().format('hh:mm A')})`);
+                      } catch (err: any) {
+                        console.error('Punch Out failed:', err);
+                        const msg = err?.response?.data?.message || err?.message || 'Punch Out failed';
+                        if (err?.response?.status === 400) {
+                          message.warning(Array.isArray(msg) ? msg.join(', ') : msg);
+                          await loadAttendance();
+                        } else {
+                          message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+                        }
+                      } finally {
+                        setQuickSubmitting(false);
+                      }
                     }}
                     style={{
                       backgroundColor: '#FEF2F2',
@@ -3102,8 +3505,12 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                       <Coffee size={17} color="#4F46E5" />
                     </div>
                     <div style={{ fontSize: 12.5, fontWeight: 800, color: '#1E1B4B' }}>Break</div>
-                    <div style={{ fontSize: 11.5, fontWeight: 600, color: '#475569', marginTop: 2 }}>12:30 PM</div>
-                    <div style={{ fontSize: 10, color: '#94A3B8' }}>(15 min)</div>
+                    <div style={{ fontSize: 11.5, fontWeight: 600, color: '#475569', marginTop: 2 }}>
+                      {myAttendance.teaBreakMins > 0 ? `${myAttendance.teaBreakMins} min` : '--'}
+                    </div>
+                    <div style={{ fontSize: 10, color: '#94A3B8' }}>
+                      ({myAttendance.teaBreakMins || 0} min)
+                    </div>
                     <CheckCircle2 size={15} color="#10B981" style={{ marginTop: 4 }} />
                   </div>
                   <div style={{ position: 'relative', zIndex: 1 }}>
@@ -3111,8 +3518,12 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                       <Utensils size={17} color="#059669" />
                     </div>
                     <div style={{ fontSize: 12.5, fontWeight: 800, color: '#1E1B4B' }}>Lunch</div>
-                    <div style={{ fontSize: 11.5, fontWeight: 600, color: '#475569', marginTop: 2 }}>01:00 PM</div>
-                    <div style={{ fontSize: 10, color: '#94A3B8' }}>(1 hr)</div>
+                    <div style={{ fontSize: 11.5, fontWeight: 600, color: '#475569', marginTop: 2 }}>
+                      {myAttendance.lunchBreakMins > 0 ? `${myAttendance.lunchBreakMins} min` : '--'}
+                    </div>
+                    <div style={{ fontSize: 10, color: '#94A3B8' }}>
+                      ({myAttendance.lunchBreakMins || 0} min)
+                    </div>
                     <CheckCircle2 size={15} color="#10B981" style={{ marginTop: 4 }} />
                   </div>
                   <div style={{ position: 'relative', zIndex: 1 }}>
@@ -3391,22 +3802,34 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
               loading={quickSubmitting}
               disabled={quickSubmitting}
               onClick={async () => {
+                console.log('[QA] 1 confirm clicked:', quickAction);
                 setQuickSubmitting(true);
                 try {
-                  await apiClient.post('/attendance/punch', {
+                  console.log('[QA] 2 before API:', { action: quickAction, location: quickLocation, notes: quickNotes });
+                  const res = await apiClient.post('/attendance/punch', {
                     action: quickAction,
                     location: quickLocation,
                     notes: quickNotes,
                   });
+                  console.log('[QA] 3 API response:', res.data);
                   setIsQuickAttendanceOpen(false);
-                  if (quickAction === 'punch_in') await handleEmployeePunchIn();
-                  else if (quickAction === 'punch_out') await handleEmployeePunchOut();
-                  else if (quickAction === 'break_start' || quickAction === 'break_end') handleToggleTeaBreak();
-                  else if (quickAction === 'lunch_start' || quickAction === 'lunch_end') handleToggleLunch();
-                  else if (quickAction === 'ot_in') handleOtPunchIn();
-                  else if (quickAction === 'ot_out') handleOtPunchOut();
+                  await loadAttendance();
+                  if (quickAction === 'punch_in') {
+                    message.success(`${currentEmpName} punch in (${dayjs().format('hh:mm A')})`);
+                  } else if (quickAction === 'punch_out') {
+                    message.success(`${currentEmpName} punch out (${dayjs().format('hh:mm A')})`);
+                  } else if (quickAction === 'break_start' || quickAction === 'break_end') {
+                    handleToggleTeaBreak();
+                  } else if (quickAction === 'lunch_start' || quickAction === 'lunch_end') {
+                    handleToggleLunch();
+                  } else if (quickAction === 'ot_in') {
+                    message.success(`OT Punch In recorded at ${dayjs().format('hh:mm A')}`);
+                  } else if (quickAction === 'ot_out') {
+                    message.success(`OT Punch Out recorded at ${dayjs().format('hh:mm A')}`);
+                  }
                 } catch (err: any) {
-                  const msg = err?.response?.data?.message || 'Failed to record attendance action';
+                  console.error('[QA] punch failed:', err);
+                  const msg = err?.response?.data?.message || err?.message || 'Failed to record attendance action';
                   message.error(Array.isArray(msg) ? msg.join(', ') : msg);
                 } finally {
                   setQuickSubmitting(false);
@@ -3623,6 +4046,113 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
         </div>
       </Modal>
 
+      {/* PERMISSION QUERY DETAIL MODAL */}
+      <Modal
+        title="Permission Request Details"
+        open={!!selectedPermModal}
+        onCancel={() => {
+          setSelectedPermModal(null);
+          setPermRejectReason('');
+        }}
+        footer={null}
+      >
+        {selectedPermModal && (
+          <Space orientation="vertical" style={{ width: '100%' }} size={12}>
+            <div>
+              <strong>Employee:</strong> {selectedPermModal.empName} ({selectedPermModal.empId})
+            </div>
+            <div>
+              <strong>Department / Role:</strong> {selectedPermModal.department || '—'} / {selectedPermModal.role || '—'}
+            </div>
+            <div>
+              <strong>Date:</strong> {selectedPermModal.startDate}
+            </div>
+            <div>
+              <strong>Time:</strong> {selectedPermModal.fromTime} - {selectedPermModal.toTime} ({selectedPermModal.durationMinutes || 60} mins)
+            </div>
+            <div>
+              <strong>Reason:</strong> {selectedPermModal.rawReason || selectedPermModal.reason}
+            </div>
+            {selectedPermModal.approveNote && (
+              <div style={{ color: '#15803D' }}>
+                <strong>HR Note:</strong> {selectedPermModal.approveNote}
+              </div>
+            )}
+            {selectedPermModal.rejectReason && (
+              <div style={{ color: '#DC2626' }}>
+                <strong>Reject Reason:</strong> {selectedPermModal.rejectReason}
+              </div>
+            )}
+            {selectedPermModal.reviewedAt && (
+              <div>
+                <strong>Reviewed At:</strong>{' '}
+                {new Date(selectedPermModal.reviewedAt).toLocaleString()}
+              </div>
+            )}
+            <div>
+              <strong>Status:</strong>{' '}
+              <Tag color={selectedPermModal.status === 'Approved' ? 'green' : selectedPermModal.status === 'Rejected' ? 'red' : 'gold'}>
+                {selectedPermModal.status}
+              </Tag>
+            </div>
+            {selectedPermModal.status === 'Pending' && (
+              <>
+                <Input.TextArea
+                  rows={2}
+                  placeholder="HR note (optional for approve) or rejection reason (required for reject)"
+                  value={permRejectReason}
+                  onChange={(e) => setPermRejectReason(e.target.value)}
+                />
+                <Space style={{ justifyContent: 'flex-end', width: '100%' }}>
+                  <Button
+                    type="primary"
+                    onClick={async () => {
+                      try {
+                        await apiClient.patch(`/permissions/${selectedPermModal.id}/approve`, {
+                          approveNote: permRejectReason.trim() || undefined,
+                        });
+                        await loadPermissions();
+                        message.success(`Approved ${selectedPermModal.empName}`);
+                        setSelectedPermModal(null);
+                        setPermRejectReason('');
+                      } catch (err: any) {
+                        const msg = err?.response?.data?.message || err?.message || 'Failed to approve';
+                        message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+                      }
+                    }}
+                  >
+                    Approve
+                  </Button>
+                  <Button
+                    danger
+                    onClick={async () => {
+                      if (!permRejectReason.trim()) {
+                        message.warning('Rejection reason is required');
+                        return;
+                      }
+                      try {
+                        await apiClient.patch(`/permissions/${selectedPermModal.id}/reject`, {
+                          rejectReason: permRejectReason.trim(),
+                        });
+                        await loadPermissions();
+                        message.success(`Rejected ${selectedPermModal.empName}`);
+                        setSelectedPermModal(null);
+                        setPermRejectReason('');
+                      } catch (err: any) {
+                        const msg = err?.response?.data?.message || err?.message || 'Failed to reject';
+                        message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+                      }
+                    }}
+                  >
+                    Reject
+                  </Button>
+                </Space>
+              </>
+            )}
+          </Space>
+        )}
+      </Modal>
+
       {/* REQUEST PERMISSION MODAL (GOES TO HR TABLE) */}
       <Modal
         title="Request Permission (Max 4 / Month)"
@@ -3670,24 +4200,43 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
         <Form
           form={permissionForm}
           layout="vertical"
-          onFinish={(values) => {
-            const newPerm = {
-              id: `PERM-${Date.now()}`,
-              empId: currentEmpId,
-              empName: currentEmpName,
-              empEmail: currentEmpEmail,
-              leaveType: `Permission (${values.duration})`,
-              startDate: values.date || dayjs().format('YYYY-MM-DD'),
-              endDate: values.date || dayjs().format('YYYY-MM-DD'),
-              days: 1,
-              reason: `${values.fromTime || '10:00 AM'} - ${values.toTime || '11:00 AM'}: ${values.reason}`,
-              status: 'Pending' as const,
-              appliedOn: dayjs().format('YYYY-MM-DD'),
+          onFinish={async (values) => {
+            const to24h = (val: string) => {
+              const parsed = dayjs(val, ['HH:mm', 'H:mm', 'hh:mm A', 'h:mm A', 'hh:mm a', 'h:mm a'], true);
+              return parsed.isValid() ? parsed.format('HH:mm') : val;
             };
-            setLeaves([newPerm, ...leaves]);
-            message.success('Permission request submitted to HR!');
-            setIsPermissionModalOpen(false);
-            permissionForm.resetFields();
+            const fromTime = to24h(String(values.fromTime || '10:00'));
+            const toTime = to24h(String(values.toTime || '11:00'));
+            try {
+              const created = await apiClient.post('/permissions', {
+                date: values.date || dayjs().format('YYYY-MM-DD'),
+                fromTime,
+                toTime,
+                reason: values.reason,
+              });
+              const saved = created.data?.data || created.data;
+              const newPerm = {
+                id: saved?.id || `PERM-${Date.now()}`,
+                empId: currentEmpId,
+                empName: currentEmpName,
+                empEmail: currentEmpEmail,
+                leaveType: `Permission (${values.duration})`,
+                startDate: values.date || dayjs().format('YYYY-MM-DD'),
+                endDate: values.date || dayjs().format('YYYY-MM-DD'),
+                days: 1,
+                reason: `${fromTime} - ${toTime}: ${values.reason}`,
+                status: 'Pending' as const,
+                appliedOn: dayjs().format('YYYY-MM-DD'),
+              };
+              setLeaves([newPerm, ...leaves]);
+              await loadPermissions();
+              message.success('Permission request submitted to HR!');
+              setIsPermissionModalOpen(false);
+              permissionForm.resetFields();
+            } catch (err: any) {
+              const msg = err?.response?.data?.message || err?.message || 'Failed to submit permission request';
+              message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+            }
           }}
         >
           <Row gutter={12}>
@@ -4359,6 +4908,28 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
               </label>
               <div style={{ padding: '10px 14px', backgroundColor: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 8, fontSize: 12.5, color: '#92400E' }}>
                 <strong>[{selectedMissingRequest.reasonCategory}]</strong> {selectedMissingRequest.explanation}
+                {(selectedMissingRequest as any).attachmentUrl && (
+                  <div style={{ marginTop: 8 }}>
+                    <Button
+                      size="small"
+                      type="link"
+                      onClick={async () => {
+                        try {
+                          const res = await apiClient.get(
+                            `/attendance/missing-punch/${selectedMissingRequest.id}/attachment`,
+                            { responseType: 'blob' },
+                          );
+                          const url = URL.createObjectURL(res.data);
+                          window.open(url, '_blank', 'noopener,noreferrer');
+                        } catch {
+                          message.error('Failed to load attachment');
+                        }
+                      }}
+                    >
+                      View Attachment ({selectedMissingRequest.attachmentName || 'File'})
+                    </Button>
+                  </div>
+                )}
               </div>
             </div>
 
