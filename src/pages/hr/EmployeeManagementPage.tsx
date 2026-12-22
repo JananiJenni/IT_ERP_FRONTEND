@@ -110,6 +110,13 @@ export const EmployeeManagementPage: React.FC = () => {
   const [employees, setEmployees] = useState<EmployeeItem[]>([]);
 
   useEffect(() => {
+    const token =
+      localStorage.getItem('access_token') ||
+      localStorage.getItem('universal_erp_token');
+    if (!token) {
+      message.warning('Please log in to view employees.');
+      return;
+    }
     let active = true;
     const loadEmployees = async () => {
       const res = await employeeService.getAll({ limit: 100 });
@@ -1395,7 +1402,6 @@ export const EmployeeManagementPage: React.FC = () => {
           tabBarGutter={24}
           items={[
             { key: 'all', label: `Employee Directory (${employees.length})` },
-            { key: 'attendance-summary', label: 'Employee Attendance' },
             { key: 'departments', label: 'Departments' },
             { key: 'designations', label: 'Designations' },
           ]}

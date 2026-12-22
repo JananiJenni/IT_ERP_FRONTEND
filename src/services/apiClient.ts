@@ -76,8 +76,16 @@ apiClient.interceptors.response.use(
         isRefreshing = true;
         try {
           const res = await axios.post(`${API_BASE_URL}/auth/refresh`, { refreshToken });
-          const newToken = res.data?.data?.tokens?.accessToken || res.data?.tokens?.accessToken;
-          const newRefresh = res.data?.data?.tokens?.refreshToken || res.data?.tokens?.refreshToken;
+          const newToken =
+            res.data?.data?.tokens?.accessToken ||
+            res.data?.tokens?.accessToken ||
+            res.data?.data?.accessToken ||
+            res.data?.accessToken;
+          const newRefresh =
+            res.data?.data?.tokens?.refreshToken ||
+            res.data?.tokens?.refreshToken ||
+            res.data?.data?.refreshToken ||
+            res.data?.refreshToken;
           if (newToken) {
             localStorage.setItem('access_token', newToken);
             localStorage.setItem('universal_erp_token', newToken);
@@ -93,8 +101,8 @@ apiClient.interceptors.response.use(
           localStorage.removeItem('universal_erp_token');
           localStorage.removeItem('refresh_token');
           localStorage.removeItem('universal_erp_user_v2');
-          if (!window.location.pathname.includes('/sales/login')) {
-            window.location.replace('/sales/login');
+          if (!window.location.pathname.includes('/login')) {
+            window.location.replace('/login');
           }
         } finally {
           isRefreshing = false;

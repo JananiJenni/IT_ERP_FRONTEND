@@ -56,6 +56,8 @@ export const AttendanceAlertsBell: React.FC = () => {
     const controller = new AbortController();
     const connectSse = async () => {
       const token =
+        localStorage.getItem('access_token') ||
+        localStorage.getItem('universal_erp_token') ||
         localStorage.getItem('erp_access_token') ||
         localStorage.getItem('accessToken') ||
         '';
