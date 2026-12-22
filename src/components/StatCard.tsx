@@ -41,7 +41,7 @@ export const StatCard: React.FC<StatCardProps> = ({
               value={value}
               prefix={prefix}
               suffix={suffix}
-              valueStyle={{ fontWeight: 600, color: '#0d233a', fontSize: 24 }}
+              styles={{ content: { fontWeight: 600, color: '#0d233a', fontSize: 24 } }}
             />
           </div>
           {trend && (
