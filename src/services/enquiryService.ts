@@ -1,6 +1,6 @@
 import { apiClient } from './apiClient';
 
-export type BackendEnquiryStatus = 'NEW' | 'IN_PROGRESS' | 'CONVERTED' | 'LOST';
+export type BackendEnquiryStatus = 'NEW' | 'IN_PROGRESS' | 'FOLLOW_UP' | 'CONVERTED' | 'LOST';
 
 export interface BackendEnquiry {
   id: string;

@@ -7,6 +7,7 @@ import {
   Descriptions,
   Drawer,
   Form,
+  Grid,
   Input,
   InputNumber,
   Modal,
@@ -14,6 +15,7 @@ import {
   Space,
   Table,
   Tag,
+  Tooltip,
   Typography,
   Upload,
   message,
@@ -36,6 +38,8 @@ type ProjectWithMembers = BackendProject & {
 };
 
 export const ProjectCreationAutomationPage: React.FC = () => {
+  const screens = Grid.useBreakpoint();
+  const isMdOrUp = !!screens.md;
   const [projects, setProjects] = useState<ProjectWithMembers[]>([]);
   const [tasks, setTasks] = useState<BackendTask[]>([]);
   const [employees, setEmployees] = useState<Array<{ id: string; userId?: string | null; name: string }>>([]);
@@ -566,25 +570,64 @@ export const ProjectCreationAutomationPage: React.FC = () => {
             <Descriptions.Item label="Project ID">{viewingProject.code || viewingProject.id.slice(0, 8)}</Descriptions.Item>
             <Descriptions.Item label="Project Name">{viewingProject.name}</Descriptions.Item>
             <Descriptions.Item label="Client">{viewingProject.client?.name || '—'}</Descriptions.Item>
-            <Descriptions.Item label="Manager">
+            <Descriptions.Item label="Project Type">{(viewingProject as any).projectType || '—'}</Descriptions.Item>
+            <Descriptions.Item label="Category">{(viewingProject as any).category || '—'}</Descriptions.Item>
+            <Descriptions.Item label="Priority">{(viewingProject as any).priority || '—'}</Descriptions.Item>
+            <Descriptions.Item label="Project Status">{viewingProject.status || '—'}</Descriptions.Item>
+            <Descriptions.Item label="Project Manager">
               {viewingProject.manager ? `${viewingProject.manager.firstName} ${viewingProject.manager.lastName}`.trim() : '—'}
             </Descriptions.Item>
+            <Descriptions.Item label="Team Leader">
+              {(viewingProject as any).teamLeader ? `${(viewingProject as any).teamLeader.firstName} ${(viewingProject as any).teamLeader.lastName}`.trim() : '—'}
+            </Descriptions.Item>
+            <Descriptions.Item label="Assign Team">{(viewingProject as any).assignedTeam || '—'}</Descriptions.Item>
             <Descriptions.Item label="Team Members">
               {(viewingProject.projectMembers || []).length
                 ? (viewingProject.projectMembers || []).map((m) => `${m.employee.firstName} ${m.employee.lastName}`.trim()).join(', ')
                 : '—'}
             </Descriptions.Item>
-            <Descriptions.Item label="Project Value (₹)">
-              {viewingProject.projectValue ? `₹${Number(viewingProject.projectValue).toLocaleString('en-IN')}` : '₹0'}
+            <Descriptions.Item label="Estimated Value (INR)">
+              {viewingProject.projectValue !== null && viewingProject.projectValue !== undefined
+                ? `₹${Number(viewingProject.projectValue).toLocaleString('en-IN')}`
+                : '—'}
             </Descriptions.Item>
+            <Descriptions.Item label="Advance Amount (INR)">
+              {(viewingProject as any).advanceAmount !== null && (viewingProject as any).advanceAmount !== undefined
+                ? `₹${Number((viewingProject as any).advanceAmount).toLocaleString('en-IN')}`
+                : '—'}
+            </Descriptions.Item>
+            <Descriptions.Item label="Remaining Amount (INR)">
+              {viewingProject.projectValue !== null && viewingProject.projectValue !== undefined
+                ? `₹${Math.max(0, Number(viewingProject.projectValue ?? 0) - Number((viewingProject as any).advanceAmount ?? 0)).toLocaleString('en-IN')}`
+                : '—'}
+            </Descriptions.Item>
+            <Descriptions.Item label="Payment Terms">{(viewingProject as any).paymentTerms || '—'}</Descriptions.Item>
+            <Descriptions.Item label="Payment Status">{(viewingProject as any).paymentStatus || '—'}</Descriptions.Item>
+            <Descriptions.Item label="Payment Notes">{(viewingProject as any).paymentNotes || '—'}</Descriptions.Item>
             <Descriptions.Item label="Start Date">
               {viewingProject.startDate ? dayjs(viewingProject.startDate).format('DD-MM-YYYY') : '—'}
             </Descriptions.Item>
-            <Descriptions.Item label="End Date">
+            <Descriptions.Item label="Expected End Date">
               {viewingProject.deadline ? dayjs(viewingProject.deadline).format('DD-MM-YYYY') : '—'}
             </Descriptions.Item>
-            <Descriptions.Item label="Status">{viewingProject.status}</Descriptions.Item>
-            <Descriptions.Item label="Description">{viewingProject.description || '—'}</Descriptions.Item>
+            <Descriptions.Item label="Project Description">{viewingProject.description || '—'}</Descriptions.Item>
+            <Descriptions.Item label="Objectives">{(viewingProject as any).objectives || '—'}</Descriptions.Item>
+            <Descriptions.Item label="Scope">{(viewingProject as any).scope || '—'}</Descriptions.Item>
+            <Descriptions.Item label="Tech Stack">
+              {(viewingProject as any).techStack?.length
+                ? (viewingProject as any).techStack.map((t: string) => <Tag key={t}>{t}</Tag>)
+                : '—'}
+            </Descriptions.Item>
+            <Descriptions.Item label="Required Skills">
+              {(viewingProject as any).requiredSkills?.length
+                ? (viewingProject as any).requiredSkills.map((s: string) => <Tag key={s}>{s}</Tag>)
+                : '—'}
+            </Descriptions.Item>
+            <Descriptions.Item label="Expected Deliverables">
+              {(viewingProject as any).deliverables?.length
+                ? (viewingProject as any).deliverables.join(', ')
+                : '—'}
+            </Descriptions.Item>
           </Descriptions>
         )}
       </Drawer>
