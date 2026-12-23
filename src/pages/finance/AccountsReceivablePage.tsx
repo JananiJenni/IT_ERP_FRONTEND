@@ -57,6 +57,8 @@ const statusColorMap: Record<string, string> = {
 };
 
 const bucketColorMap: Record<string, string> = {
+  Paid: 'green',
+  'No due date': 'default',
   'Not due': 'default',
   '0-30': 'gold',
   '31-60': 'orange',
@@ -358,7 +360,17 @@ export const AccountsReceivablePage: React.FC = () => {
       key: 'daysOverdue',
       width: 120,
       align: 'right',
-      render: (d: number) => (d > 0 ? <Text type="danger">{d} d</Text> : '0'),
+      sorter: (a, b, sortOrder) => {
+        const aMissing = typeof a.daysOverdue !== 'number';
+        const bMissing = typeof b.daysOverdue !== 'number';
+        if (aMissing && bMissing) return 0;
+        const sign = sortOrder === 'descend' ? -1 : 1;
+        if (aMissing) return 1 * sign;
+        if (bMissing) return -1 * sign;
+        return (a.daysOverdue as number) - (b.daysOverdue as number);
+      },
+      render: (d: number | '-') =>
+        typeof d === 'number' ? (d > 0 ? <Text type="danger">{d} d</Text> : '0') : '-',
     },
     {
       title: 'Owner',

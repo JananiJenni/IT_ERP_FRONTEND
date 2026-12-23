@@ -6,6 +6,8 @@ export type ReceivableStatus =
   | 'Partially Paid'
   | 'Unpaid';
 export type AgeingBucket =
+  | 'Paid'
+  | 'No due date'
   | 'Not due'
   | '0-30'
   | '31-60'
@@ -25,7 +27,7 @@ export interface ReceivableItem {
   invoiceAmount: number;
   paidAmount: number;
   receivableAmount: number;
-  daysOverdue: number;
+  daysOverdue: number | '-';
   ageingBucket: AgeingBucket;
   status: ReceivableStatus;
   collectionOwner: string;
