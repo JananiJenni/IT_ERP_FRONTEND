@@ -25,8 +25,13 @@ import {
   type ClientInvoiceRecord,
 } from '../../services/clientInvoiceService';
 import { clientService } from '../../services/clientService';
+import { paymentSettingsService } from '../../services/paymentSettingsService';
 import { projectService, type BackendProject } from '../../services/projectService';
 import { useAuth } from '../../context/AuthContext';
+import {
+  getKolkataToday,
+  parsePaymentTermsDays,
+} from '../../utils/invoiceDateUtils';
 
 const { Title, Text } = Typography;
 
@@ -60,21 +65,27 @@ export const ClientInvoicesPage: React.FC = () => {
   const [viewing, setViewing] = useState<ClientInvoiceRecord | null>(null);
   const [searchText, setSearchText] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [dueDateManual, setDueDateManual] = useState(false);
+  const [defaultTermsDays, setDefaultTermsDays] = useState(30);
 
   const [form] = Form.useForm();
   const watchedClientId = Form.useWatch('clientId', form);
+  const watchedProjectId = Form.useWatch('projectId', form);
+  const watchedIssueDate = Form.useWatch('issueDate', form);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [invRes, clientRes, projRes] = await Promise.all([
+      const [invRes, clientRes, projRes, paySettings] = await Promise.all([
         clientInvoiceService.getAll(),
         clientService.getAll({ limit: 100 }),
         projectService.getAll({ limit: 100 }),
+        paymentSettingsService.get().catch(() => null),
       ]);
       setInvoices(invRes);
       setClients(clientRes.items ?? []);
       setProjects(projRes.items ?? []);
+      setDefaultTermsDays(paySettings?.paymentTermsDays ?? 30);
     } catch (err: unknown) {
       const msg = (err as { message?: string })?.message || 'Failed to load invoices';
       message.error(msg);
@@ -171,10 +182,12 @@ export const ClientInvoicesPage: React.FC = () => {
             type="primary"
             icon={<Plus size={15} />}
             onClick={() => {
+              const todayIst = getKolkataToday();
+              setDueDateManual(false);
               form.resetFields();
               form.setFieldsValue({
-                issueDate: dayjs(),
-                dueDate: dayjs().add(15, 'day'),
+                issueDate: todayIst,
+                dueDate: todayIst.add(defaultTermsDays, 'day'),
                 taxAmount: 0,
               });
               setModalOpen(true);
@@ -297,17 +310,79 @@ export const ClientInvoicesPage: React.FC = () => {
                   optionFilterProp="label"
                   placeholder="Select Project"
                   options={filteredProjects.map((p) => ({ value: p.id, label: p.name }))}
+                  onChange={(projectId) => {
+                    const proj = projects.find((p) => p.id === projectId);
+                    const issue = form.getFieldValue('issueDate');
+                    if (issue) {
+                      if (dueDateManual) {
+                        message.info('Due Date was manually selected and kept unchanged.');
+                      } else {
+                        const termDays = parsePaymentTermsDays(
+                          proj?.paymentTerms,
+                          defaultTermsDays,
+                        );
+                        form.setFieldValue('dueDate', issue.add(termDays, 'day'));
+                      }
+                    }
+                  }}
                 />
               </Form.Item>
             </Col>
             <Col span={12}>
               <Form.Item name="issueDate" label="Issue Date" rules={[{ required: true }]}>
-                <DatePicker style={{ width: '100%' }} format="DD-MM-YYYY" />
+                <DatePicker
+                  style={{ width: '100%' }}
+                  format="DD-MM-YYYY"
+                  onChange={(val) => {
+                    if (val) {
+                      if (dueDateManual) {
+                        message.info('Due Date was manually selected and kept unchanged.');
+                      } else {
+                        const proj = projects.find((p) => p.id === watchedProjectId);
+                        const termDays = parsePaymentTermsDays(
+                          proj?.paymentTerms,
+                          defaultTermsDays,
+                        );
+                        form.setFieldValue('dueDate', val.add(termDays, 'day'));
+                      }
+                    }
+                  }}
+                />
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item name="dueDate" label="Due Date" rules={[{ required: true }]}>
-                <DatePicker style={{ width: '100%' }} format="DD-MM-YYYY" />
+              <Form.Item
+                name="dueDate"
+                label="Due Date"
+                rules={[
+                  { required: true },
+                  ({ getFieldValue }) => ({
+                    validator(_, value) {
+                      const issue = getFieldValue('issueDate');
+                      if (!value || !issue) return Promise.resolve();
+                      if (value.format('YYYY-MM-DD') < issue.format('YYYY-MM-DD')) {
+                        return Promise.reject(
+                          new Error('Due date cannot be before issue date'),
+                        );
+                      }
+                      return Promise.resolve();
+                    },
+                  }),
+                ]}
+              >
+                <DatePicker
+                  style={{ width: '100%' }}
+                  format="DD-MM-YYYY"
+                  disabledDate={(current) =>
+                    Boolean(
+                      watchedIssueDate &&
+                        current &&
+                        current.format('YYYY-MM-DD') <
+                          watchedIssueDate.format('YYYY-MM-DD'),
+                    )
+                  }
+                  onChange={() => setDueDateManual(true)}
+                />
               </Form.Item>
             </Col>
             <Col span={12}>

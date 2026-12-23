@@ -23,6 +23,8 @@ import {
 import { Plus, Search, Eye, Download, Upload as UploadIcon, Trash2, Printer } from 'lucide-react';
 import dayjs from 'dayjs';
 import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import apiClient from '../../services/apiClient';
 import {
   clientPaymentService,
   type ClientPaymentRecord,
@@ -52,6 +54,14 @@ export const ClientPaymentsPage: React.FC = () => {
   const [projects, setProjects] = useState<BackendProject[]>([]);
   const [invoices, setInvoices] = useState<ClientInvoiceRecord[]>([]);
   const [payments, setPayments] = useState<ClientPaymentRecord[]>([]);
+  const [companyProfile, setCompanyProfile] = useState<{
+    companyName?: string;
+    logoUrl?: string;
+    address?: string;
+    phone?: string;
+    email?: string;
+    gstin?: string;
+  } | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
@@ -61,16 +71,18 @@ export const ClientPaymentsPage: React.FC = () => {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [payRes, clientRes, projRes, invRes] = await Promise.all([
+      const [payRes, clientRes, projRes, invRes, compRes] = await Promise.all([
         clientPaymentService.getAll(),
         clientService.getAll({ limit: 100 }),
         projectService.getAll({ limit: 100 }),
         clientInvoiceService.getAll().catch(() => []),
+        apiClient.get('/company-profile').catch(() => ({ data: null })),
       ]);
       setPayments(payRes);
       setClients(clientRes.items ?? []);
       setProjects(projRes.items ?? []);
       setInvoices(invRes);
+      setCompanyProfile(compRes?.data?.data ?? compRes?.data ?? null);
     } catch (err: unknown) {
       const msg = (err as { message?: string })?.message || 'Failed to load client payments';
       message.error(msg);
@@ -133,6 +145,7 @@ export const ClientPaymentsPage: React.FC = () => {
       if (
         q &&
         !p.paymentId.toLowerCase().includes(q) &&
+        !(p.invoiceNumber || '').toLowerCase().includes(q) &&
         !p.clientName.toLowerCase().includes(q) &&
         !p.projectName.toLowerCase().includes(q) &&
         !(p.referenceNumber || '').toLowerCase().includes(q)
@@ -221,7 +234,7 @@ export const ClientPaymentsPage: React.FC = () => {
         advanceAmount: Number(values.advanceAmount || 0),
         paymentDate: values.paymentDate ? values.paymentDate.format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'),
         paymentMethod: values.paymentMethod,
-        referenceNumber: values.chequeNumber || values.referenceNumber || undefined,
+        referenceNumber: (values.chequeNumber || values.referenceNumber || '').trim() || undefined,
         remarks: values.remarks || undefined,
       });
       message.success(`Recorded ${created.paymentId} for ₹${created.amountReceived.toLocaleString('en-IN')}`);
@@ -331,6 +344,7 @@ export const ClientPaymentsPage: React.FC = () => {
           scroll={{ x: 'max-content' }}
           columns={[
             { title: 'Payment ID', dataIndex: 'paymentId', key: 'paymentId', render: (v) => <Text strong style={{ color: '#2563EB', whiteSpace: 'nowrap' }}>{v}</Text> },
+            { title: 'Invoice ID', dataIndex: 'invoiceNumber', key: 'invoiceNumber', render: (v) => (v ? <Tag color="geekblue">{v}</Tag> : '—') },
             { title: 'Payment Date', dataIndex: 'paymentDate', key: 'paymentDate' },
             { title: 'Client Name', dataIndex: 'clientName', key: 'clientName', render: (v) => <strong>{v}</strong> },
             { title: 'Project Name', dataIndex: 'projectName', key: 'projectName' },
@@ -504,15 +518,36 @@ export const ClientPaymentsPage: React.FC = () => {
           <Row gutter={12}>
             {(watchedMethod === 'Bank Transfer' || watchedMethod === 'UPI') && (
               <Col span={12}>
-                <Form.Item label="Transaction Reference (UTR)" name="referenceNumber" rules={[{ required: true, message: 'UTR / Transaction ID is required' }]}>
+                <Form.Item
+                  label="Transaction Reference (UTR)"
+                  name="referenceNumber"
+                  rules={[{ required: true, whitespace: true, message: 'UTR / Transaction ID is required' }]}
+                >
                   <Input placeholder="Enter UTR / Transaction ID" />
                 </Form.Item>
               </Col>
             )}
             {watchedMethod === 'Cheque' && (
               <Col span={12}>
-                <Form.Item label="Cheque Number" name="chequeNumber" rules={[{ required: true, message: 'Cheque number is required' }]}>
+                <Form.Item
+                  label="Cheque Number"
+                  name="chequeNumber"
+                  rules={[{ required: true, whitespace: true, message: 'Cheque number is required' }]}
+                >
                   <Input placeholder="Enter Cheque Number" />
+                </Form.Item>
+              </Col>
+            )}
+            {(watchedMethod === 'Cash' || watchedMethod === 'Other') && (
+              <Col span={12}>
+                <Form.Item label="Reference / Receipt No (Optional)" name="referenceNumber">
+                  <Input
+                    placeholder={
+                      watchedMethod === 'Cash'
+                        ? 'Leave blank to auto-generate CASH-PAY-xxxx'
+                        : 'Optional reference number'
+                    }
+                  />
                 </Form.Item>
               </Col>
             )}
@@ -569,6 +604,7 @@ export const ClientPaymentsPage: React.FC = () => {
             </div>
             <Divider />
             <Space direction="vertical" style={{ width: '100%' }}>
+              <Text><strong>Invoice ID:</strong> {viewingPayment.invoiceNumber || '—'}</Text>
               <Text><strong>Method:</strong> {viewingPayment.paymentMethod}</Text>
               <Text><strong>Reference / UTR:</strong> {viewingPayment.referenceNumber || '—'}</Text>
               <Text><strong>Status:</strong> <Tag color={viewingPayment.status === 'Paid' ? 'green' : 'orange'}>{viewingPayment.status}</Tag></Text>
