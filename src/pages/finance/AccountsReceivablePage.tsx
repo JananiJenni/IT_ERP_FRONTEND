@@ -277,6 +277,7 @@ export const AccountsReceivablePage: React.FC = () => {
             taxAmount,
             collectionOwner: vals.collectionOwner?.trim() || undefined,
             followUpNotes: vals.followUpNotes?.trim() || undefined,
+            notes: vals.notes?.trim() || undefined,
           });
           message.success('Invoice created successfully');
           setCreateOpen(false);
@@ -302,6 +303,7 @@ export const AccountsReceivablePage: React.FC = () => {
         dueDate: editing.dueDate ? dayjs(editing.dueDate, 'YYYY-MM-DD') : undefined,
         collectionOwner: editing.collectionOwner ?? '',
         followUpNotes: editing.followUpNotes ?? '',
+        notes: editing.notes ?? '',
       });
     } else {
       editForm.resetFields();
@@ -317,6 +319,7 @@ export const AccountsReceivablePage: React.FC = () => {
         dueDate: vals.dueDate ? vals.dueDate.format('YYYY-MM-DD') : undefined,
         collectionOwner: vals.collectionOwner ?? '',
         followUpNotes: vals.followUpNotes ?? '',
+        notes: vals.notes ?? '',
       });
       message.success('Receivable updated successfully');
       setEditing(null);
@@ -637,6 +640,9 @@ export const AccountsReceivablePage: React.FC = () => {
           <Form.Item name="followUpNotes" label="Follow-up Notes">
             <Input.TextArea rows={3} placeholder="Collection follow-up notes..." />
           </Form.Item>
+          <Form.Item name="notes" label="Invoice Notes">
+            <Input.TextArea rows={2} placeholder="Optional invoice notes..." />
+          </Form.Item>
         </Form>
       </Modal>
 
@@ -765,6 +771,9 @@ export const AccountsReceivablePage: React.FC = () => {
           </Form.Item>
           <Form.Item name="followUpNotes" label="Follow-up Notes">
             <Input.TextArea rows={2} placeholder="Optional follow-up notes" />
+          </Form.Item>
+          <Form.Item name="notes" label="Invoice Notes">
+            <Input.TextArea rows={2} placeholder="Optional invoice notes" />
           </Form.Item>
         </Form>
       </Modal>

@@ -67,6 +67,7 @@ export interface UpdateReceivablePayload {
   dueDate?: string;
   collectionOwner?: string;
   followUpNotes?: string;
+  notes?: string;
 }
 
 export const accountsReceivableService = {
