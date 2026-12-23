@@ -29,6 +29,8 @@ export interface CreateClientInvoicePayload {
   subtotal: number;
   taxAmount?: number;
   notes?: string;
+  collectionOwner?: string;
+  followUpNotes?: string;
 }
 
 export const clientInvoiceService = {

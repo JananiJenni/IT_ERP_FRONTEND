@@ -31,6 +31,7 @@ import { ProjectTrackingPage } from '../pages/clients/ProjectTrackingPage';
 import { ClientPaymentsPage } from '../pages/clients/ClientPaymentsPage';
 import { ClientInvoicesPage } from '../pages/clients/ClientInvoicesPage';
 import { FinancialReportsPage } from '../pages/finance/FinancialReportsPage';
+import { AccountsReceivablePage } from '../pages/finance/AccountsReceivablePage';
 import { ClientLifecycleHubPage } from '../pages/clients/ClientLifecycleHubPage';
 
 // Project & Operations Pages
@@ -174,7 +175,7 @@ export const AppRoutes: React.FC = () => {
           <Route path="documents" element={<ItModuleWorkspacePage moduleKey="project-documents" />} />
         </Route>
         <Route path="finance/invoicing" element={<ClientPaymentsPage />} />
-        <Route path="finance/receivables" element={<ItModuleWorkspacePage moduleKey="receivables" />} />
+        <Route path="finance/receivables" element={<AccountsReceivablePage />} />
         <Route path="finance/expenses" element={<ExpenseManagementPage />} />
         <Route path="finance/outstanding" element={<ItModuleWorkspacePage moduleKey="outstanding" />} />
         <Route path="finance/reports" element={<FinancialReportsPage />} />
