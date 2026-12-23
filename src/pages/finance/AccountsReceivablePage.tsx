@@ -66,6 +66,26 @@ const bucketColorMap: Record<string, string> = {
   'Above 90 Days': 'red',
 };
 
+function getDueInLabel(dueDateStr?: string): string | null {
+  if (!dueDateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dueDateStr)) return null;
+  const todayStr = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+
+  const [ty, tm, td] = todayStr.split('-').map(Number);
+  const [dy, dm, dd] = dueDateStr.split('-').map(Number);
+  const todayMs = Date.UTC(ty, tm - 1, td);
+  const dueMs = Date.UTC(dy, dm - 1, dd);
+  const diffDays = Math.floor((dueMs - todayMs) / 86_400_000);
+
+  if (diffDays === 0) return 'Due today';
+  if (diffDays > 0) return `Due in ${diffDays} ${diffDays === 1 ? 'day' : 'days'}`;
+  return null;
+}
+
 const DEFAULT_SUMMARY: ReceivableSummary = {
   totalRecords: 0,
   paidCount: 0,
@@ -351,8 +371,20 @@ export const AccountsReceivablePage: React.FC = () => {
       title: 'Ageing Bucket',
       dataIndex: 'ageingBucket',
       key: 'ageingBucket',
-      width: 125,
-      render: (b: string) => <Tag color={bucketColorMap[b] || 'default'}>{b}</Tag>,
+      width: 140,
+      render: (b: string, rec: ReceivableItem) => {
+        const dueInLabel = b === 'Not due' ? getDueInLabel(rec.dueDate) : null;
+        return (
+          <div>
+            <Tag color={bucketColorMap[b] || 'default'}>{b}</Tag>
+            {dueInLabel && (
+              <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                {dueInLabel}
+              </div>
+            )}
+          </div>
+        );
+      },
     },
     {
       title: 'Days Overdue',
@@ -593,8 +625,8 @@ export const AccountsReceivablePage: React.FC = () => {
               disabledDate={(current) =>
                 Boolean(
                   editing?.issueDate &&
-                    current &&
-                    current.format('YYYY-MM-DD') < editing.issueDate,
+                  current &&
+                  current.format('YYYY-MM-DD') < editing.issueDate,
                 )
               }
             />
@@ -702,9 +734,9 @@ export const AccountsReceivablePage: React.FC = () => {
                   disabledDate={(current) =>
                     Boolean(
                       watchedIssueDate &&
-                        current &&
-                        current.format('YYYY-MM-DD') <
-                          watchedIssueDate.format('YYYY-MM-DD'),
+                      current &&
+                      current.format('YYYY-MM-DD') <
+                      watchedIssueDate.format('YYYY-MM-DD'),
                     )
                   }
                   onChange={() => setDueDateManual(true)}
