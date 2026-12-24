@@ -25,7 +25,6 @@ import {
   type ClientInvoiceRecord,
 } from '../../services/clientInvoiceService';
 import { clientService } from '../../services/clientService';
-import { paymentSettingsService } from '../../services/paymentSettingsService';
 import { projectService, type BackendProject } from '../../services/projectService';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -76,16 +75,16 @@ export const ClientInvoicesPage: React.FC = () => {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [invRes, clientRes, projRes, paySettings] = await Promise.all([
+      const [invRes, clientRes, projRes, invoiceDefaults] = await Promise.all([
         clientInvoiceService.getAll(),
         clientService.getAll({ limit: 100 }),
         projectService.getAll({ limit: 100 }),
-        paymentSettingsService.get().catch(() => null),
+        clientInvoiceService.getDefaults().catch(() => null),
       ]);
       setInvoices(invRes);
       setClients(clientRes.items ?? []);
       setProjects(projRes.items ?? []);
-      setDefaultTermsDays(paySettings?.paymentTermsDays ?? 30);
+      setDefaultTermsDays(invoiceDefaults?.paymentTermsDays ?? 30);
     } catch (err: unknown) {
       const msg = (err as { message?: string })?.message || 'Failed to load invoices';
       message.error(msg);

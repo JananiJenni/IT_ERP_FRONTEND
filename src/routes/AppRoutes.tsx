@@ -153,7 +153,6 @@ export const AppRoutes: React.FC = () => {
           <Route path="tracking" element={<ProjectTrackingPage />} />
           <Route path="payments" element={<ClientPaymentsPage />} />
           <Route path="invoices" element={<ClientInvoicesPage />} />
-          <Route path="invoices" element={<ClientLifecycleHubPage section="invoices" />} />
           <Route path="archived" element={<ClientLifecycleHubPage section="archived" />} />
           <Route path="reports" element={<ClientLifecycleHubPage section="reports" />} />
           <Route path="contracts" element={<ItModuleWorkspacePage moduleKey="contracts" />} />
@@ -161,7 +160,6 @@ export const AppRoutes: React.FC = () => {
           <Route path="documents" element={<ItModuleWorkspacePage moduleKey="client-documents" />} />
           <Route path="tracking" element={<ProjectTrackingPage />} />
           <Route path="payments" element={<ClientPaymentsPage />} />
-          <Route path="invoices" element={<ClientInvoicesPage />} />
         </Route>
         <Route path="projects">
           <Route index element={<ProjectDashboardPage />} />
@@ -174,7 +172,7 @@ export const AppRoutes: React.FC = () => {
           <Route path="resources" element={<ResourceAllocationPage />} />
           <Route path="documents" element={<ItModuleWorkspacePage moduleKey="project-documents" />} />
         </Route>
-        <Route path="finance/invoicing" element={<ClientPaymentsPage />} />
+        <Route path="finance/invoicing" element={<ClientInvoicesPage />} />
         <Route path="finance/receivables" element={<AccountsReceivablePage />} />
         <Route path="finance/expenses" element={<ExpenseManagementPage />} />
         <Route path="finance/outstanding" element={<ItModuleWorkspacePage moduleKey="outstanding" />} />

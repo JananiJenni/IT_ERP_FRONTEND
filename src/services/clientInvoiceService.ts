@@ -34,6 +34,13 @@ export interface CreateClientInvoicePayload {
 }
 
 export const clientInvoiceService = {
+  getDefaults: async (): Promise<{ paymentTermsDays: number }> => {
+    const res = await apiClient.get<{ paymentTermsDays: number }>(
+      '/client-invoices/defaults',
+    );
+    return res.data;
+  },
+
   getAll: async (): Promise<ClientInvoiceRecord[]> => {
     const res = await apiClient.get<ClientInvoiceRecord[]>('/client-invoices');
     return Array.isArray(res.data) ? res.data : [];

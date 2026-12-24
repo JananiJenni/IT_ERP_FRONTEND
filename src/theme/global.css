@@ -368,3 +368,16 @@ body,
   border-bottom: none !important;
 }
 
+.deep-purple-table .ant-table-thead > tr > th.ant-table-column-has-sorters:hover {
+  background: linear-gradient(90deg, #102654 0%, #1d4a78 100%) !important;
+}
+
+.deep-purple-table .ant-table-column-sorter {
+  color: rgba(255, 255, 255, 0.72) !important;
+}
+
+.deep-purple-table .ant-table-column-sorter-up.active,
+.deep-purple-table .ant-table-column-sorter-down.active {
+  color: #60a5fa !important;
+}
+

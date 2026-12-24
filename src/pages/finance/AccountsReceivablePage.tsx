@@ -57,12 +57,34 @@ const statusColorMap: Record<string, string> = {
 };
 
 const bucketColorMap: Record<string, string> = {
+  Paid: 'green',
+  'No due date': 'default',
   'Not due': 'default',
   '0-30': 'gold',
   '31-60': 'orange',
   '61-90': 'volcano',
   'Above 90 Days': 'red',
 };
+
+function getDueInLabel(dueDateStr?: string): string | null {
+  if (!dueDateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dueDateStr)) return null;
+  const todayStr = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+
+  const [ty, tm, td] = todayStr.split('-').map(Number);
+  const [dy, dm, dd] = dueDateStr.split('-').map(Number);
+  const todayMs = Date.UTC(ty, tm - 1, td);
+  const dueMs = Date.UTC(dy, dm - 1, dd);
+  const diffDays = Math.floor((dueMs - todayMs) / 86_400_000);
+
+  if (diffDays === 0) return 'Due today';
+  if (diffDays > 0) return `Due in ${diffDays} ${diffDays === 1 ? 'day' : 'days'}`;
+  return null;
+}
 
 const DEFAULT_SUMMARY: ReceivableSummary = {
   totalRecords: 0,
@@ -255,6 +277,7 @@ export const AccountsReceivablePage: React.FC = () => {
             taxAmount,
             collectionOwner: vals.collectionOwner?.trim() || undefined,
             followUpNotes: vals.followUpNotes?.trim() || undefined,
+            notes: vals.notes?.trim() || undefined,
           });
           message.success('Invoice created successfully');
           setCreateOpen(false);
@@ -280,6 +303,7 @@ export const AccountsReceivablePage: React.FC = () => {
         dueDate: editing.dueDate ? dayjs(editing.dueDate, 'YYYY-MM-DD') : undefined,
         collectionOwner: editing.collectionOwner ?? '',
         followUpNotes: editing.followUpNotes ?? '',
+        notes: editing.notes ?? '',
       });
     } else {
       editForm.resetFields();
@@ -295,6 +319,7 @@ export const AccountsReceivablePage: React.FC = () => {
         dueDate: vals.dueDate ? vals.dueDate.format('YYYY-MM-DD') : undefined,
         collectionOwner: vals.collectionOwner ?? '',
         followUpNotes: vals.followUpNotes ?? '',
+        notes: vals.notes ?? '',
       });
       message.success('Receivable updated successfully');
       setEditing(null);
@@ -349,8 +374,20 @@ export const AccountsReceivablePage: React.FC = () => {
       title: 'Ageing Bucket',
       dataIndex: 'ageingBucket',
       key: 'ageingBucket',
-      width: 125,
-      render: (b: string) => <Tag color={bucketColorMap[b] || 'default'}>{b}</Tag>,
+      width: 140,
+      render: (b: string, rec: ReceivableItem) => {
+        const dueInLabel = b === 'Not due' ? getDueInLabel(rec.dueDate) : null;
+        return (
+          <div>
+            <Tag color={bucketColorMap[b] || 'default'}>{b}</Tag>
+            {dueInLabel && (
+              <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                {dueInLabel}
+              </div>
+            )}
+          </div>
+        );
+      },
     },
     {
       title: 'Days Overdue',
@@ -358,7 +395,17 @@ export const AccountsReceivablePage: React.FC = () => {
       key: 'daysOverdue',
       width: 120,
       align: 'right',
-      render: (d: number) => (d > 0 ? <Text type="danger">{d} d</Text> : '0'),
+      sorter: (a, b, sortOrder) => {
+        const aMissing = typeof a.daysOverdue !== 'number';
+        const bMissing = typeof b.daysOverdue !== 'number';
+        if (aMissing && bMissing) return 0;
+        const sign = sortOrder === 'descend' ? -1 : 1;
+        if (aMissing) return 1 * sign;
+        if (bMissing) return -1 * sign;
+        return (a.daysOverdue as number) - (b.daysOverdue as number);
+      },
+      render: (d: number | '-') =>
+        typeof d === 'number' ? (d > 0 ? <Text type="danger">{d} d</Text> : '0') : '-',
     },
     {
       title: 'Owner',
@@ -581,8 +628,8 @@ export const AccountsReceivablePage: React.FC = () => {
               disabledDate={(current) =>
                 Boolean(
                   editing?.issueDate &&
-                    current &&
-                    current.format('YYYY-MM-DD') < editing.issueDate,
+                  current &&
+                  current.format('YYYY-MM-DD') < editing.issueDate,
                 )
               }
             />
@@ -592,6 +639,9 @@ export const AccountsReceivablePage: React.FC = () => {
           </Form.Item>
           <Form.Item name="followUpNotes" label="Follow-up Notes">
             <Input.TextArea rows={3} placeholder="Collection follow-up notes..." />
+          </Form.Item>
+          <Form.Item name="notes" label="Invoice Notes">
+            <Input.TextArea rows={2} placeholder="Optional invoice notes..." />
           </Form.Item>
         </Form>
       </Modal>
@@ -690,9 +740,9 @@ export const AccountsReceivablePage: React.FC = () => {
                   disabledDate={(current) =>
                     Boolean(
                       watchedIssueDate &&
-                        current &&
-                        current.format('YYYY-MM-DD') <
-                          watchedIssueDate.format('YYYY-MM-DD'),
+                      current &&
+                      current.format('YYYY-MM-DD') <
+                      watchedIssueDate.format('YYYY-MM-DD'),
                     )
                   }
                   onChange={() => setDueDateManual(true)}
@@ -721,6 +771,9 @@ export const AccountsReceivablePage: React.FC = () => {
           </Form.Item>
           <Form.Item name="followUpNotes" label="Follow-up Notes">
             <Input.TextArea rows={2} placeholder="Optional follow-up notes" />
+          </Form.Item>
+          <Form.Item name="notes" label="Invoice Notes">
+            <Input.TextArea rows={2} placeholder="Optional invoice notes" />
           </Form.Item>
         </Form>
       </Modal>
