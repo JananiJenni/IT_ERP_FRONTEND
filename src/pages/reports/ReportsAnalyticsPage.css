@@ -127,6 +127,10 @@
   display: none !important;
 }
 
+.reports-module .ant-tabs-ink-bar {
+  display: none !important;
+}
+
 .reports-module .ant-tabs-tab {
   border: none !important;
   background: transparent !important;

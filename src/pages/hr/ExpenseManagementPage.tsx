@@ -12,7 +12,6 @@ import {
   Row,
   Select,
   Space,
-  Statistic,
   Table,
   Tabs,
   Tag,
@@ -20,8 +19,7 @@ import {
   Typography,
 } from 'antd';
 import dayjs from 'dayjs';
-import { CheckCircle, Clock, CreditCard, Download, Plus, Receipt } from 'lucide-react';
-import { PageHeader } from '../../components';
+import { Download, Plus } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import {
   expenseClaimService,
@@ -31,7 +29,7 @@ import {
 } from '../../services/expenseClaimService';
 import '../reports/ReportsAnalyticsPage.css';
 
-const { Text } = Typography;
+const { Title, Text } = Typography;
 
 const APPROVE_ROLES = new Set(['SUPER_ADMIN', 'ADMIN', 'FINANCE', 'HR_MANAGER']);
 const PAY_ROLES = new Set(['SUPER_ADMIN', 'ADMIN', 'FINANCE']);
@@ -73,8 +71,14 @@ export const ExpenseManagementPage: React.FC = () => {
       setExpenses(data.items ?? []);
       setSummary(data.summary ?? EMPTY_SUMMARY);
       setEmployees(data.employees ?? []);
+      return data;
     } catch (err: any) {
-      message.error(err?.response?.data?.message || 'Failed to load expense claims');
+      const msg =
+        err?.response?.data?.message ||
+        err?.message ||
+        'Failed to load expense claims';
+      message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+      return null;
     } finally {
       setLoading(false);
     }
@@ -84,10 +88,22 @@ export const ExpenseManagementPage: React.FC = () => {
     loadExpenses();
   }, [loadExpenses]);
 
-  const openClaimModal = () => {
-    const selfEmp = employees.find((e) => e.isSelf) ?? employees[0];
+  const openClaimModal = async () => {
+    let availableEmployees = employees;
+    if (availableEmployees.length === 0) {
+      const loaded = await loadExpenses();
+      availableEmployees = loaded?.employees ?? [];
+    }
+    const selfEmp =
+      availableEmployees.find((e) => e.isSelf) ?? availableEmployees[0];
+    if (!selfEmp) {
+      message.error(
+        'No active employees found in your company. Please add an employee first.',
+      );
+      return;
+    }
     form.setFieldsValue({
-      employeeId: selfEmp?.id,
+      employeeId: selfEmp.id,
       category: 'Fuel & Conveyance',
       amount: 1500,
       expenseDate: dayjs(),
@@ -115,7 +131,10 @@ export const ExpenseManagementPage: React.FC = () => {
       form.resetFields();
       await loadExpenses();
     } catch (err: any) {
-      const msg = err?.response?.data?.message || 'Failed to file expense claim';
+      const msg =
+        err?.response?.data?.message ||
+        err?.message ||
+        'Failed to file expense claim';
       message.error(Array.isArray(msg) ? msg.join(', ') : msg);
     } finally {
       setSubmitting(false);
@@ -352,72 +371,64 @@ export const ExpenseManagementPage: React.FC = () => {
   ];
 
   return (
-    <div style={{ padding: '4px 0' }}>
-      <PageHeader
-        title="Expense & Reimbursement"
-        subtitle="Employee travel allowances, fuel vouchers, incidentals, and direct bank reimbursements."
-        extra={
-          <Space>
-            <Button icon={<Download size={15} />} onClick={handleExport}>
-              Export
-            </Button>
-            <Button
-              type="primary"
-              icon={<Plus size={15} />}
-              style={{ backgroundColor: '#4C1D95', borderColor: '#4C1D95' }}
-              onClick={openClaimModal}
-            >
-              File Expense Claim
-            </Button>
-          </Space>
-        }
-      />
+    <div className="reports-module">
+      <div className="reports-hero">
+        <div>
+          <div className="reports-hero__eyebrow">FINANCE / EXPENSE MANAGEMENT</div>
+          <Title level={2} className="reports-hero__title">
+            Expense &amp; Reimbursement
+          </Title>
+          <div className="reports-hero__subtitle">
+            Employee travel allowances, fuel vouchers, incidentals, and direct bank reimbursements.
+          </div>
+        </div>
+        <Space wrap className="reports-hero__actions">
+          <Button icon={<Download size={15} />} onClick={handleExport}>
+            Export CSV
+          </Button>
+          <Button type="primary" icon={<Plus size={15} />} onClick={openClaimModal}>
+            File Expense Claim
+          </Button>
+        </Space>
+      </div>
 
       {/* KPI Cards */}
-      <Row gutter={[16, 16]} style={{ marginBottom: 20 }}>
-        <Col xs={12} sm={6}>
-          <Card variant="borderless" style={{ borderRadius: 12 }}>
-            <Statistic
-              title="Total Claims (MTD)"
-              value={`₹${summary.totalClaimsMtd.toLocaleString('en-IN')}`}
-              prefix={<Receipt size={16} color="#4C1D95" />}
-              styles={{ content: { color: '#19153B', fontWeight: 700 } }}
-            />
+      <Row gutter={[14, 14]}>
+        <Col xs={24} sm={12} lg={6}>
+          <Card variant="borderless" className="reports-kpi-card">
+            <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Total Claims (MTD)</Text>
+            <Title level={3} style={{ margin: '4px 0 0', color: '#0b1b3f' }}>
+              {`₹${summary.totalClaimsMtd.toLocaleString('en-IN')}`}
+            </Title>
           </Card>
         </Col>
-        <Col xs={12} sm={6}>
-          <Card variant="borderless" style={{ borderRadius: 12 }}>
-            <Statistic
-              title="Pending Approvals"
-              value={summary.pendingCount}
-              prefix={<Clock size={16} color="#F59E0B" />}
-              styles={{ content: { color: '#F59E0B', fontWeight: 700 } }}
-            />
+        <Col xs={24} sm={12} lg={6}>
+          <Card variant="borderless" className="reports-kpi-card">
+            <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Pending Approvals</Text>
+            <Title level={3} style={{ margin: '4px 0 0', color: '#dc2626' }}>
+              {summary.pendingCount}
+            </Title>
           </Card>
         </Col>
-        <Col xs={12} sm={6}>
-          <Card variant="borderless" style={{ borderRadius: 12 }}>
-            <Statistic
-              title="Approved to Disburse"
-              value={summary.approvedCount}
-              prefix={<CheckCircle size={16} color="#10B981" />}
-              styles={{ content: { color: '#10B981', fontWeight: 700 } }}
-            />
+        <Col xs={24} sm={12} lg={6}>
+          <Card variant="borderless" className="reports-kpi-card">
+            <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Approved to Disburse</Text>
+            <Title level={3} style={{ margin: '4px 0 0', color: '#16a34a' }}>
+              {summary.approvedCount}
+            </Title>
           </Card>
         </Col>
-        <Col xs={12} sm={6}>
-          <Card variant="borderless" style={{ borderRadius: 12 }}>
-            <Statistic
-              title="Reimbursed (Settled)"
-              value={`₹${summary.reimbursedAmount.toLocaleString('en-IN')}`}
-              prefix={<CreditCard size={16} color="#10B981" />}
-              styles={{ content: { color: '#10B981', fontWeight: 700 } }}
-            />
+        <Col xs={24} sm={12} lg={6}>
+          <Card variant="borderless" className="reports-kpi-card">
+            <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Reimbursed (Settled)</Text>
+            <Title level={3} style={{ margin: '4px 0 0', color: '#2f5bea' }}>
+              {`₹${summary.reimbursedAmount.toLocaleString('en-IN')}`}
+            </Title>
           </Card>
         </Col>
       </Row>
 
-      <Card variant="borderless" className="reports-panel-card" style={{ borderRadius: 16 }}>
+      <Card variant="borderless" className="reports-panel-card">
         <Tabs
           activeKey={activeTab}
           onChange={setActiveTab}

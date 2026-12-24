@@ -31,6 +31,7 @@ import {
   getKolkataToday,
   parsePaymentTermsDays,
 } from '../../utils/invoiceDateUtils';
+import '../reports/ReportsAnalyticsPage.css';
 
 const { Title, Text } = Typography;
 
@@ -166,81 +167,78 @@ export const ClientInvoicesPage: React.FC = () => {
   };
 
   return (
-    <div style={{ padding: '4px 2px 24px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 18 }}>
+    <div className="reports-module">
+      <div className="reports-hero">
         <div>
-          <Title level={3} style={{ margin: 0, fontWeight: 800, color: '#0F172A' }}>
+          <div className="reports-hero__eyebrow">FINANCE / INVOICING &amp; BILLING</div>
+          <Title level={2} className="reports-hero__title">
             Client Invoices
           </Title>
-          <Text style={{ fontSize: 13, color: '#64748B' }}>
+          <div className="reports-hero__subtitle">
             Create project invoices, track paid &amp; pending balances, and manage invoice status.
-          </Text>
+          </div>
         </div>
-        {canWrite && (
-          <Button
-            type="primary"
-            icon={<Plus size={15} />}
-            onClick={() => {
-              const todayIst = getKolkataToday();
-              setDueDateManual(false);
-              form.resetFields();
-              form.setFieldsValue({
-                issueDate: todayIst,
-                dueDate: todayIst.add(defaultTermsDays, 'day'),
-                taxAmount: 0,
-              });
-              setModalOpen(true);
-            }}
-            style={{ background: '#2563EB', borderColor: '#2563EB', borderRadius: 8, fontWeight: 700, height: 38 }}
-          >
-            Create Invoice
-          </Button>
-        )}
+        <Space wrap className="reports-hero__actions">
+          {canWrite && (
+            <Button
+              type="primary"
+              icon={<Plus size={15} />}
+              onClick={() => {
+                const todayIst = getKolkataToday();
+                setDueDateManual(false);
+                form.resetFields();
+                form.setFieldsValue({
+                  issueDate: todayIst,
+                  dueDate: todayIst.add(defaultTermsDays, 'day'),
+                  taxAmount: 0,
+                });
+                setModalOpen(true);
+              }}
+            >
+              Create Invoice
+            </Button>
+          )}
+        </Space>
       </div>
 
-      <Row gutter={[16, 16]} style={{ marginBottom: 18 }}>
+      <Row gutter={[14, 14]}>
         {[
-          { label: 'Total Invoiced', val: `₹${stats.totalInvoiced.toLocaleString('en-IN')}`, color: '#1D4ED8', bg: 'linear-gradient(135deg, #EFF6FF 0%, #DBEAFE 100%)', border: '#BFDBFE' },
-          { label: 'Total Paid', val: `₹${stats.totalPaid.toLocaleString('en-IN')}`, color: '#047857', bg: 'linear-gradient(135deg, #ECFDF5 0%, #D1FAE5 100%)', border: '#A7F3D0' },
-          { label: 'Pending Amount', val: `₹${stats.totalPending.toLocaleString('en-IN')}`, color: '#BE123C', bg: 'linear-gradient(135deg, #FFF1F2 0%, #FFE4E6 100%)', border: '#FECDD3' },
-          { label: 'Active Invoices', val: stats.count, color: '#6D28D9', bg: 'linear-gradient(135deg, #F5F3FF 0%, #EDE9FE 100%)', border: '#DDD6FE' },
+          { label: 'Total Invoiced', val: `₹${stats.totalInvoiced.toLocaleString('en-IN')}`, color: '#2f5bea' },
+          { label: 'Total Paid', val: `₹${stats.totalPaid.toLocaleString('en-IN')}`, color: '#16a34a' },
+          { label: 'Pending Amount', val: `₹${stats.totalPending.toLocaleString('en-IN')}`, color: '#dc2626' },
+          { label: 'Active Invoices', val: stats.count, color: '#0b1b3f' },
         ].map((k) => (
-          <Col xs={12} sm={6} key={k.label}>
-            <Card
-              variant="borderless"
-              style={{ borderRadius: 14, background: k.bg, border: `1px solid ${k.border}`, height: '100%' }}
-              styles={{ body: { padding: 16 } }}
-            >
-              <Text style={{ fontSize: 12, fontWeight: 700, color: '#475569' }}>{k.label}</Text>
-              <Title level={4} style={{ margin: '6px 0 0', color: k.color, fontWeight: 800 }}>{k.val}</Title>
+          <Col xs={24} sm={12} lg={6} key={k.label}>
+            <Card variant="borderless" className="reports-kpi-card">
+              <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>{k.label}</Text>
+              <Title level={3} style={{ margin: '4px 0 0', color: k.color }}>{k.val}</Title>
             </Card>
           </Col>
         ))}
       </Row>
 
-      <Card variant="borderless" style={{ borderRadius: 14, border: '1px solid #E2E8F0' }}>
-        <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
-          <Col xs={24} sm={12} md={8}>
-            <Input
-              prefix={<Search size={14} color="#94A3B8" />}
-              placeholder="Search Invoice #, Client, Project..."
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-              allowClear
-            />
-          </Col>
-          <Col xs={12} sm={8} md={5}>
-            <Select style={{ width: '100%' }} value={statusFilter} onChange={setStatusFilter}>
-              <Select.Option value="ALL">All Statuses</Select.Option>
-              <Select.Option value="Paid">Paid</Select.Option>
-              <Select.Option value="Partially Paid">Partially Paid</Select.Option>
-              <Select.Option value="Unpaid">Unpaid</Select.Option>
-              <Select.Option value="Overdue">Overdue</Select.Option>
-              <Select.Option value="Cancelled">Cancelled</Select.Option>
-            </Select>
-          </Col>
-        </Row>
+      <div className="reports-filter-bar">
+        <Space wrap size="middle">
+          <Input
+            prefix={<Search size={14} />}
+            placeholder="Search Invoice #, Client, Project..."
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            allowClear
+            style={{ width: 260 }}
+          />
+          <Select style={{ width: 180 }} value={statusFilter} onChange={setStatusFilter}>
+            <Select.Option value="ALL">All Statuses</Select.Option>
+            <Select.Option value="Paid">Paid</Select.Option>
+            <Select.Option value="Partially Paid">Partially Paid</Select.Option>
+            <Select.Option value="Unpaid">Unpaid</Select.Option>
+            <Select.Option value="Overdue">Overdue</Select.Option>
+            <Select.Option value="Cancelled">Cancelled</Select.Option>
+          </Select>
+        </Space>
+      </div>
 
+      <Card variant="borderless" className="reports-panel-card">
         <Table
           className="deep-purple-table"
           loading={loading}
@@ -407,10 +405,10 @@ export const ClientInvoicesPage: React.FC = () => {
         title={viewing ? `Invoice ${viewing.invoiceNumber}` : 'Invoice Details'}
         open={!!viewing}
         onClose={() => setViewing(null)}
-        width={480}
+        size={480}
       >
         {viewing && (
-          <Space direction="vertical" size={12} style={{ width: '100%' }}>
+          <Space orientation="vertical" size={12} style={{ width: '100%' }}>
             <Tag color={statusColor[viewing.status] || 'default'}>{viewing.status}</Tag>
             <div><Text type="secondary">Client:</Text> <strong>{viewing.clientName}</strong></div>
             <div><Text type="secondary">Project:</Text> <strong>{viewing.projectName}</strong></div>

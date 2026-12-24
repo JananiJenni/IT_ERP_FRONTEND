@@ -305,8 +305,6 @@ export const AccountsReceivablePage: React.FC = () => {
         followUpNotes: editing.followUpNotes ?? '',
         notes: editing.notes ?? '',
       });
-    } else {
-      editForm.resetFields();
     }
   }, [editing, editForm]);
 

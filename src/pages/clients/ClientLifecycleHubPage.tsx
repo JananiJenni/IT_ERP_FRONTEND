@@ -932,7 +932,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
       )}
 
       {section === 'reports' && (
-        <Space direction="vertical" size="large" style={{ width: '100%' }}>
+        <Space orientation="vertical" size="large" style={{ width: '100%' }}>
           <Row gutter={[14, 14]}>
             <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Total Clients</Text><Title level={3}>{dbReport?.summary.totalClients ?? 0}</Title></Card></Col>
             <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Total Project Value</Text><Title level={3}>{formatINR(dbReport?.summary.totalProjectValue ?? 0)}</Title></Card></Col>

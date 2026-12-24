@@ -60,63 +60,75 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     Boolean(localStorage.getItem('access_token') || localStorage.getItem('universal_erp_token')),
   );
 
-  useEffect(() => {
+  const syncSessionFromServer = React.useCallback(async () => {
     const publicAuthPaths = ['/login', '/sales/login', '/register', '/sales/register'];
     if (publicAuthPaths.includes(window.location.pathname)) {
       setAuthLoading(false);
       return;
     }
     const token = localStorage.getItem('access_token') || localStorage.getItem('universal_erp_token');
-    if (!token || !import.meta.env.VITE_API_URL) {
+    if (!token) {
+      setUser(null);
+      setAllowedModules([]);
       setAuthLoading(false);
       return;
     }
-    let mounted = true;
-    apiClient
-      .get('/auth/me')
-      .then((res) => {
-        const data = res.data?.data || res.data;
-        if (mounted && data?.user) {
-          const u = data.user;
-          setUser({
-            id: u.id,
-            name: `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.email,
-            email: u.email,
-            role: String(u.role || 'EMPLOYEE').toLowerCase() as User['role'],
-            companyId: u.companyId,
-            status: 'active',
-          });
-          const userPerms = Array.isArray(data.user?.modulePermissions)
-            ? data.user.modulePermissions
-            : [];
-          if (userPerms.length > 0) {
-            setAllowedModules(userPerms);
-          } else if (Array.isArray(data.allowedModules)) {
-            setAllowedModules(data.allowedModules);
-          }
-          if (u.companyId) {
-            selectCompany(u.companyId);
-          }
-        }
-      })
-      .catch(() => {
-        if (mounted) {
-          setUser(null);
+    try {
+      const res = await apiClient.get('/auth/me');
+      const data = res.data?.data || res.data;
+      if (data?.user) {
+        const u = data.user;
+        localStorage.removeItem('erp_it_active_role');
+        setUser({
+          id: u.id,
+          name: `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.email,
+          email: u.email,
+          role: String(u.role || 'EMPLOYEE').toLowerCase() as User['role'],
+          companyId: u.companyId,
+          status: 'active',
+        });
+        const userPerms = Array.isArray(data.user?.modulePermissions)
+          ? data.user.modulePermissions
+          : [];
+        if (userPerms.length > 0) {
+          setAllowedModules(userPerms);
+        } else if (Array.isArray(data.allowedModules)) {
+          setAllowedModules(data.allowedModules);
+        } else {
           setAllowedModules([]);
-          localStorage.removeItem('access_token');
-          localStorage.removeItem('universal_erp_token');
-          localStorage.removeItem('refresh_token');
-    localStorage.removeItem('erp_it_active_role');
-          localStorage.removeItem('universal_erp_user_v2');
         }
-      })
-      .finally(() => {
-        if (mounted) setAuthLoading(false);
-      });
-    return () => {
-      mounted = false;
-    };
+        if (u.companyId) {
+          selectCompany(u.companyId);
+        }
+      }
+    } catch {
+      setUser(null);
+      setAllowedModules([]);
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('universal_erp_token');
+      localStorage.removeItem('refresh_token');
+      localStorage.removeItem('erp_it_active_role');
+      localStorage.removeItem('universal_erp_user_v2');
+    } finally {
+      setAuthLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    syncSessionFromServer();
+    const handleStorageChange = (e: StorageEvent) => {
+      if (
+        e.key === 'access_token' ||
+        e.key === 'universal_erp_token' ||
+        e.key === 'universal_erp_user_v2' ||
+        e.key === null
+      ) {
+        syncSessionFromServer();
+      }
+    };
+    window.addEventListener('storage', handleStorageChange);
+    return () => window.removeEventListener('storage', handleStorageChange);
+  }, [syncSessionFromServer]);
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(() => {
     const savedId = localStorage.getItem('universal_erp_company_id_v2');
     const found = companies.find((c) => c.id === savedId);
@@ -201,6 +213,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     localStorage.removeItem('erp_it_active_role');
     localStorage.setItem('access_token', res.accessToken);
+    localStorage.setItem('universal_erp_token', res.accessToken);
     if (res.refreshToken) {
       localStorage.setItem('refresh_token', res.refreshToken);
     }

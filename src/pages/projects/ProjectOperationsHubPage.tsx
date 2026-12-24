@@ -638,7 +638,7 @@ export const ProjectOperationsHubPage: React.FC = () => {
             key: 'assignment',
             label: 'Employee Assignment',
             children: (
-              <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+              <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
                 <Card variant='borderless' className="reports-panel-card">
                   <Space wrap size="middle" style={{ width: '100%' }}>
                     <Select
@@ -850,7 +850,7 @@ export const ProjectOperationsHubPage: React.FC = () => {
         extra={<Button size="small" onClick={() => setQueryModalOpen(true)}>Raise Query</Button>}
       >
         {selectedTask && (
-          <Space direction="vertical" size="large" style={{ width: '100%' }}>
+          <Space orientation="vertical" size="large" style={{ width: '100%' }}>
             <Text>{selectedTask.description}</Text>
             <Card size="small" title="Queries">
               {store.queries.filter((q) => q.taskId === selectedTask.id).map((q) => (

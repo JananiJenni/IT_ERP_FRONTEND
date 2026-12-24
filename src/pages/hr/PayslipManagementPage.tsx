@@ -1,1008 +1,538 @@
-import React, { useState, useEffect } from 'react';
-import { Row, Col, Select, message, Pagination, Modal } from 'antd';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Wallet,
-  Calendar,
-  DollarSign,
-  CheckCircle2,
-  Search,
-  Filter,
-  Eye,
-  Download,
-  Printer,
-  ChevronRight,
-  TrendingUp,
-} from 'lucide-react';
+  App,
+  Button,
+  Card,
+  Col,
+  Divider,
+  Empty,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Row,
+  Select,
+  Space,
+  Table,
+  Tag,
+  Typography,
+} from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import dayjs from 'dayjs';
+import { CheckCircle2, Eye, Plus, Printer, Search, Sparkles, Wallet } from 'lucide-react';
+import { PageHeader } from '../../components';
+import { useAuth } from '../../context/AuthContext';
 import { employeeService } from '../../services/employeeService';
+import {
+  payslipService,
+  type PayslipRecord,
+  type PayslipStatus,
+  type PayslipSummary,
+} from '../../services/payslipService';
 
-interface PayslipItem {
-  id: number;
-  empId: string;
-  employeeName: string;
-  department: string;
-  designation: string;
-  branch: string;
-  month: string;
-  grossSalary: number;
-  netSalary: number;
-  status: 'Paid' | 'Pending';
-  basicSalary: number;
-  hra: number;
-  specialAllowance: number;
-  otherAllowance: number;
-  pf: number;
-  esi: number;
-  professionalTax: number;
-  loanDeduction: number;
-  paymentDate: string;
-}
+const { Text, Title } = Typography;
 
-const DEFAULT_PAYSLIPS: PayslipItem[] = [
-  {
-    id: 1,
-    empId: 'EMP001',
-    employeeName: 'Janani',
-    department: 'Service',
-    designation: 'Service Executive',
-    branch: 'Chennai',
-    month: 'Nov 2026',
-    grossSalary: 45000,
-    netSalary: 40500,
-    status: 'Paid',
-    basicSalary: 30000,
-    hra: 7500,
-    specialAllowance: 5000,
-    otherAllowance: 2500,
-    pf: 1800,
-    esi: 450,
-    professionalTax: 200,
-    loanDeduction: 1050,
-    paymentDate: '30-Nov-2026',
-  },
-  {
-    id: 2,
-    empId: 'EMP002',
-    employeeName: 'Dinesh V',
-    department: 'Support',
-    designation: 'Senior Technician',
-    branch: 'Chennai',
-    month: 'Nov 2026',
-    grossSalary: 42000,
-    netSalary: 37800,
-    status: 'Paid',
-    basicSalary: 28000,
-    hra: 7000,
-    specialAllowance: 4500,
-    otherAllowance: 2500,
-    pf: 1800,
-    esi: 420,
-    professionalTax: 200,
-    loanDeduction: 1780,
-    paymentDate: '30-Nov-2026',
-  },
-  {
-    id: 3,
-    empId: 'EMP003',
-    employeeName: 'Suresh R',
-    department: 'Field Engineer',
-    designation: 'Field Engineer',
-    branch: 'Pondicherry',
-    month: 'Nov 2026',
-    grossSalary: 48000,
-    netSalary: 43200,
-    status: 'Paid',
-    basicSalary: 32000,
-    hra: 8000,
-    specialAllowance: 5500,
-    otherAllowance: 2500,
-    pf: 1800,
-    esi: 480,
-    professionalTax: 200,
-    loanDeduction: 2320,
-    paymentDate: '30-Nov-2026',
-  },
-  {
-    id: 4,
-    empId: 'EMP004',
-    employeeName: 'Kumar S',
-    department: 'Technical',
-    designation: 'Technician',
-    branch: 'Chennai',
-    month: 'Nov 2026',
-    grossSalary: 50000,
-    netSalary: 45000,
-    status: 'Pending',
-    basicSalary: 34000,
-    hra: 8500,
-    specialAllowance: 5000,
-    otherAllowance: 2500,
-    pf: 1800,
-    esi: 500,
-    professionalTax: 200,
-    loanDeduction: 2500,
-    paymentDate: 'Pending',
-  },
-  {
-    id: 5,
-    empId: 'EMP005',
-    employeeName: 'Priya M',
-    department: 'Service',
-    designation: 'Service Specialist',
-    branch: 'Chennai',
-    month: 'Nov 2026',
-    grossSalary: 42000,
-    netSalary: 37800,
-    status: 'Paid',
-    basicSalary: 28000,
-    hra: 7000,
-    specialAllowance: 4500,
-    otherAllowance: 2500,
-    pf: 1800,
-    esi: 420,
-    professionalTax: 200,
-    loanDeduction: 1780,
-    paymentDate: '30-Nov-2026',
-  },
-];
+const MANAGE_ROLES = new Set(['SUPER_ADMIN', 'ADMIN', 'HR_MANAGER', 'FINANCE']);
+
+const EMPTY_SUMMARY: PayslipSummary = {
+  totalCount: 0,
+  paidCount: 0,
+  pendingCount: 0,
+  totalGross: 0,
+  totalDeductions: 0,
+  totalNet: 0,
+};
+
+const formatINR = (v: number) =>
+  new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 2,
+  }).format(v);
+
+const statusColorMap: Record<string, string> = {
+  Generated: 'blue',
+  'Pending Approval': 'orange',
+  Processed: 'purple',
+  Paid: 'green',
+};
+
+const MONTH_OPTIONS = Array.from({ length: 12 }, (_, idx) => ({
+  value: idx + 1,
+  label: dayjs().month(idx).format('MMMM'),
+}));
 
 export const PayslipManagementPage: React.FC = () => {
-  const [payslips, setPayslips] = useState<PayslipItem[]>(DEFAULT_PAYSLIPS);
-  const [selectedPayslip, setSelectedPayslip] = useState<PayslipItem>(DEFAULT_PAYSLIPS[0]);
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const { message } = App.useApp();
+  const { user } = useAuth();
+  const roleNorm = String(user?.role || '')
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, '_');
+  const canManage = MANAGE_ROLES.has(roleNorm);
+
+  const now = dayjs();
+  const [payslips, setPayslips] = useState<PayslipRecord[]>([]);
+  const [summary, setSummary] = useState<PayslipSummary>(EMPTY_SUMMARY);
+  const [employees, setEmployees] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [monthFilter, setMonthFilter] = useState<number | undefined>(now.month() + 1);
+  const [yearFilter, setYearFilter] = useState<number | undefined>(now.year());
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
-  const [departmentFilter, setDepartmentFilter] = useState('ALL');
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
 
-  // Load real employees from PostgreSQL and merge with payslips list
+  const [viewing, setViewing] = useState<PayslipRecord | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [createForm] = Form.useForm();
+
+  const loadPayslips = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await payslipService.getAll({
+        month: monthFilter,
+        year: yearFilter,
+        status: statusFilter !== 'ALL' ? statusFilter : undefined,
+        search: searchTerm.trim() || undefined,
+      });
+      setPayslips(res.items ?? []);
+      setSummary(res.summary ?? EMPTY_SUMMARY);
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Failed to load payslips');
+    } finally {
+      setLoading(false);
+    }
+  }, [monthFilter, yearFilter, statusFilter, searchTerm, message]);
+
   useEffect(() => {
-    const fetchEmployees = async () => {
-      try {
-        const res = await employeeService.getAll();
-        if (res && res.items && res.items.length > 0) {
-          const livePayslips: PayslipItem[] = res.items.map((emp: any, idx: number) => {
-            const basic = emp.salary ? Number(emp.salary.replace(/[^0-9]/g, '')) || 30000 : 30000;
-            const gross = Math.round(basic * 1.5);
-            const pf = 1800;
-            const esi = Math.round(gross * 0.0075);
-            const pt = 200;
-            const loan = 1000;
-            const net = gross - (pf + esi + pt + loan);
-            return {
-              id: idx + 1,
-              empId: emp.empId || `EMP00${idx + 1}`,
-              employeeName: emp.name,
-              department: emp.department || 'Service',
-              designation: emp.designation || 'Technician',
-              branch: emp.branch || 'Chennai',
-              month: 'Nov 2026',
-              grossSalary: gross,
-              netSalary: net,
-              status: idx % 4 === 3 ? 'Pending' : 'Paid',
-              basicSalary: basic,
-              hra: Math.round(basic * 0.25),
-              specialAllowance: Math.round(basic * 0.15),
-              otherAllowance: Math.round(basic * 0.1),
-              pf,
-              esi,
-              professionalTax: pt,
-              loanDeduction: loan,
-              paymentDate: idx % 4 === 3 ? 'Pending' : '30-Nov-2026',
-            };
-          });
-          setPayslips(livePayslips);
-          setSelectedPayslip(livePayslips[0]);
-        }
-      } catch (err) {
-        console.error('Failed to load employee records for payslips:', err);
-      }
-    };
+    loadPayslips();
+  }, [loadPayslips]);
 
-    fetchEmployees();
+  useEffect(() => {
+    if (!canManage) return;
+    employeeService
+      .getAll({ limit: 100 })
+      .then((res) => setEmployees(res.items ?? []))
+      .catch(() => {});
+  }, [canManage]);
+
+  const yearOptions = useMemo(() => {
+    const cur = dayjs().year();
+    return [cur - 1, cur, cur + 1].map((y) => ({ value: y, label: String(y) }));
   }, []);
 
-  const filtered = payslips.filter((p) => {
-    const matchSearch =
-      p.employeeName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      p.empId.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      p.department.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchDept = departmentFilter === 'ALL' || p.department.toLowerCase() === departmentFilter.toLowerCase();
-    return matchSearch && matchDept;
-  });
-
-  const totalEmployees = 48;
-  const totalPayroll = '₹3,82,500';
-  const avgSalary = '₹47,813';
-  const payslipsGenerated = 48;
-
-  const handlePrint = () => {
-    window.print();
+  const handleGenerateBulk = async () => {
+    const targetMonth = monthFilter ?? dayjs().month() + 1;
+    const targetYear = yearFilter ?? dayjs().year();
+    setGenerating(true);
+    try {
+      const res = await payslipService.generate(targetMonth, targetYear);
+      message.success(`Generated ${res.createdCount} payslip(s)`);
+      if (res.skippedNoSalary.length > 0) {
+        Modal.info({
+          title: 'Skipped Employees (No Basic Salary)',
+          content: (
+            <div>
+              <p>The following active employees have no basicSalary configured:</p>
+              <ul>
+                {res.skippedNoSalary.map((s) => (
+                  <li key={s.employeeId}>
+                    {[s.employeeCode, s.name].filter(Boolean).join(' — ')}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ),
+        });
+      }
+      await loadPayslips();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Failed to generate payslips');
+    } finally {
+      setGenerating(false);
+    }
   };
 
-  const handleDownloadPdf = () => {
-    message.success(`Downloading PDF Payslip for ${selectedPayslip.employeeName} (${selectedPayslip.month})`);
+  const handleCreateSingle = async (values: any) => {
+    setCreating(true);
+    try {
+      await payslipService.create({
+        employeeId: values.employeeId,
+        month: values.month,
+        year: values.year,
+        manualAllowance: values.manualAllowance ?? 0,
+        ptDeduction: values.ptDeduction ?? 0,
+        tdsDeduction: values.tdsDeduction ?? 0,
+        otherDeductions: values.otherDeductions ?? 0,
+        remarks: values.remarks,
+      });
+      message.success('Payslip generated successfully');
+      setCreateOpen(false);
+      createForm.resetFields();
+      await loadPayslips();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Failed to create payslip');
+    } finally {
+      setCreating(false);
+    }
   };
 
-  const handleGeneratePayslips = () => {
-    message.success('Generated all monthly payslips for active workforce successfully!');
+  const handleStatusChange = async (id: string, status: PayslipStatus) => {
+    try {
+      await payslipService.updateStatus(id, status);
+      message.success(`Payslip status updated to ${status}`);
+      await loadPayslips();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Failed to update status');
+    }
   };
 
-  return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 20,
-        minHeight: '100%',
-        paddingBottom: 30,
-      }}
-    >
-      {/* 1. Header Bar with Title, Filters, and Generate Button */}
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 16,
-          backgroundColor: '#FFFFFF',
-          padding: '16px 24px',
-          borderRadius: 20,
-          border: '1px solid #ECE8F6',
-          boxShadow: '0 2px 12px rgba(76, 29, 149, 0.04)',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <div
-            style={{
-              width: 46,
-              height: 46,
-              borderRadius: 14,
-              background: 'linear-gradient(135deg, #7C3AED 0%, #4C1D95 100%)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              boxShadow: '0 4px 12px rgba(76, 29, 149, 0.25)',
-              color: '#FFFFFF',
-            }}
-          >
-            <Wallet size={22} />
-          </div>
-          <div>
-            <h1 style={{ fontSize: 20, fontWeight: 900, color: '#1E1B4B', margin: 0 }}>
-              Payslip Management
-            </h1>
-            <p style={{ fontSize: 12, color: '#6B7280', margin: '2px 0 0' }}>
-              View and download employee payslips
-            </p>
+  const handlePrintPayslip = (r: PayslipRecord) => {
+    const win = window.open('', '_blank', 'width=760,height=640');
+    if (!win) {
+      message.error('Please allow pop-ups to print payslip');
+      return;
+    }
+    const printMeta = [r.employeeCode, r.employeeName, r.department].filter(Boolean).join(' • ');
+    win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Payslip - ${r.employeeCode || r.employeeName} (${r.monthLabel})</title><style>body{font-family:Segoe UI,Arial,sans-serif;padding:28px;color:#0f172a}h2{margin:0 0 4px;color:#4c1d95}.meta{font-size:12px;color:#475569;margin-bottom:16px}table{width:100%;border-collapse:collapse;font-size:13px;margin-top:12px}th,td{border:1px solid #e2e8f0;padding:8px 10px;text-align:left}th{background:#f8fafc}.net{margin-top:16px;font-size:18px;font-weight:700;color:#059669}</style></head><body><h2>IT ERP — Official Payslip</h2><div class="meta">${printMeta} (${r.designation})<br/>Month: ${r.monthLabel} • Status: ${r.status}</div><table><tr><th>Earnings</th><th>Amount</th><th>Deductions</th><th>Amount</th></tr><tr><td>Basic Salary</td><td>${formatINR(r.basicSalary)}</td><td>PF (Employee)</td><td>${formatINR(r.pfDeduction)}</td></tr><tr><td>HRA</td><td>${formatINR(r.hra)}</td><td>ESI (Employee)</td><td>${formatINR(r.esiDeduction)}</td></tr><tr><td>Manual Allowance</td><td>${formatINR(r.manualAllowance)}</td><td>PT</td><td>${formatINR(r.ptDeduction)}</td></tr><tr><td>Total Allowances</td><td>${formatINR(r.allowances)}</td><td>TDS</td><td>${formatINR(r.tdsDeduction)}</td></tr><tr><td><strong>Gross Salary</strong></td><td><strong>${formatINR(r.grossSalary)}</strong></td><td>Other Deductions</td><td>${formatINR(r.otherDeductions)}</td></tr><tr><td colspan="2"></td><td><strong>Total Deductions</strong></td><td><strong>${formatINR(r.deductions)}</strong></td></tr></table><div class="net">Net Payable: ${formatINR(r.netSalary)}</div></body></html>`);
+    win.document.close();
+    win.focus();
+    win.print();
+  };
+
+  const columns: ColumnsType<PayslipRecord> = [
+    {
+      title: 'Employee',
+      key: 'emp',
+      render: (_, r) => (
+        <div>
+          <Text strong>{r.employeeName}</Text>
+          <div style={{ fontSize: 11, color: '#64748B' }}>
+            {[r.employeeCode, r.department].filter(Boolean).join(' • ')}
           </div>
         </div>
-
-        {/* Action Controls */}
-        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              backgroundColor: '#F9FAFB',
-              border: '1px solid #E5E7EB',
-              borderRadius: 12,
-              padding: '6px 14px',
-              fontSize: 13,
-              fontWeight: 600,
-              color: '#4B5563',
-              gap: 8,
-            }}
-          >
-            <Calendar size={15} color="#6B7280" />
-            <span>Select Date Range</span>
-          </div>
-
+      ),
+    },
+    { title: 'Month', dataIndex: 'monthLabel', key: 'monthLabel', width: 110 },
+    {
+      title: 'Basic',
+      dataIndex: 'basicSalary',
+      key: 'basicSalary',
+      align: 'right',
+      render: (v: number) => formatINR(v),
+    },
+    {
+      title: 'Allowances',
+      dataIndex: 'allowances',
+      key: 'allowances',
+      align: 'right',
+      render: (v: number) => formatINR(v),
+    },
+    {
+      title: 'Deductions',
+      dataIndex: 'deductions',
+      key: 'deductions',
+      align: 'right',
+      render: (v: number) => <Text type="danger">{formatINR(v)}</Text>,
+    },
+    {
+      title: 'Net Salary',
+      dataIndex: 'netSalary',
+      key: 'netSalary',
+      align: 'right',
+      render: (v: number) => <Text strong style={{ color: '#059669' }}>{formatINR(v)}</Text>,
+    },
+    {
+      title: 'Status',
+      dataIndex: 'status',
+      key: 'status',
+      render: (s: string, r) =>
+        canManage ? (
           <Select
-            value={departmentFilter}
-            onChange={setDepartmentFilter}
-            style={{ width: 160 }}
+            size="small"
+            value={s as PayslipStatus}
+            style={{ width: 150 }}
+            onChange={(next) => handleStatusChange(r.id, next)}
             options={[
-              { value: 'ALL', label: 'All Departments' },
-              { value: 'Service', label: 'Service' },
-              { value: 'Support', label: 'Support' },
-              { value: 'Field Engineer', label: 'Field Engineer' },
-              { value: 'Technical', label: 'Technical' },
+              { value: 'Generated', label: 'Generated' },
+              { value: 'Pending Approval', label: 'Pending Approval' },
+              { value: 'Processed', label: 'Processed' },
+              { value: 'Paid', label: 'Paid' },
             ]}
           />
+        ) : (
+          <Tag color={statusColorMap[s] || 'default'}>{s}</Tag>
+        ),
+    },
+    {
+      title: 'Actions',
+      key: 'actions',
+      fixed: 'right',
+      width: 110,
+      render: (_, r) => (
+        <Space size={4}>
+          <Button size="small" icon={<Eye size={13} />} onClick={() => setViewing(r)} />
+          <Button size="small" icon={<Printer size={13} />} onClick={() => handlePrintPayslip(r)} />
+        </Space>
+      ),
+    },
+  ];
 
-          <button
-            onClick={handleGeneratePayslips}
-            style={{
-              background: 'linear-gradient(135deg, #5B21B6 0%, #4C1D95 100%)',
-              color: '#FFFFFF',
-              border: 'none',
-              borderRadius: 12,
-              padding: '9px 20px',
-              fontSize: 13,
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 8,
-              boxShadow: '0 4px 14px rgba(76, 29, 149, 0.3)',
-              transition: 'all 0.2s ease',
-            }}
-          >
-            <span>Generate Payslips</span>
-            <ChevronRight size={16} />
-          </button>
-        </div>
-      </div>
+  return (
+    <div style={{ padding: '4px 0' }}>
+      <PageHeader
+        title="Payslip Management"
+        subtitle="Generate, review, and print employee monthly payslips from verified database records."
+        extra={
+          canManage && (
+            <Space wrap>
+              <Button
+                icon={<Sparkles size={14} />}
+                loading={generating}
+                onClick={handleGenerateBulk}
+              >
+                Generate Month Payslips
+              </Button>
+              <Button
+                type="primary"
+                icon={<Plus size={14} />}
+                style={{ backgroundColor: '#4C1D95', borderColor: '#4C1D95' }}
+                onClick={() => {
+                  createForm.setFieldsValue({
+                    month: monthFilter ?? now.month() + 1,
+                    year: yearFilter ?? now.year(),
+                    manualAllowance: 0,
+                    ptDeduction: 0,
+                    tdsDeduction: 0,
+                    otherDeductions: 0,
+                  });
+                  setCreateOpen(true);
+                }}
+              >
+                Create Payslip
+              </Button>
+            </Space>
+          )
+        }
+      />
 
-      {/* 2. Top Summary KPI Cards (4 Cards matching the exact screenshot design) */}
-      <Row gutter={[16, 16]}>
-        {/* KPI 1: Total Employees (Soft Purple Tint) */}
-        <Col xs={24} sm={12} lg={6}>
-          <div
-            style={{
-              backgroundColor: '#F7F4FD',
-              border: '1px solid #E9D5FF',
-              borderRadius: 20,
-              padding: '20px 22px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              boxShadow: '0 2px 10px rgba(124, 58, 237, 0.04)',
-            }}
-          >
-            <div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#4B5563', marginBottom: 6 }}>
-                Total Employees
-              </div>
-              <div style={{ fontSize: 26, fontWeight: 900, color: '#1E1B4B' }}>
-                {totalEmployees}
-              </div>
-            </div>
-            <div
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: 14,
-                backgroundColor: '#EDE9FE',
-                color: '#6D28D9',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Wallet size={22} />
-            </div>
-          </div>
+      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+        <Col xs={12} sm={6}>
+          <Card variant="borderless" style={{ borderRadius: 12 }}>
+            <Text type="secondary" style={{ fontSize: 12 }}>Total Payslips</Text>
+            <Title level={4} style={{ margin: '4px 0 0' }}>{summary.totalCount}</Title>
+          </Card>
         </Col>
-
-        {/* KPI 2: This Month Payroll (Soft Mint Green Tint) */}
-        <Col xs={24} sm={12} lg={6}>
-          <div
-            style={{
-              backgroundColor: '#EDFCF2',
-              border: '1px solid #BBF7D0',
-              borderRadius: 20,
-              padding: '20px 22px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              boxShadow: '0 2px 10px rgba(16, 185, 129, 0.04)',
-            }}
-          >
-            <div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#4B5563', marginBottom: 6 }}>
-                This Month Payroll
-              </div>
-              <div style={{ fontSize: 26, fontWeight: 900, color: '#1E1B4B' }}>
-                {totalPayroll}
-              </div>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#10B981', marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
-                <TrendingUp size={13} /> +8.5%
-              </div>
-            </div>
-            <div
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: 14,
-                backgroundColor: '#DCFCE7',
-                color: '#10B981',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Calendar size={22} />
-            </div>
-          </div>
+        <Col xs={12} sm={6}>
+          <Card variant="borderless" style={{ borderRadius: 12 }}>
+            <Text type="secondary" style={{ fontSize: 12 }}>Gross Pay</Text>
+            <Title level={4} style={{ margin: '4px 0 0', color: '#1D4ED8' }}>
+              {formatINR(summary.totalGross)}
+            </Title>
+          </Card>
         </Col>
-
-        {/* KPI 3: Avg Salary (Soft Gold/Warm Amber Tint) */}
-        <Col xs={24} sm={12} lg={6}>
-          <div
-            style={{
-              backgroundColor: '#FEF9EE',
-              border: '1px solid #FDE68A',
-              borderRadius: 20,
-              padding: '20px 22px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              boxShadow: '0 2px 10px rgba(245, 158, 11, 0.04)',
-            }}
-          >
-            <div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#4B5563', marginBottom: 6 }}>
-                Avg Salary
-              </div>
-              <div style={{ fontSize: 26, fontWeight: 900, color: '#1E1B4B' }}>
-                {avgSalary}
-              </div>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#D97706', marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
-                <TrendingUp size={13} /> +5.2%
-              </div>
-            </div>
-            <div
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: 14,
-                backgroundColor: '#FEF3C7',
-                color: '#D97706',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <DollarSign size={22} />
-            </div>
-          </div>
+        <Col xs={12} sm={6}>
+          <Card variant="borderless" style={{ borderRadius: 12 }}>
+            <Text type="secondary" style={{ fontSize: 12 }}>Total Deductions</Text>
+            <Title level={4} style={{ margin: '4px 0 0', color: '#DC2626' }}>
+              {formatINR(summary.totalDeductions)}
+            </Title>
+          </Card>
         </Col>
-
-        {/* KPI 4: Payslips Generated (Soft Sky Blue Tint) */}
-        <Col xs={24} sm={12} lg={6}>
-          <div
-            style={{
-              backgroundColor: '#F0F9FF',
-              border: '1px solid #BAE6FD',
-              borderRadius: 20,
-              padding: '20px 22px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              boxShadow: '0 2px 10px rgba(14, 165, 233, 0.04)',
-            }}
-          >
-            <div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#4B5563', marginBottom: 6 }}>
-                Payslips Generated
-              </div>
-              <div style={{ fontSize: 26, fontWeight: 900, color: '#1E1B4B' }}>
-                {payslipsGenerated}
-              </div>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#0284C7', marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
-                <TrendingUp size={13} /> 100%
-              </div>
-            </div>
-            <div
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: 14,
-                backgroundColor: '#E0F2FE',
-                color: '#0284C7',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <CheckCircle2 size={22} />
-            </div>
-          </div>
+        <Col xs={12} sm={6}>
+          <Card variant="borderless" style={{ borderRadius: 12 }}>
+            <Text type="secondary" style={{ fontSize: 12 }}>Net Payable</Text>
+            <Title level={4} style={{ margin: '4px 0 0', color: '#059669' }}>
+              {formatINR(summary.totalNet)}
+            </Title>
+          </Card>
         </Col>
       </Row>
 
-      {/* 3. Main Full-Width Payslip List Table */}
-      <div
-        style={{
-          backgroundColor: '#FFFFFF',
-          borderRadius: 20,
-          border: '1px solid #ECE8F6',
-          boxShadow: '0 4px 20px rgba(84, 33, 168, 0.04)',
-          overflow: 'hidden',
-        }}
-      >
-        {/* Top Toolbar */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '16px 20px',
-            borderBottom: '1px solid #F3F4F6',
-            gap: 12,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, fontWeight: 800, color: '#1E1B4B' }}>
-            <div
-              style={{
-                width: 28,
-                height: 28,
-                borderRadius: 8,
-                backgroundColor: '#EDE9FE',
-                color: '#6D28D9',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Wallet size={16} />
-            </div>
-            <span>Payslip List</span>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            {/* Search Input */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                backgroundColor: '#F9FAFB',
-                border: '1px solid #E5E7EB',
-                borderRadius: 12,
-                padding: '6px 12px',
-                width: 220,
-              }}
-            >
-              <Search size={14} color="#9CA3AF" />
-              <input
-                type="text"
-                placeholder="Search employee..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                style={{
-                  border: 'none',
-                  background: 'transparent',
-                  outline: 'none',
-                  fontSize: 12,
-                  width: '100%',
-                  color: '#374151',
-                }}
-              />
-            </div>
-
-            {/* Filter Button */}
-            <button
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                backgroundColor: '#FFFFFF',
-                border: '1px solid #E5E7EB',
-                borderRadius: 12,
-                padding: '6px 14px',
-                fontSize: 12,
-                fontWeight: 700,
-                color: '#4B5563',
-                cursor: 'pointer',
-              }}
-            >
-              <Filter size={13} /> Filter
-            </button>
-          </div>
-        </div>
-
-        {/* Table */}
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-            <thead>
-              <tr style={{ backgroundColor: '#4C1D95', color: '#FFFFFF' }}>
-                <th style={{ padding: '14px 18px', fontSize: 11, fontWeight: 800, width: 44 }}>#</th>
-                <th style={{ padding: '14px 18px', fontSize: 11, fontWeight: 800 }}>Employee Name</th>
-                <th style={{ padding: '14px 18px', fontSize: 11, fontWeight: 800 }}>Department</th>
-                <th style={{ padding: '14px 18px', fontSize: 11, fontWeight: 800 }}>Month</th>
-                <th style={{ padding: '14px 18px', fontSize: 11, fontWeight: 800 }}>Gross Salary</th>
-                <th style={{ padding: '14px 18px', fontSize: 11, fontWeight: 800 }}>Total Salary</th>
-                <th style={{ padding: '14px 18px', fontSize: 11, fontWeight: 800 }}>Status</th>
-                <th style={{ padding: '14px 18px', fontSize: 11, fontWeight: 800, textAlign: 'center' }}>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((item, index) => {
-                const isSelected = selectedPayslip.id === item.id;
-                return (
-                  <tr
-                    key={item.id}
-                    onClick={() => {
-                      setSelectedPayslip(item);
-                      setIsModalOpen(true);
-                    }}
-                    style={{
-                      borderBottom: '1px solid #F3F4F6',
-                      backgroundColor: isSelected ? '#FAF5FF' : index % 2 === 0 ? '#FFFFFF' : '#FAFAFD',
-                      cursor: 'pointer',
-                      transition: 'background-color 0.15s',
-                    }}
-                  >
-                    <td style={{ padding: '14px 18px', fontSize: 12, color: '#6B7280', fontWeight: 600 }}>
-                      {index + 1}
-                    </td>
-                    <td style={{ padding: '14px 18px', fontSize: 13, fontWeight: 800, color: '#1E1B4B' }}>
-                      {item.employeeName}
-                    </td>
-                    <td style={{ padding: '14px 18px', fontSize: 12, color: '#4B5563', fontWeight: 600 }}>
-                      {item.department}
-                    </td>
-                    <td style={{ padding: '14px 18px', fontSize: 12, color: '#6B7280' }}>
-                      {item.month}
-                    </td>
-                    <td style={{ padding: '14px 18px', fontSize: 12.5, fontWeight: 700, color: '#1F2937' }}>
-                      ₹{item.grossSalary.toLocaleString()}
-                    </td>
-                    <td style={{ padding: '14px 18px', fontSize: 12.5, fontWeight: 800, color: '#4C1D95' }}>
-                      ₹{item.netSalary.toLocaleString()}
-                    </td>
-                    <td style={{ padding: '14px 18px' }}>
-                      <span
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 4,
-                          fontSize: 11.5,
-                          fontWeight: 700,
-                          color: item.status === 'Paid' ? '#10B981' : '#F59E0B',
-                        }}
-                      >
-                        <span
-                          style={{
-                            width: 6,
-                            height: 6,
-                            borderRadius: '50%',
-                            backgroundColor: item.status === 'Paid' ? '#10B981' : '#F59E0B',
-                          }}
-                        />
-                        {item.status}
-                      </span>
-                    </td>
-                    <td style={{ padding: '14px 18px', textAlign: 'center' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedPayslip(item);
-                            setIsModalOpen(true);
-                          }}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 4,
-                            backgroundColor: '#EDE9FE',
-                            border: 'none',
-                            borderRadius: 14,
-                            padding: '5px 12px',
-                            color: '#4C1D95',
-                            fontSize: 11.5,
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          <Eye size={12} /> View
-                        </button>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            message.success(`Downloading payslip for ${item.employeeName}`);
-                          }}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            width: 28,
-                            height: 28,
-                            borderRadius: '50%',
-                            backgroundColor: '#F3F4F6',
-                            border: 'none',
-                            color: '#4B5563',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          <Download size={13} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Pagination footer */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '14px 20px',
-            borderTop: '1px solid #F3F4F6',
-          }}
-        >
-          <div style={{ fontSize: 12, color: '#6B7280' }}>
-            Showing 1-{filtered.length} of {totalEmployees} employees
-          </div>
-          <Pagination
-            current={currentPage}
-            pageSize={pageSize}
-            total={filtered.length}
-            onChange={(page) => setCurrentPage(page)}
-            size="small"
+      <Card variant="borderless" style={{ borderRadius: 12 }}>
+        <Space wrap style={{ marginBottom: 14 }}>
+          <Input
+            allowClear
+            prefix={<Search size={14} />}
+            placeholder="Search employee or code..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            style={{ width: 240 }}
           />
-        </div>
-      </div>
+          <Select
+            allowClear
+            placeholder="All Months"
+            value={monthFilter}
+            onChange={setMonthFilter}
+            options={MONTH_OPTIONS}
+            style={{ width: 150 }}
+          />
+          <Select
+            allowClear
+            placeholder="All Years"
+            value={yearFilter}
+            onChange={setYearFilter}
+            options={yearOptions}
+            style={{ width: 110 }}
+          />
+          <Select
+            value={statusFilter}
+            onChange={setStatusFilter}
+            style={{ width: 170 }}
+            options={[
+              { value: 'ALL', label: 'All Statuses' },
+              { value: 'Generated', label: 'Generated' },
+              { value: 'Pending Approval', label: 'Pending Approval' },
+              { value: 'Processed', label: 'Processed' },
+              { value: 'Paid', label: 'Paid' },
+            ]}
+          />
+        </Space>
 
-      {/* Pop-up Modal for Payslip Preview (Opens on 'View' click) */}
+        {payslips.length || loading ? (
+          <Table
+            className="deep-purple-table"
+            rowKey="id"
+            loading={loading}
+            dataSource={payslips}
+            columns={columns}
+            pagination={{ pageSize: 10 }}
+            scroll={{ x: 'max-content' }}
+          />
+        ) : (
+          <Empty description="No payslips found for the selected filters" />
+        )}
+      </Card>
+
       <Modal
-        open={isModalOpen}
-        onCancel={() => setIsModalOpen(false)}
-        footer={null}
-        width={580}
-        styles={{ body: { padding: 0 } }}
+        open={Boolean(viewing)}
+        title={viewing ? `Payslip — ${viewing.employeeName} (${viewing.monthLabel})` : 'Payslip'}
+        onCancel={() => setViewing(null)}
+        footer={[
+          <Button key="close" onClick={() => setViewing(null)}>Close</Button>,
+          viewing && (
+            <Button key="print" type="primary" icon={<Printer size={14} />} onClick={() => handlePrintPayslip(viewing)}>
+              Print
+            </Button>
+          ),
+        ]}
+        width={640}
       >
-        <div style={{ padding: '24px 28px', backgroundColor: '#FFFFFF', borderRadius: 16 }}>
-          {/* Header inside modal */}
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 18 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div
-                style={{
-                  width: 42,
-                  height: 42,
-                  borderRadius: 10,
-                  backgroundColor: '#6D28D9',
-                  color: '#FFFFFF',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontWeight: 900,
-                  fontSize: 18,
-                }}
-              >
-                PQ
-              </div>
-              <div>
-                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 900, color: '#1E1B4B' }}>
-                  Service ERP
-                </h3>
-                <p style={{ margin: 0, fontSize: 10.5, color: '#6B7280' }}>
-                  Field Service, Maintenance
-                </p>
-              </div>
-            </div>
-            <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: 12, fontWeight: 800, color: '#4C1D95', textTransform: 'uppercase' }}>
-                Monthly Payslip
-              </div>
-              <div style={{ fontSize: 11, color: '#4B5563', fontWeight: 600 }}>
-                {selectedPayslip.month}
-              </div>
+        {viewing && (
+          <div>
+            <Text type="secondary">
+              {[viewing.employeeCode, viewing.department, viewing.designation].filter(Boolean).join(' • ')} • Status: <Tag color={statusColorMap[viewing.status] || 'default'}>{viewing.status}</Tag>
+            </Text>
+            <Divider />
+            <Row gutter={[16, 12]}>
+              <Col span={12}>
+                <Card size="small" title="Earnings">
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Basic Salary</span><strong>{formatINR(viewing.basicSalary)}</strong></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>HRA</span><strong>{formatINR(viewing.hra)}</strong></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Manual Allowance</span><strong>{formatINR(viewing.manualAllowance)}</strong></div>
+                  <Divider style={{ margin: '8px 0' }} />
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><strong>Gross Salary</strong><strong>{formatINR(viewing.grossSalary)}</strong></div>
+                </Card>
+              </Col>
+              <Col span={12}>
+                <Card size="small" title="Deductions">
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>PF (Employee)</span><strong>{formatINR(viewing.pfDeduction)}</strong></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>ESI (Employee)</span><strong>{formatINR(viewing.esiDeduction)}</strong></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>PT</span><strong>{formatINR(viewing.ptDeduction)}</strong></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>TDS</span><strong>{formatINR(viewing.tdsDeduction)}</strong></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Other</span><strong>{formatINR(viewing.otherDeductions)}</strong></div>
+                  <Divider style={{ margin: '8px 0' }} />
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><strong>Total Deductions</strong><strong style={{ color: '#DC2626' }}>{formatINR(viewing.deductions)}</strong></div>
+                </Card>
+              </Col>
+            </Row>
+            <div style={{ marginTop: 14, display: 'flex', justifyContent: 'space-between', padding: '10px 14px', background: '#ECFDF5', borderRadius: 8 }}>
+              <Text strong>Net Salary</Text>
+              <Text strong style={{ color: '#059669', fontSize: 16 }}>{formatINR(viewing.netSalary)}</Text>
             </div>
           </div>
+        )}
+      </Modal>
 
-          {/* Employee Details Box */}
-          <div
-            style={{
-              backgroundColor: '#FAF9FE',
-              border: '1px solid #EDE9FE',
-              borderRadius: 12,
-              padding: '12px 16px',
-              marginBottom: 16,
-              fontSize: 12,
-            }}
-          >
-            <div style={{ fontWeight: 800, color: '#1E1B4B', marginBottom: 6, fontSize: 12 }}>
-              Employee Details
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '110px 10px 1fr', rowGap: 4, color: '#4B5563' }}>
-              <div>Employee Name</div>
-              <div>:</div>
-              <div style={{ fontWeight: 700, color: '#1F2937' }}>{selectedPayslip.employeeName}</div>
-
-              <div>Employee ID</div>
-              <div>:</div>
-              <div style={{ fontWeight: 700, color: '#4C1D95' }}>{selectedPayslip.empId}</div>
-
-              <div>Department</div>
-              <div>:</div>
-              <div>{selectedPayslip.department}</div>
-
-              <div>Designation</div>
-              <div>:</div>
-              <div>{selectedPayslip.designation}</div>
-
-              <div>Branch</div>
-              <div>:</div>
-              <div>{selectedPayslip.branch}</div>
-            </div>
+      <Modal
+        open={createOpen}
+        title="Create Employee Payslip"
+        onCancel={() => setCreateOpen(false)}
+        footer={null}
+        destroyOnHidden
+      >
+        <Form form={createForm} layout="vertical" onFinish={handleCreateSingle}>
+          <Form.Item name="employeeId" label="Employee" rules={[{ required: true }]}>
+            <Select
+              showSearch
+              optionFilterProp="label"
+              filterOption={(input, option) =>
+                String(option?.label ?? '').toLowerCase().includes(input.trim().toLowerCase())
+              }
+              placeholder="Select employee"
+              options={employees.map((e) => {
+                const code = String(e.employeeCode || '').trim();
+                const fullName = [e.firstName, e.lastName]
+                  .map((p) => String(p || '').trim())
+                  .filter(Boolean)
+                  .join(' ') || String(e.name || '').trim();
+                return {
+                  value: e.id,
+                  label: [code, fullName].filter(Boolean).join(' — '),
+                };
+              })}
+            />
+          </Form.Item>
+          <Row gutter={12}>
+            <Col span={12}>
+              <Form.Item name="month" label="Month" rules={[{ required: true }]}>
+                <Select options={MONTH_OPTIONS} />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="year" label="Year" rules={[{ required: true }]}>
+                <Select options={yearOptions} />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={12}>
+            <Col span={12}>
+              <Form.Item name="manualAllowance" label="Manual Allowance (INR)">
+                <InputNumber style={{ width: '100%' }} min={0} />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="ptDeduction" label="PT Deduction (INR)">
+                <InputNumber style={{ width: '100%' }} min={0} />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={12}>
+            <Col span={12}>
+              <Form.Item name="tdsDeduction" label="TDS Deduction (INR)">
+                <InputNumber style={{ width: '100%' }} min={0} />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="otherDeductions" label="Other Deductions (INR)">
+                <InputNumber style={{ width: '100%' }} min={0} />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Form.Item name="remarks" label="Remarks">
+            <Input.TextArea rows={2} />
+          </Form.Item>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            <Button onClick={() => setCreateOpen(false)}>Cancel</Button>
+            <Button type="primary" htmlType="submit" loading={creating} style={{ backgroundColor: '#4C1D95', borderColor: '#4C1D95' }}>
+              Create Payslip
+            </Button>
           </div>
-
-          {/* Earnings & Deductions Tables */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gap: 12,
-              border: '1px solid #E5E7EB',
-              borderRadius: 10,
-              overflow: 'hidden',
-              marginBottom: 16,
-              fontSize: 11,
-            }}
-          >
-            {/* Earnings Side */}
-            <div style={{ borderRight: '1px solid #E5E7EB' }}>
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  backgroundColor: '#4C1D95',
-                  color: '#FFFFFF',
-                  padding: '6px 10px',
-                  fontWeight: 800,
-                }}
-              >
-                <span>Earnings</span>
-                <span>Amount (₹)</span>
-              </div>
-              <div style={{ padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#4B5563' }}>
-                  <span>Basic Salary</span>
-                  <span style={{ fontWeight: 600 }}>{selectedPayslip.basicSalary.toLocaleString()}</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#4B5563' }}>
-                  <span>HRA</span>
-                  <span style={{ fontWeight: 600 }}>{selectedPayslip.hra.toLocaleString()}</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#4B5563' }}>
-                  <span>Special Allowance</span>
-                  <span style={{ fontWeight: 600 }}>{selectedPayslip.specialAllowance.toLocaleString()}</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#4B5563' }}>
-                  <span>Other Allowance</span>
-                  <span style={{ fontWeight: 600 }}>{selectedPayslip.otherAllowance.toLocaleString()}</span>
-                </div>
-              </div>
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  backgroundColor: '#F3E8FF',
-                  padding: '6px 10px',
-                  fontWeight: 800,
-                  color: '#4C1D95',
-                  borderTop: '1px solid #E5E7EB',
-                }}
-              >
-                <span>Total Earnings</span>
-                <span>{selectedPayslip.grossSalary.toLocaleString()}</span>
-              </div>
-            </div>
-
-            {/* Deductions Side */}
-            <div>
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  backgroundColor: '#4C1D95',
-                  color: '#FFFFFF',
-                  padding: '6px 10px',
-                  fontWeight: 800,
-                }}
-              >
-                <span>Deductions</span>
-                <span>Amount (₹)</span>
-              </div>
-              <div style={{ padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#4B5563' }}>
-                  <span>PF</span>
-                  <span style={{ fontWeight: 600 }}>{selectedPayslip.pf.toLocaleString()}</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#4B5563' }}>
-                  <span>ESI</span>
-                  <span style={{ fontWeight: 600 }}>{selectedPayslip.esi.toLocaleString()}</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#4B5563' }}>
-                  <span>Professional Tax</span>
-                  <span style={{ fontWeight: 600 }}>{selectedPayslip.professionalTax.toLocaleString()}</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#4B5563' }}>
-                  <span>Loan Deduction</span>
-                  <span style={{ fontWeight: 600 }}>{selectedPayslip.loanDeduction.toLocaleString()}</span>
-                </div>
-              </div>
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  backgroundColor: '#F3E8FF',
-                  padding: '6px 10px',
-                  fontWeight: 800,
-                  color: '#4C1D95',
-                  borderTop: '1px solid #E5E7EB',
-                }}
-              >
-                <span>Total Deductions</span>
-                <span>{(selectedPayslip.pf + selectedPayslip.esi + selectedPayslip.professionalTax + selectedPayslip.loanDeduction).toLocaleString()}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Total Salary Highlight Bar */}
-          <div
-            style={{
-              backgroundColor: '#4C1D95',
-              color: '#FFFFFF',
-              borderRadius: 10,
-              padding: '10px 18px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              marginBottom: 12,
-            }}
-          >
-            <div style={{ fontSize: 13, fontWeight: 700 }}>Total Salary</div>
-            <div style={{ fontSize: 18, fontWeight: 900 }}>
-              ₹{selectedPayslip.netSalary.toLocaleString()}
-            </div>
-          </div>
-
-          {/* Action Buttons: Print & Download */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 16 }}>
-            <div style={{ fontSize: 11, color: '#6B7280' }}>
-              Payment Date: <strong style={{ color: '#1F2937' }}>{selectedPayslip.paymentDate}</strong>
-            </div>
-            <div style={{ display: 'flex', gap: 10 }}>
-              <button
-                onClick={handlePrint}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  backgroundColor: '#FFFFFF',
-                  border: '1px solid #E5E7EB',
-                  borderRadius: 10,
-                  padding: '6px 14px',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  color: '#374151',
-                  cursor: 'pointer',
-                }}
-              >
-                <Printer size={13} /> Print
-              </button>
-              <button
-                onClick={handleDownloadPdf}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  backgroundColor: '#4C1D95',
-                  border: 'none',
-                  borderRadius: 10,
-                  padding: '6px 16px',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  color: '#FFFFFF',
-                  cursor: 'pointer',
-                }}
-              >
-                <Download size={13} /> Download PDF
-              </button>
-            </div>
-          </div>
-        </div>
+        </Form>
       </Modal>
     </div>
   );
 };
+
+export default PayslipManagementPage;

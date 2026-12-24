@@ -281,7 +281,7 @@ export const ProjectMilestonesPage: React.FC = () => {
         footer={null}
       >
         {viewing && (
-          <Space direction="vertical" style={{ width: '100%' }}>
+          <Space orientation="vertical" style={{ width: '100%' }}>
             <Text><strong>Project:</strong> {viewing.project?.name || '—'}</Text>
             <Text><strong>Due Date:</strong> {dayjs(viewing.dueDate).format('DD-MM-YYYY')}</Text>
             <Text><strong>Status:</strong> {viewing.status}</Text>

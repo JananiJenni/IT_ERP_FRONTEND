@@ -746,7 +746,7 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
                 key: 'info',
                 label: 'Basic & Contact',
                 children: (
-                  <Space direction="vertical" style={{ width: '100%' }}>
+                  <Space orientation="vertical" style={{ width: '100%' }}>
                     <Text><strong>Client ID:</strong> {viewingClient.clientId}</Text>
                     <Text><strong>Contact Person:</strong> {viewingClient.contactPerson}</Text>
                     <Text><strong>Email:</strong> {viewingClient.email}</Text>
@@ -760,7 +760,7 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
                 key: 'enquiries',
                 label: `Enquiries (${clientEnquiries.length})`,
                 children: (
-                  <Space direction="vertical" style={{ width: '100%' }}>
+                  <Space orientation="vertical" style={{ width: '100%' }}>
                     <Button
                       type="primary"
                       size="small"
@@ -816,7 +816,7 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
                 key: 'requirements',
                 label: 'Requirements',
                 children: (
-                  <Space direction="vertical" style={{ width: '100%' }}>
+                  <Space orientation="vertical" style={{ width: '100%' }}>
                     <Button type="primary" size="small" icon={<Plus size={14} />} onClick={() => {
                       setEditingReqId(null);
                       reqForm.resetFields();
