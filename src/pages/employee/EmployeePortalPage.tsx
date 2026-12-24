@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { assetService } from '../../services/assetService';
 import {
   Avatar,
   Badge,
@@ -131,13 +132,36 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
     [],
   );
 
-  const assignedAssets = useMemo(
-    () => [
-      { id: 'ASN-1002', name: 'MacBook Pro 14" M3 Pro', serial: 'SN-7731', category: 'Laptop', assignedOn: '2026-04-10', warranty: '2029-04-10', status: 'Assigned' },
-      { id: 'SW-901', name: 'GitHub Enterprise + JetBrains Seat', serial: 'LIC-442', category: 'Software License', assignedOn: '2026-04-10', warranty: '2026-12-31', status: 'Active' },
-    ],
-    [],
-  );
+  const [assignedAssets, setAssignedAssets] = useState<
+    Array<{
+      id: string;
+      name: string;
+      serial: string;
+      category: string;
+      assignedOn: string;
+      warranty: string;
+      status: string;
+    }>
+  >([]);
+
+  useEffect(() => {
+    assetService
+      .getMyAssignments()
+      .then((list) => {
+        setAssignedAssets(
+          (list || []).map((a) => ({
+            id: a.code,
+            name: a.title,
+            serial: a.serialNumber || a.assetCode || '—',
+            category: 'Hardware Asset',
+            assignedOn: a.date,
+            warranty: a.dueDate || '—',
+            status: a.status,
+          })),
+        );
+      })
+      .catch(() => setAssignedAssets([]));
+  }, []);
 
   const myDocs = useMemo(
     () => [
@@ -221,7 +245,7 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
       </div>
 
       {section === 'dashboard' && (
-        <Space direction="vertical" size="large" style={{ width: '100%' }}>
+        <Space orientation="vertical" size="large" style={{ width: '100%' }}>
           <Row gutter={[14, 14]}>
             <Col xs={24} sm={12} lg={6}>
               <Card variant='borderless' className="reports-kpi-card">
@@ -366,7 +390,7 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
           {teamMembers.map((m) => (
             <Col xs={24} sm={12} lg={6} key={m.email}>
               <Card variant='borderless' className="reports-kpi-card">
-                <Space direction="vertical" size={8} style={{ width: '100%' }}>
+                <Space orientation="vertical" size={8} style={{ width: '100%' }}>
                   <Space>
                     <Avatar style={{ backgroundColor: '#2f5bea' }}>{m.name.slice(0, 2).toUpperCase()}</Avatar>
                     <div>

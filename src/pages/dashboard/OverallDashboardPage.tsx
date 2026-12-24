@@ -163,7 +163,7 @@ export const OverallDashboardPage: React.FC = () => {
                   <div style={{ fontSize: 10, color: '#64748B', fontWeight: 600 }}>Present</div>
                 </div>
               </div>
-              <Space direction="vertical" size={6}>
+              <Space orientation="vertical" size={6}>
                 {hrDonut.map((d) => (
                   <div key={d.name} style={{ fontSize: 13 }}>
                     <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: d.color, marginRight: 8 }} />
@@ -233,7 +233,7 @@ export const OverallDashboardPage: React.FC = () => {
             title={<Space><Activity size={16} color="#2563EB" /><span>Recent Activities</span></Space>}
             style={{ ...cardStyle, height: '100%' }}
           >
-            <Space direction="vertical" style={{ width: '100%' }} size={10}>
+            <Space orientation="vertical" style={{ width: '100%' }} size={10}>
               {[
                 { time: '10:45 AM', text: 'New client project added: Cloud ERP Migration', tag: 'Project', color: 'purple', dot: '#7C3AED' },
                 { time: '09:30 AM', text: 'Employee attendance marked', tag: 'HR', color: 'green', dot: '#10B981' },
@@ -258,7 +258,7 @@ export const OverallDashboardPage: React.FC = () => {
             extra={<Button type="link" onClick={() => navigate('/app/calendar')}>View Calendar <ArrowRight size={13} /></Button>}
             style={{ ...cardStyle, height: '100%' }}
           >
-            <Space direction="vertical" style={{ width: '100%' }} size={10}>
+            <Space orientation="vertical" style={{ width: '100%' }} size={10}>
               {[
                 { day: '10 Dec', title: 'Team Standup Meeting', sub: '10:00 AM • Online', tag: 'Meeting', color: 'purple' },
                 { day: '11 Dec', title: 'Project Review – Q4', sub: '02:00 PM • Conference Room', tag: 'Project', color: 'blue' },

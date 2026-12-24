@@ -22,8 +22,6 @@ import {
 } from 'antd';
 import { Plus, Search, Eye, Download, Upload as UploadIcon, Trash2, Printer } from 'lucide-react';
 import dayjs from 'dayjs';
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import apiClient from '../../services/apiClient';
 import {
   clientPaymentService,
@@ -159,7 +157,8 @@ export const ClientPaymentsPage: React.FC = () => {
   const buildReceiptHtml = (r: ClientPaymentRecord) =>
     `<!doctype html><html><head><title>Payment Receipt ${r.paymentId}</title><style>body{font-family:sans-serif;padding:32px;color:#0f172a}h2{color:#1d4ed8;margin-bottom:4px}.box{border:1px solid #cbd5e1;border-radius:10px;padding:18px;margin-top:16px}.row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #f1f5f9}</style></head><body><h2>IT ERP SOLUTIONS — PAYMENT RECEIPT</h2><div>Receipt ID: <strong>${r.paymentId}</strong> | Date: ${r.paymentDate}</div><div class="box"><div class="row"><span>Client</span><strong>${r.clientName}</strong></div><div class="row"><span>Project</span><strong>${r.projectName}</strong></div><div class="row"><span>Payment Method</span><strong>${r.paymentMethod}</strong></div><div class="row"><span>Reference / UTR</span><strong>${r.referenceNumber || '—'}</strong></div><div class="row"><span>Amount Paid</span><strong>₹${r.amountReceived.toLocaleString('en-IN')}</strong></div><div class="row"><span>Status</span><strong>${r.status}</strong></div></div></body></html>`;
 
-  const handleDownloadReceipt = (r: ClientPaymentRecord) => {
+  const handleDownloadReceipt = async (r: ClientPaymentRecord) => {
+    const { jsPDF } = await import('jspdf');
     const doc = new jsPDF();
     doc.setFontSize(16);
     doc.setTextColor(29, 78, 216);
@@ -603,7 +602,7 @@ export const ClientPaymentsPage: React.FC = () => {
               <div style={{ fontSize: 12.5, opacity: 0.9, marginTop: 2 }}>{viewingPayment.clientName} — {viewingPayment.projectName}</div>
             </div>
             <Divider />
-            <Space direction="vertical" style={{ width: '100%' }}>
+            <Space orientation="vertical" style={{ width: '100%' }}>
               <Text><strong>Invoice ID:</strong> {viewingPayment.invoiceNumber || '—'}</Text>
               <Text><strong>Method:</strong> {viewingPayment.paymentMethod}</Text>
               <Text><strong>Reference / UTR:</strong> {viewingPayment.referenceNumber || '—'}</Text>
@@ -649,7 +648,7 @@ export const ClientPaymentsPage: React.FC = () => {
               </div>
             </div>
 
-            <Space direction="vertical" style={{ width: '100%' }} size={10}>
+            <Space orientation="vertical" style={{ width: '100%' }} size={10}>
               <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #F1F5F9', paddingBottom: 6 }}>
                 <Text type="secondary">Client</Text>
                 <Text strong>{receiptPayment.clientName}</Text>

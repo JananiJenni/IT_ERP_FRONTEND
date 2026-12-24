@@ -259,9 +259,6 @@ export const EMPLOYEE_SIDEBAR_NAVIGATION: NavSectionConfig[] = [
 ];
 
 export function getFilteredNavigation(userRole?: string, userPermissions?: string[]): NavSectionConfig[] {
-  let effectiveRole = userRole;
-  try { const r = localStorage.getItem("erp_it_active_role"); if (r) effectiveRole = r; } catch { }
-  userRole = effectiveRole;
   const roleNorm = (userRole || '').trim().toLowerCase().replace(/_/g, ' ');
 
   if (roleNorm === 'employee') {
@@ -288,9 +285,19 @@ export function getFilteredNavigation(userRole?: string, userPermissions?: strin
     }).filter((s): s is NonNullable<typeof s> => s !== null);
   }
 
-  if (roleNorm === 'finance' || roleNorm === 'team lead') {
-    return SIDEBAR_NAVIGATION_CONFIG.filter(
-      (sec) => sec.key === 'finance' || sec.key === 'asset-management',
+  if (roleNorm === 'finance') {
+    return SIDEBAR_NAVIGATION_CONFIG.filter((sec) => sec.key === 'finance');
+  }
+
+  if (roleNorm === 'team lead') {
+    return SIDEBAR_NAVIGATION_CONFIG.filter((sec) => sec.key === 'finance').map(
+      (sec) => {
+        if (sec.key !== 'finance' || !sec.children) return sec;
+        return {
+          ...sec,
+          children: sec.children.filter((c) => c.key !== 'financial-reports'),
+        };
+      },
     );
   }
 
@@ -438,4 +445,120 @@ export function getFilteredNavigation(userRole?: string, userPermissions?: strin
   }
 
   return applyBusinessAndGstFilters(SIDEBAR_NAVIGATION_CONFIG);
+}
+
+export interface SearchableNavItem {
+  key: string;
+  label: string;
+  path: string;
+  parentModule: string;
+}
+
+const ROUTE_IN_PAGE_TABS: Record<string, Array<{ key: string; label: string }>> = {
+  '/app/finance/reports': [
+    { key: 'revenue', label: 'Revenue Analysis' },
+    { key: 'pnl', label: 'Profit & Loss' },
+    { key: 'receivables', label: 'Accounts Receivable' },
+    { key: 'cashflow', label: 'Cash Flow' },
+    { key: 'gst', label: 'GST & Tax Summary' },
+    { key: 'expenses-payables-payroll', label: 'Expenses, Payables & Payroll' },
+    { key: 'directory', label: 'All Reports' },
+  ],
+};
+
+export function getAuthorizedNavigation(
+  userRole?: string,
+  allowedModules?: string[],
+): NavSectionConfig[] {
+  const groups = getFilteredNavigation(userRole);
+  const roleUpper = String(userRole || '').toUpperCase();
+  if (
+    !allowedModules ||
+    allowedModules.length === 0 ||
+    roleUpper === 'SUPER_ADMIN' ||
+    roleUpper === 'ADMIN'
+  ) {
+    return groups;
+  }
+
+  const segmentModuleMap: Record<string, string[]> = {
+    sales: ['sales', 'crm', 'enquiry', 'quotation', 'orders'],
+    products: ['products'],
+    inventory: ['inventory', 'stock'],
+    purchases: ['purchase', 'suppliers'],
+    finance: ['finance', 'sales-finance', 'payments'],
+    hr: ['hr', 'employees', 'attendance', 'leave', 'payroll'],
+    customers: ['customers'],
+    reports: ['reports'],
+  };
+
+  const isItemAllowed = (item: { route?: string; path?: string }): boolean => {
+    const targetPath = item.route || item.path;
+    if (!targetPath) return true;
+    const seg = String(targetPath).split('/')[2] || '';
+    if (!seg || seg === 'dashboard') return true;
+    const required = segmentModuleMap[seg];
+    if (!required) return true;
+    return required.some((m) => allowedModules.includes(m));
+  };
+
+  return groups
+    .map((g) => {
+      if (!g.children) return g;
+      const filteredChildren = g.children.filter(isItemAllowed);
+      return { ...g, children: filteredChildren };
+    })
+    .filter((g) => (g.children ? g.children.length > 0 : isItemAllowed(g)));
+}
+
+export function getAuthorizedSearchItems(
+  userRole?: string,
+  allowedModules?: string[],
+): SearchableNavItem[] {
+  const sections = getAuthorizedNavigation(userRole, allowedModules);
+  const list: SearchableNavItem[] = [];
+
+  const pushRouteWithTabs = (
+    key: string,
+    label: string,
+    route: string,
+    parentModule: string,
+  ) => {
+    list.push({ key, label, path: route, parentModule });
+    const tabs = ROUTE_IN_PAGE_TABS[route];
+    if (tabs) {
+      tabs.forEach((tab) => {
+        list.push({
+          key: `${key}::${tab.key}`,
+          label: tab.label,
+          path: `${route}?tab=${encodeURIComponent(tab.key)}`,
+          parentModule: `${parentModule} > ${label}`,
+        });
+      });
+    }
+  };
+
+  sections.forEach((sec) => {
+    if (sec.children && sec.children.length > 0) {
+      sec.children.forEach((child) => {
+        if (child.route) {
+          pushRouteWithTabs(child.key, child.label, child.route, sec.label);
+        }
+      });
+    } else if (sec.route) {
+      pushRouteWithTabs(sec.key, sec.label, sec.route, sec.label);
+    }
+  });
+
+  return list;
+}
+
+export function canAccessRoute(
+  routePath: string,
+  userRole?: string,
+  allowedModules?: string[],
+): boolean {
+  const items = getAuthorizedSearchItems(userRole, allowedModules);
+  const normalizedTarget = routePath.split('?')[0];
+  return items.some((item) => item.path.split('?')[0] === normalizedTarget);
 }

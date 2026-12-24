@@ -415,7 +415,7 @@ export const ClientProjectsPage: React.FC = () => {
         width={520}
       >
         {viewingProject && (
-          <Space direction="vertical" style={{ width: '100%' }}>
+          <Space orientation="vertical" style={{ width: '100%' }}>
             <Text><strong>Project ID:</strong> {viewingProject.projectId}</Text>
             <Text><strong>Client:</strong> {viewingProject.clientName}</Text>
             <Text><strong>Budget:</strong> ₹{(viewingProject.projectValue || 0).toLocaleString('en-IN')}</Text>

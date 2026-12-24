@@ -75,6 +75,25 @@ export interface FinancialReportsResponse {
     d90plus: number;
     noDueDate: number;
   };
+  revenueRows?: Array<{
+    id: string;
+    invoiceNumber: string;
+    clientName: string;
+    projectName: string;
+    issueDate: string;
+    subtotal: number;
+    taxAmount: number;
+    totalAmount: number;
+  }>;
+  paymentRows?: Array<{
+    id: string;
+    paymentCode: string;
+    clientName: string;
+    projectName: string;
+    date: string;
+    paymentMethod: string;
+    amount: number;
+  }>;
   expenseRows: Array<{
     id: string;
     claimId: string;
@@ -82,6 +101,26 @@ export interface FinancialReportsResponse {
     category: string;
     amount: number;
     date: string;
+    status: string;
+  }>;
+  payrollRows?: Array<{
+    id: string;
+    empName: string;
+    month: string;
+    basicSalary: number;
+    allowances: number;
+    deductions: number;
+    netSalary: number;
+    status: string;
+  }>;
+  assetRows?: Array<{
+    id: string;
+    code: string;
+    title: string;
+    assetClass: string;
+    category: string;
+    date: string;
+    value: number;
     status: string;
   }>;
   filters: {

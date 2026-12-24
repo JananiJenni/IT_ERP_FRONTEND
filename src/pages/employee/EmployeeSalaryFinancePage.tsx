@@ -414,7 +414,7 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
             key: 'overview',
             label: 'Salary Overview',
             children: (
-              <Space direction="vertical" size="large" style={{ width: '100%' }}>
+              <Space orientation="vertical" size="large" style={{ width: '100%' }}>
                 <Row gutter={[14, 14]}>
                   <Col xs={24} sm={12} lg={6}>
                     <Card variant='borderless' className="reports-kpi-card">
@@ -517,7 +517,7 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
             key: 'advance',
             label: 'Salary Advance',
             children: (
-              <Space direction="vertical" size="large" style={{ width: '100%' }}>
+              <Space orientation="vertical" size="large" style={{ width: '100%' }}>
                 <Row gutter={[14, 14]}>
                   <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Total Advance Received</Text><Title level={3}>{formatINR(advanceSummary.totalReceived)}</Title></Card></Col>
                   <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Recovered So Far</Text><Title level={3} style={{ color: '#16a34a' }}>{formatINR(advanceSummary.totalRecovered)}</Title></Card></Col>
@@ -623,7 +623,7 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
             key: 'expenses',
             label: 'Expense Claims & Reimbursements',
             children: (
-              <Space direction="vertical" size="large" style={{ width: '100%' }}>
+              <Space orientation="vertical" size="large" style={{ width: '100%' }}>
                 <Row gutter={[14, 14]}>
                   <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Total Claims</Text><Title level={3}>{expenseSummary.total}</Title><Text type="secondary">{expenseSummary.approved} approved · {expenseSummary.pending} pending</Text></Card></Col>
                   <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Paid Reimbursements</Text><Title level={3} style={{ color: '#16a34a' }}>{formatINR(expenseSummary.paidAmount)}</Title></Card></Col>

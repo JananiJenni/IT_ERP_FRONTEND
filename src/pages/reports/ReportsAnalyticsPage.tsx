@@ -514,7 +514,7 @@ export const ReportsAnalyticsPage: React.FC = () => {
       title: 'Budget vs Actual',
       key: 'budget',
       render: (_, r) => (
-        <Space direction="vertical" size={0}>
+        <Space orientation="vertical" size={0}>
           <Text strong>{formatINR(r.budget)}</Text>
           <Text type="secondary" style={{ fontSize: 12 }}>Actual: {formatINR(r.actualCost)}</Text>
         </Space>
@@ -725,7 +725,7 @@ export const ReportsAnalyticsPage: React.FC = () => {
             key: 'overview',
             label: 'Overview',
             children: (
-              <Space direction="vertical" size="large" style={{ width: '100%' }}>
+              <Space orientation="vertical" size="large" style={{ width: '100%' }}>
                 <Row gutter={[14, 14]}>
                   {kpiCards.map((item) => (
                     <Col xs={24} sm={12} md={8} lg={6} key={item.label}>
@@ -813,7 +813,7 @@ export const ReportsAnalyticsPage: React.FC = () => {
             key: 'projects',
             label: 'Project Reports',
             children: (
-              <Space direction="vertical" size="large" style={{ width: '100%' }}>
+              <Space orientation="vertical" size="large" style={{ width: '100%' }}>
                 <Card title="Project Budget vs Actual Cost (₹ Lakhs)" variant='borderless' style={{ borderRadius: 12 }}>
                   <ResponsiveContainer width="100%" height={250}>
                     <BarChart data={revenueVsCostChart}>
@@ -837,7 +837,7 @@ export const ReportsAnalyticsPage: React.FC = () => {
             key: 'clients',
             label: 'Client Reports',
             children: (
-              <Space direction="vertical" size="large" style={{ width: '100%' }}>
+              <Space orientation="vertical" size="large" style={{ width: '100%' }}>
                 <Card title="Client Revenue vs Collected (₹ Lakhs)" variant='borderless' style={{ borderRadius: 12 }}>
                   <ResponsiveContainer width="100%" height={250}>
                     <BarChart data={clientRevenueChart}>
@@ -885,7 +885,7 @@ export const ReportsAnalyticsPage: React.FC = () => {
             key: 'developers',
             label: 'Developer & Team Reports',
             children: (
-              <Space direction="vertical" size="large" style={{ width: '100%' }}>
+              <Space orientation="vertical" size="large" style={{ width: '100%' }}>
                 <Card title="Developer Productivity & Utilization" variant='borderless' style={{ borderRadius: 12 }}>
                   <ResponsiveContainer width="100%" height={250}>
                     <LineChart data={devProductivityChart}>
@@ -918,7 +918,7 @@ export const ReportsAnalyticsPage: React.FC = () => {
             key: 'financial',
             label: 'Financial Reports',
             children: (
-              <Space direction="vertical" size="large" style={{ width: '100%' }}>
+              <Space orientation="vertical" size="large" style={{ width: '100%' }}>
                 <Row gutter={[14, 14]}>
                   <Col xs={24} md={6}><Card variant='borderless'><Text type="secondary">Total Project Revenue</Text><Title level={4}>{formatINR(kpis.totalRevenue)}</Title></Card></Col>
                   <Col xs={24} md={6}><Card variant='borderless'><Text type="secondary">Total Project Cost</Text><Title level={4}>{formatINR(kpis.totalCost)}</Title></Card></Col>
@@ -976,7 +976,7 @@ export const ReportsAnalyticsPage: React.FC = () => {
             key: 'it-ops',
             label: 'IT Operations Reports',
             children: (
-              <Space direction="vertical" size="large" style={{ width: '100%' }}>
+              <Space orientation="vertical" size="large" style={{ width: '100%' }}>
                 <Row gutter={[14, 14]}>
                   <Col xs={24} md={8}>
                     <Card variant='borderless'>
