@@ -31,8 +31,8 @@ import '../reports/ReportsAnalyticsPage.css';
 
 const { Title, Text } = Typography;
 
-const APPROVE_ROLES = new Set(['SUPER_ADMIN', 'ADMIN', 'FINANCE', 'HR_MANAGER']);
-const PAY_ROLES = new Set(['SUPER_ADMIN', 'ADMIN', 'FINANCE']);
+const APPROVE_ROLES = new Set(['SUPER_ADMIN', 'ADMIN', 'COMPANY_ADMIN', 'FINANCE', 'HR_MANAGER']);
+const PAY_ROLES = new Set(['SUPER_ADMIN', 'ADMIN', 'COMPANY_ADMIN', 'FINANCE']);
 
 const EMPTY_SUMMARY: ExpenseClaimSummary = {
   totalClaimsMtd: 0,
