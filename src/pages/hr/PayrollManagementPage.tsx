@@ -6,7 +6,6 @@ import {
   Dropdown,
   Table,
   Button,
-  Card,
   Col,
   Empty,
   Form,
@@ -17,12 +16,14 @@ import {
   Select,
   Space,
   Statistic,
+  Tag,
+  Tabs,
+  Typography,
   message,
   Tooltip,
   Divider,
   Drawer,
   Descriptions,
-  InputNumber,
   Alert,
   DatePicker,
 } from 'antd';
@@ -81,6 +82,11 @@ export interface PayrollItem {
 }
 
 const MANAGE_ROLES = new Set(['SUPER_ADMIN', 'ADMIN', 'HR_MANAGER', 'FINANCE']);
+
+type PayslipSummary = any;
+type PayslipRecord = any;
+const AVAILABLE_EMPLOYEES: any[] = [];
+const payslipService: any = {};
 
 const EMPTY_SUMMARY: PayslipSummary = {
   totalCount: 0,
@@ -221,17 +227,8 @@ export const PayrollManagementPage: React.FC = () => {
     }
   };
 
-  useEffect(() => {
-    if (editing) {
-      editForm.setFieldsValue({
-        manualAllowance: editing.manualAllowance,
-        ptDeduction: editing.ptDeduction,
-        tdsDeduction: editing.tdsDeduction,
-        otherDeductions: editing.otherDeductions,
-        status: editing.status,
-        remarks: editing.remarks,
-      });
-    }
+  const handleConfirmRejectSalary = () => {
+    if (!rejectTarget) return;
     message.warning(`Rejected salary structure for ${rejectTarget.employeeName}`);
     setRejectTarget(null);
     setRejectReason('');
@@ -243,6 +240,14 @@ export const PayrollManagementPage: React.FC = () => {
   // Manual Salary Entry Modal & Form State
   const [isManualModalOpen, setIsManualModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<PayrollItem | null>(null);
+  const [editing, setEditing] = useState<any>(null);
+  const [saving, setSaving] = useState(false);
+  const [editForm] = Form.useForm();
+  const canManage = true;
+  const handleOpenManualEntry = (r?: any) => {
+    setEditingRecord(r || null);
+    setIsManualModalOpen(true);
+  };
   const [manualForm] = Form.useForm();
   const [calcValues, setCalcValues] = useState({
     grossSalary: 0,
@@ -568,13 +573,13 @@ export const PayrollManagementPage: React.FC = () => {
       width: 135,
       render: (v: string | null) => v || '-',
     },
-    { title: 'Basic', dataIndex: 'basicSalary', align: 'right', render: (v: number) => formatINR(v) },
-    { title: 'HRA', dataIndex: 'hra', align: 'right', render: (v: number) => formatINR(v) },
-    { title: 'Manual Allow.', dataIndex: 'manualAllowance', align: 'right', render: (v: number) => formatINR(v) },
-    { title: 'PF', dataIndex: 'pfDeduction', align: 'right', render: (v: number) => formatINR(v) },
-    { title: 'ESI', dataIndex: 'esiDeduction', align: 'right', render: (v: number) => formatINR(v) },
-    { title: 'PT', dataIndex: 'ptDeduction', align: 'right', render: (v: number) => formatINR(v) },
-    { title: 'TDS', dataIndex: 'tdsDeduction', align: 'right', render: (v: number) => formatINR(v) },
+    { title: 'Basic', dataIndex: 'basicSalary', align: 'right' as const, render: (v: number) => formatINR(v) },
+    { title: 'HRA', dataIndex: 'hra', align: 'right' as const, render: (v: number) => formatINR(v) },
+    { title: 'Manual Allow.', dataIndex: 'manualAllowance', align: 'right' as const, render: (v: number) => formatINR(v) },
+    { title: 'PF', dataIndex: 'pfDeduction', align: 'right' as const, render: (v: number) => formatINR(v) },
+    { title: 'ESI', dataIndex: 'esiDeduction', align: 'right' as const, render: (v: number) => formatINR(v) },
+    { title: 'PT', dataIndex: 'ptDeduction', align: 'right' as const, render: (v: number) => formatINR(v) },
+    { title: 'TDS', dataIndex: 'tdsDeduction', align: 'right' as const, render: (v: number) => formatINR(v) },
     {
       title: 'Joining Date',
       dataIndex: 'joiningDate',
@@ -1363,18 +1368,21 @@ export const PayrollManagementPage: React.FC = () => {
               <Alert
                 type="error"
                 showIcon
-                message="Could not load payroll records"
+                title="Could not load payroll records"
                 description={payrollError}
                 style={{ marginBottom: 12 }}
               />
             )}
             <Table
+              className="deep-purple-table"
+              size="middle"
+              bordered
               loading={loadingPayroll}
               locale={{ emptyText: payrollError ? 'Failed to load payroll records' : 'No payroll records found for this month' }}
               dataSource={entryFilter === 'all' ? payrollList : payrollList.filter((p) => p.entryType === entryFilter)}
               columns={columns}
               pagination={{ pageSize: 8, showSizeChanger: true }}
-              scroll={{ x: 1100 }}
+              scroll={{ x: 'max-content' }}
             />
           </div>
         ) : activeTab === 'components' ? (

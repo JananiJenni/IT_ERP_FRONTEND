@@ -271,6 +271,7 @@ export function getFilteredNavigation(userRole?: string, userPermissions?: strin
   }
 
   const ROLE_ALLOWED_KEYS: Record<string, string[]> = {
+    'hr': ['hr-dashboard', 'hr-employees', 'hr-attendance', 'hr-leaves', 'hr-payroll', 'hr-recruitment', 'hr-expenses', 'hr-performance', 'hr-exit-management'],
     'hr manager': ['hr-dashboard', 'hr-employees', 'hr-attendance', 'hr-leaves', 'hr-payroll', 'hr-recruitment', 'hr-expenses', 'hr-performance', 'hr-exit-management'],
     'hr executive': ['hr-dashboard', 'hr-employees', 'hr-attendance', 'hr-leaves', 'hr-recruitment'],
     'project manager': ['clients-master', 'client-projects', 'project-tracking', 'hr-tasks', 'project-milestones', 'resource-allocation', 'client-payments'],
@@ -281,8 +282,8 @@ export function getFilteredNavigation(userRole?: string, userPermissions?: strin
     'employee': ['hr-attendance', 'hr-leaves', 'hr-tasks'],
   };
 
-  if (roleNorm === 'hr manager') {
-    const hrAllowed = new Set(ROLE_ALLOWED_KEYS['hr manager']);
+  if (roleNorm === 'hr manager' || roleNorm === 'hr') {
+    const hrAllowed = new Set(ROLE_ALLOWED_KEYS[roleNorm]);
     return SIDEBAR_NAVIGATION_CONFIG.map((sec) => {
       if (sec.key !== 'hr-management' || !sec.children) return null;
       const children = sec.children.filter((c) => hrAllowed.has(c.key));
@@ -469,7 +470,9 @@ export function getAuthorizedNavigation(
     !allowedModules ||
     allowedModules.length === 0 ||
     roleUpper === 'SUPER_ADMIN' ||
-    roleUpper === 'ADMIN'
+    roleUpper === 'ADMIN' ||
+    roleUpper === 'HR_MANAGER' ||
+    roleUpper === 'HR'
   ) {
     return groups;
   }
