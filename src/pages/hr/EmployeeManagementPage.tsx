@@ -119,56 +119,62 @@ export const EmployeeManagementPage: React.FC = () => {
     }
     let active = true;
     const loadEmployees = async () => {
-      const res = await employeeService.getAll({ limit: 100 });
-      if (active && Array.isArray(res?.items)) {
-        const deletedIds: string[] = (() => {
-          try {
-            return JSON.parse(localStorage.getItem('erp_deleted_employee_ids_v1') || '[]');
-          } catch {
-            return [];
-          }
-        })();
-        const extraMap: Record<string, any> = (() => {
-          try {
-            return JSON.parse(localStorage.getItem('erp_employee_extra_fields_v1') || '{}');
-          } catch {
-            return {};
-          }
-        })();
-        setEmployees(
-          res.items
-            .filter((e: any) => !deletedIds.includes(String(e.id || e.key)) && !deletedIds.includes(String(e.empId || e.id)))
-            .map((e: any) => ({
-            ...(extraMap[e.email] || {}),
-            key: e.id || e.key,
-            id: e.empId || e.id,
-            name: e.name || `${e.firstName || ''} ${e.lastName || ''}`.trim(),
-            email: e.email,
-            phone: e.phone || '',
-            department: e.department || 'General',
-            designation: e.designation || 'Employee',
-            branch: e.branch || 'Head Office',
-            status: e.status || 'Active',
-            joiningDate: e.joiningDate || '',
-            salary: e.salary || '₹0',
-            _count: e._count,
-            documents: e.documents,
-            technicalRole: e.technicalRole,
-            technicalSkills: e.technicalSkills,
-            primarySkills: e.primarySkills ?? e.technicalSkills,
-            annualCtc: e.annualCtc,
-            hra: e.hra,
-            previousCompany: e.previousCompany,
-            previousDesignation: e.previousDesignation,
-            jobLevel: e.jobLevel,
-            workMode: e.workMode,
-            teamAssignment: e.teamAssignment,
-            assignedProject: e.assignedProject,
-            projectRole: e.projectRole,
-            noticePeriodDays: e.noticePeriodDays,
-            avatarColor: '#6E56CF',
-          })),
-        );
+      try {
+        const res = await employeeService.getAll({ limit: 100 });
+        if (active && Array.isArray(res?.items)) {
+          const deletedIds: string[] = (() => {
+            try {
+              return JSON.parse(localStorage.getItem('erp_deleted_employee_ids_v1') || '[]');
+            } catch {
+              return [];
+            }
+          })();
+          const extraMap: Record<string, any> = (() => {
+            try {
+              return JSON.parse(localStorage.getItem('erp_employee_extra_fields_v1') || '{}');
+            } catch {
+              return {};
+            }
+          })();
+          setEmployees(
+            res.items
+              .filter((e: any) => !deletedIds.includes(String(e.id || e.key)) && !deletedIds.includes(String(e.empId || e.id)))
+              .map((e: any) => ({
+              ...(extraMap[e.email] || {}),
+              key: e.id || e.key,
+              id: e.empId || e.id,
+              name: e.name || `${e.firstName || ''} ${e.lastName || ''}`.trim(),
+              email: e.email,
+              phone: e.phone || '',
+              department: e.department || 'General',
+              designation: e.designation || 'Employee',
+              branch: e.branch || 'Head Office',
+              status: e.status || 'Active',
+              joiningDate: e.joiningDate || '',
+              salary: e.salary || '₹0',
+              _count: e._count,
+              documents: e.documents,
+              technicalRole: e.technicalRole,
+              technicalSkills: e.technicalSkills,
+              primarySkills: e.primarySkills ?? e.technicalSkills,
+              annualCtc: e.annualCtc,
+              hra: e.hra,
+              previousCompany: e.previousCompany,
+              previousDesignation: e.previousDesignation,
+              jobLevel: e.jobLevel,
+              workMode: e.workMode,
+              teamAssignment: e.teamAssignment,
+              assignedProject: e.assignedProject,
+              projectRole: e.projectRole,
+              noticePeriodDays: e.noticePeriodDays,
+              avatarColor: '#6E56CF',
+            })),
+          );
+        }
+      } catch (err: any) {
+        if (active) {
+          message.error(err?.response?.data?.message || err?.message || 'Failed to load employees');
+        }
       }
     };
     void loadEmployees();
@@ -583,8 +589,9 @@ export const EmployeeManagementPage: React.FC = () => {
           }
         }
         (editingEmployee as any)._uploadedEditDocs = uploadedEditDocs;
-      } catch {
-        // Fallback to local state update if offline
+      } catch (err: any) {
+        message.error(err?.response?.data?.message || err?.message || 'Failed to update employee');
+        return;
       }
       try {
         const extraMap = JSON.parse(localStorage.getItem('erp_employee_extra_fields_v1') || '{}');
@@ -1205,15 +1212,17 @@ export const EmployeeManagementPage: React.FC = () => {
                   const nextActive = record.status !== 'Active';
                   try {
                     await employeeService.update(String(record.key || record.id), { isActive: nextActive });
-                  } catch {}
-                  setEmployees(
-                    employees.map((e) =>
-                      e.id === record.id
-                        ? { ...e, status: nextActive ? 'Active' : 'Inactive' }
-                        : e,
-                    ),
-                  );
-                  message.success(`Status updated for ${record.name}`);
+                    setEmployees(
+                      employees.map((e) =>
+                        e.id === record.id
+                          ? { ...e, status: nextActive ? 'Active' : 'Inactive' }
+                          : e,
+                      ),
+                    );
+                    message.success(`Status updated for ${record.name}`);
+                  } catch (err: any) {
+                    message.error(err?.response?.data?.message || err?.message || 'Failed to update employee status');
+                  }
                 },
               },
               {
@@ -1230,16 +1239,16 @@ export const EmployeeManagementPage: React.FC = () => {
                     onOk: async () => {
                       try {
                         await employeeService.remove(String(record.key || record.id));
-                      } catch {
-                        // Continue local cleanup if record was only in local state
+                        try {
+                          const deletedIds: string[] = JSON.parse(localStorage.getItem('erp_deleted_employee_ids_v1') || '[]');
+                          const nextDeleted = Array.from(new Set([...deletedIds, String(record.key), String(record.id)]));
+                          localStorage.setItem('erp_deleted_employee_ids_v1', JSON.stringify(nextDeleted));
+                        } catch {}
+                        setEmployees((prev) => prev.filter((e) => e.key !== record.key && e.id !== record.id));
+                        message.success(`Permanently deleted ${record.name}`);
+                      } catch (err: any) {
+                        message.error(err?.response?.data?.message || err?.message || 'Failed to delete employee');
                       }
-                      try {
-                        const deletedIds: string[] = JSON.parse(localStorage.getItem('erp_deleted_employee_ids_v1') || '[]');
-                        const nextDeleted = Array.from(new Set([...deletedIds, String(record.key), String(record.id)]));
-                        localStorage.setItem('erp_deleted_employee_ids_v1', JSON.stringify(nextDeleted));
-                      } catch {}
-                      setEmployees((prev) => prev.filter((e) => e.key !== record.key && e.id !== record.id));
-                      message.success(`Permanently deleted ${record.name}`);
                     },
                   });
                 },

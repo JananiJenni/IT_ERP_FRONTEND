@@ -3,7 +3,7 @@ import { Button, Result, Spin, Tabs } from 'antd';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { MainLayout } from '../layouts/MainLayout';
 import { useAuth } from '../context/AuthContext';
-import { canAccessRoute } from '../config/navigation';
+import { canAccessRoute, isEmployeeLevel } from '../config/navigation';
 import { LoginPage } from '../pages/auth/LoginPage';
 
 function lazyNamed<T extends Record<string, React.ComponentType<any>>, K extends keyof T>(
@@ -81,7 +81,7 @@ const EmployeeRouteGuard: React.FC<{ children: React.ReactNode }> = ({ children 
     const r = localStorage.getItem('erp_it_active_role');
     if (r) effectiveRole = r;
   } catch {}
-  if (effectiveRole.trim().toLowerCase() === 'employee') {
+  if (isEmployeeLevel(effectiveRole)) {
     const isAllowed =
       EMPLOYEE_ALLOWED_PREFIXES.some((prefix) => location.pathname.startsWith(prefix)) ||
       location.pathname.startsWith('/app/finance/reports');
@@ -99,7 +99,7 @@ const LeaveRouteView: React.FC = () => {
     const r = localStorage.getItem('erp_it_active_role');
     if (r) effectiveRole = r;
   } catch {}
-  return effectiveRole.trim().toLowerCase() === 'employee' ? <EmployeeLeavePage /> : <LeaveManagementPage />;
+  return isEmployeeLevel(effectiveRole) ? <EmployeeLeavePage /> : <LeaveManagementPage />;
 };
 
 const TaskRouteView: React.FC = () => {

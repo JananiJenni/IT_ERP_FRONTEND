@@ -390,15 +390,15 @@ export const CalendarPage: React.FC = () => {
       } else {
         await eventService.create(nextEvent as unknown as Record<string, unknown>);
       }
-    } catch {
-      // Keep local state updated even if backend validation/network fails
+      setEvents((current) => existing
+        ? current.map((event) => event.id === existing.id ? nextEvent : event)
+        : [nextEvent, ...current]);
+      setSelectedDate(dayjs(nextEvent.date));
+      closeForm();
+      notifications.success(existing ? 'Event updated' : 'Event created');
+    } catch (err: any) {
+      notifications.error(err?.response?.data?.message || err?.message || 'Failed to save event');
     }
-    setEvents((current) => existing
-      ? current.map((event) => event.id === existing.id ? nextEvent : event)
-      : [nextEvent, ...current]);
-    setSelectedDate(dayjs(nextEvent.date));
-    closeForm();
-    notifications.success(existing ? 'Event updated' : 'Event created');
   };
 
   const deleteEvent = (event: CalendarEvent) => {
@@ -411,12 +411,12 @@ export const CalendarPage: React.FC = () => {
       onOk: async () => {
         try {
           await eventService.remove(event.id);
-        } catch {
-          // ignore if local-only
+          setEvents((current) => current.filter((item) => item.id !== event.id));
+          setDetailEvent(null);
+          notifications.success('Event deleted');
+        } catch (err: any) {
+          notifications.error(err?.response?.data?.message || err?.message || 'Failed to delete event');
         }
-        setEvents((current) => current.filter((item) => item.id !== event.id));
-        setDetailEvent(null);
-        notifications.success('Event deleted');
       },
     });
   };

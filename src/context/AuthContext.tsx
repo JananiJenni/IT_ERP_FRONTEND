@@ -101,14 +101,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           selectCompany(u.companyId);
         }
       }
-    } catch {
-      setUser(null);
-      setAllowedModules([]);
-      localStorage.removeItem('access_token');
-      localStorage.removeItem('universal_erp_token');
-      localStorage.removeItem('refresh_token');
-      localStorage.removeItem('erp_it_active_role');
-      localStorage.removeItem('universal_erp_user_v2');
+    } catch (err: any) {
+      const status = err?.response?.status;
+      if (status === 401 || status === 403) {
+        setUser(null);
+        setAllowedModules([]);
+        localStorage.removeItem('access_token');
+        localStorage.removeItem('universal_erp_token');
+        localStorage.removeItem('refresh_token');
+        localStorage.removeItem('erp_it_active_role');
+        localStorage.removeItem('universal_erp_user_v2');
+      }
     } finally {
       setAuthLoading(false);
     }

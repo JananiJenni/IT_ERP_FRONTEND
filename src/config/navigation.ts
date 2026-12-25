@@ -258,10 +258,15 @@ export const EMPLOYEE_SIDEBAR_NAVIGATION: NavSectionConfig[] = [
   { key: 'emp-support', label: 'Help & Support', icon: HelpCircle, iconName: 'HelpCircle', route: '/app/employee/support', permissionKey: 'hr.view' },
 ];
 
+export function isEmployeeLevel(role?: string | null): boolean {
+  const roleNorm = (role || '').trim().toLowerCase().replace(/_/g, ' ');
+  return roleNorm === 'employee' || roleNorm === 'team lead';
+}
+
 export function getFilteredNavigation(userRole?: string, userPermissions?: string[]): NavSectionConfig[] {
   const roleNorm = (userRole || '').trim().toLowerCase().replace(/_/g, ' ');
 
-  if (roleNorm === 'employee') {
+  if (isEmployeeLevel(userRole)) {
     return EMPLOYEE_SIDEBAR_NAVIGATION;
   }
 
@@ -287,18 +292,6 @@ export function getFilteredNavigation(userRole?: string, userPermissions?: strin
 
   if (roleNorm === 'finance') {
     return SIDEBAR_NAVIGATION_CONFIG.filter((sec) => sec.key === 'finance');
-  }
-
-  if (roleNorm === 'team lead') {
-    return SIDEBAR_NAVIGATION_CONFIG.filter((sec) => sec.key === 'finance').map(
-      (sec) => {
-        if (sec.key !== 'finance' || !sec.children) return sec;
-        return {
-          ...sec,
-          children: sec.children.filter((c) => c.key !== 'financial-reports'),
-        };
-      },
-    );
   }
 
   if (roleNorm === 'project manager') {

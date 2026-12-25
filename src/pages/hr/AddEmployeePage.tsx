@@ -77,6 +77,10 @@ export const AddEmployeePage: React.FC = () => {
       form.setFieldsValue({
         employeeCode: `EMP-${String(maxNum + 1).padStart(3, '0')}`,
       });
+    }).catch((err: any) => {
+      if (active) {
+        message.error(err?.response?.data?.message || err?.message || 'Failed to load existing employees');
+      }
     });
     return () => {
       active = false;

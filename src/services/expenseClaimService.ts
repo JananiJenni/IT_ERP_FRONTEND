@@ -50,18 +50,24 @@ export interface CreateExpenseClaimPayload {
   category: string;
   amount: number;
   expenseDate?: string;
-  receiptNumber?: string;
+  receiptNumber: string;
   remarks?: string;
 }
 
 export const expenseClaimService = {
   getAll: async (): Promise<ExpenseClaimListResponse> => {
     const res = await apiClient.get<ExpenseClaimListResponse>('/expense-claims');
+    if (!res?.data) {
+      throw new Error('Unable to reach server. Please ensure the backend is running.');
+    }
     return res.data;
   },
 
   create: async (payload: CreateExpenseClaimPayload): Promise<ExpenseClaimRecord> => {
     const res = await apiClient.post<ExpenseClaimRecord>('/expense-claims', payload);
+    if (!res?.data) {
+      throw new Error('Unable to reach server. Please ensure the backend is running.');
+    }
     return res.data;
   },
 
