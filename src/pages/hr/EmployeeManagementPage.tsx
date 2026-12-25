@@ -103,6 +103,24 @@ const STORAGE_ATTENDANCE_KEY = 'erp_attendance_records_v1';
 const STORAGE_PAYROLL_KEY = 'erp_payroll_records_master_v1';
 
 export const EmployeeManagementPage: React.FC = () => {
+  const [jobRoles, setJobRoles] = useState<any[]>([]);
+  const [teamsList, setTeamsList] = useState<any[]>([]);
+
+  useEffect(() => {
+    Promise.all([
+      apiClient.get('/employees/roles'),
+      apiClient.get('/employees/teams'),
+    ])
+      .then(([rolesRes, teamsRes]) => {
+        const r = rolesRes?.data?.data || rolesRes?.data;
+        if (Array.isArray(r)) setJobRoles(r);
+        const t = teamsRes?.data?.data || teamsRes?.data;
+        if (Array.isArray(t)) setTeamsList(t);
+      })
+      .catch((err: any) => {
+        message.error(err?.response?.data?.message || 'Failed to load roles and teams');
+      });
+  }, []);
   const { message, modal } = App.useApp();
   const navigate = useNavigate();
 
@@ -139,35 +157,35 @@ export const EmployeeManagementPage: React.FC = () => {
           res.items
             .filter((e: any) => !deletedIds.includes(String(e.id || e.key)) && !deletedIds.includes(String(e.empId || e.id)))
             .map((e: any) => ({
-            ...(extraMap[e.email] || {}),
-            key: e.id || e.key,
-            id: e.empId || e.id,
-            name: e.name || `${e.firstName || ''} ${e.lastName || ''}`.trim(),
-            email: e.email,
-            phone: e.phone || '',
-            department: e.department || 'General',
-            designation: e.designation || 'Employee',
-            branch: e.branch || 'Head Office',
-            status: e.status || 'Active',
-            joiningDate: e.joiningDate || '',
-            salary: e.salary || '₹0',
-            _count: e._count,
-            documents: e.documents,
-            technicalRole: e.technicalRole,
-            technicalSkills: e.technicalSkills,
-            primarySkills: e.primarySkills ?? e.technicalSkills,
-            annualCtc: e.annualCtc,
-            hra: e.hra,
-            previousCompany: e.previousCompany,
-            previousDesignation: e.previousDesignation,
-            jobLevel: e.jobLevel,
-            workMode: e.workMode,
-            teamAssignment: e.teamAssignment,
-            assignedProject: e.assignedProject,
-            projectRole: e.projectRole,
-            noticePeriodDays: e.noticePeriodDays,
-            avatarColor: '#6E56CF',
-          })),
+              ...(extraMap[e.email] || {}),
+              key: e.id || e.key,
+              id: e.empId || e.id,
+              name: e.name || `${e.firstName || ''} ${e.lastName || ''}`.trim(),
+              email: e.email,
+              phone: e.phone || '',
+              department: e.department || 'General',
+              designation: e.designation || 'Employee',
+              branch: e.branch || 'Head Office',
+              status: e.status || 'Active',
+              joiningDate: e.joiningDate || '',
+              salary: e.salary || '₹0',
+              _count: e._count,
+              documents: e.documents,
+              technicalRole: e.technicalRole,
+              technicalSkills: e.technicalSkills,
+              primarySkills: e.primarySkills ?? e.technicalSkills,
+              annualCtc: e.annualCtc,
+              hra: e.hra,
+              previousCompany: e.previousCompany,
+              previousDesignation: e.previousDesignation,
+              jobLevel: e.jobLevel,
+              workMode: e.workMode,
+              teamAssignment: e.teamAssignment,
+              assignedProject: e.assignedProject,
+              projectRole: e.projectRole,
+              noticePeriodDays: e.noticePeriodDays,
+              avatarColor: '#6E56CF',
+            })),
         );
       }
     };
@@ -475,12 +493,12 @@ export const EmployeeManagementPage: React.FC = () => {
         activeTab === 'all'
           ? true
           : activeTab === 'active'
-          ? emp.status === 'Active'
-          : activeTab === 'inactive'
-          ? emp.status === 'Inactive'
-          : activeTab === 'onleave'
-          ? emp.status === 'On Leave'
-          : true;
+            ? emp.status === 'Active'
+            : activeTab === 'inactive'
+              ? emp.status === 'Inactive'
+              : activeTab === 'onleave'
+                ? emp.status === 'On Leave'
+                : true;
 
       const matchesDept = selectedDept === 'all' || emp.department === selectedDept;
       const matchesBranch = selectedBranch === 'all' || emp.branch === selectedBranch;
@@ -515,14 +533,16 @@ export const EmployeeManagementPage: React.FC = () => {
             typeof values.joiningDate === 'string'
               ? values.joiningDate
               : values.joiningDate?.format
-              ? values.joiningDate.format('YYYY-MM-DD')
-              : undefined,
+                ? values.joiningDate.format('YYYY-MM-DD')
+                : undefined,
           employmentType:
             values.employmentType === 'TEMPORARY'
               ? 'CONTRACT'
               : values.employmentType || undefined,
           basicSalary: values.basicSalary ? Number(values.basicSalary) : undefined,
           teamAssignment: values.teamAssignment || values.team,
+          teamId: values.teamId || undefined,
+          jobRole: values.jobRole || undefined,
           isActive: values.status === 'Active',
           departmentId: values.departmentId,
           designationId: values.designationId,
@@ -578,7 +598,7 @@ export const EmployeeManagementPage: React.FC = () => {
           } catch (uploadErr: any) {
             message.error(
               uploadErr?.response?.data?.message ||
-                `Failed to upload ${docItem.name || 'document'}`,
+              `Failed to upload ${docItem.name || 'document'}`,
             );
           }
         }
@@ -596,31 +616,31 @@ export const EmployeeManagementPage: React.FC = () => {
             : extraMap[values.email]?.documents || [],
         };
         localStorage.setItem('erp_employee_extra_fields_v1', JSON.stringify(extraMap));
-      } catch {}
+      } catch { }
       const updated = employees.map((e) =>
         e.key === editingEmployee.key
           ? {
-              ...e,
-              ...values,
-              name: values.name,
-              email: values.email,
-              phone: values.phone,
-              department: values.department || e.department,
-              designation: values.designation || e.designation,
-              status: values.status || e.status,
-              joiningDate: values.joiningDate || e.joiningDate,
-              documents: [
-                ...(Array.isArray((e as any).documents) ? (e as any).documents : []),
-                ...((editingEmployee as any)._uploadedEditDocs || []),
-              ],
-              _count: {
-                documents:
-                  (Array.isArray((e as any).documents)
-                    ? (e as any).documents.length
-                    : (e as any)._count?.documents ?? 0) +
-                  ((editingEmployee as any)._uploadedEditDocs?.length || 0),
-              },
-            }
+            ...e,
+            ...values,
+            name: values.name,
+            email: values.email,
+            phone: values.phone,
+            department: values.department || e.department,
+            designation: values.designation || e.designation,
+            status: values.status || e.status,
+            joiningDate: values.joiningDate || e.joiningDate,
+            documents: [
+              ...(Array.isArray((e as any).documents) ? (e as any).documents : []),
+              ...((editingEmployee as any)._uploadedEditDocs || []),
+            ],
+            _count: {
+              documents:
+                (Array.isArray((e as any).documents)
+                  ? (e as any).documents.length
+                  : (e as any)._count?.documents ?? 0) +
+                ((editingEmployee as any)._uploadedEditDocs?.length || 0),
+            },
+          }
           : e,
       );
       setEmployees(updated);
@@ -654,8 +674,8 @@ export const EmployeeManagementPage: React.FC = () => {
           typeof values.joiningDate === 'string'
             ? values.joiningDate
             : values.joiningDate?.format
-            ? values.joiningDate.format('YYYY-MM-DD')
-            : new Date().toISOString().split('T')[0],
+              ? values.joiningDate.format('YYYY-MM-DD')
+              : new Date().toISOString().split('T')[0],
         employmentType:
           values.employmentType === 'TEMPORARY'
             ? 'CONTRACT'
@@ -730,7 +750,7 @@ export const EmployeeManagementPage: React.FC = () => {
         } catch (uploadErr: any) {
           message.error(
             uploadErr?.response?.data?.message ||
-              `Failed to upload ${docItem.name || 'document'}`,
+            `Failed to upload ${docItem.name || 'document'}`,
           );
         }
       }
@@ -783,7 +803,7 @@ export const EmployeeManagementPage: React.FC = () => {
           rejectionReason: '',
         };
         localStorage.setItem('erp_pending_salary_approvals_v1', JSON.stringify([salaryRecord, ...existingPending]));
-      } catch {}
+      } catch { }
     }
 
     try {
@@ -802,7 +822,7 @@ export const EmployeeManagementPage: React.FC = () => {
           : [],
       };
       localStorage.setItem('erp_employee_extra_fields_v1', JSON.stringify(extraMap));
-    } catch {}
+    } catch { }
 
     setEmployees([newEmp, ...employees]);
     message.success(`Employee ${values.name} enrolled successfully!`);
@@ -1110,7 +1130,7 @@ export const EmployeeManagementPage: React.FC = () => {
                   try {
                     const extraMap = JSON.parse(localStorage.getItem('erp_employee_extra_fields_v1') || '{}');
                     extra = extraMap[dbEmp?.email || record.email] || {};
-                  } catch {}
+                  } catch { }
                   form.setFieldsValue({
                     ...record,
                     ...extra,
@@ -1187,7 +1207,7 @@ export const EmployeeManagementPage: React.FC = () => {
                 onClick: async () => {
                   try {
                     await employeeService.update(String(record.key || record.id), { isActive: false });
-                  } catch {}
+                  } catch { }
                   setEmployees(
                     employees.map((e) =>
                       e.id === record.id ? { ...e, status: 'Draft' as any } : e,
@@ -1205,7 +1225,7 @@ export const EmployeeManagementPage: React.FC = () => {
                   const nextActive = record.status !== 'Active';
                   try {
                     await employeeService.update(String(record.key || record.id), { isActive: nextActive });
-                  } catch {}
+                  } catch { }
                   setEmployees(
                     employees.map((e) =>
                       e.id === record.id
@@ -1237,7 +1257,7 @@ export const EmployeeManagementPage: React.FC = () => {
                         const deletedIds: string[] = JSON.parse(localStorage.getItem('erp_deleted_employee_ids_v1') || '[]');
                         const nextDeleted = Array.from(new Set([...deletedIds, String(record.key), String(record.id)]));
                         localStorage.setItem('erp_deleted_employee_ids_v1', JSON.stringify(nextDeleted));
-                      } catch {}
+                      } catch { }
                       setEmployees((prev) => prev.filter((e) => e.key !== record.key && e.id !== record.id));
                       message.success(`Permanently deleted ${record.name}`);
                     },
@@ -1608,22 +1628,20 @@ export const EmployeeManagementPage: React.FC = () => {
             </Col>
           </Row>
           <Row gutter={16}>
-            <Col span={24}>
+            <Col span={12}>
               <Form.Item label="Mobile Number" name="phone" rules={[{ required: true }]}>
                 <Input placeholder="+91 98400 00000" />
               </Form.Item>
             </Col>
-          </Row>
-          <Row gutter={16}>
             <Col span={12}>
               <Form.Item label={
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                    <span>Department</span>
-                    <a onClick={() => setIsAddDeptModalOpen(true)} style={{ fontSize: 11.5, fontWeight: 700, color: '#6E56CF' }}>
-                      + Add Department
-                    </a>
-                  </span>
-                } name="department" initialValue="Platform Engineering" rules={[{ required: true }]}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <span>Department</span>
+                  <a onClick={() => setIsAddDeptModalOpen(true)} style={{ fontSize: 11.5, fontWeight: 700, color: '#6E56CF' }}>
+                    + Add Department
+                  </a>
+                </span>
+              } name="department" initialValue="Platform Engineering" rules={[{ required: true }]}>
                 <Select
                   showSearch
                   options={[
@@ -1639,6 +1657,8 @@ export const EmployeeManagementPage: React.FC = () => {
                 />
               </Form.Item>
             </Col>
+          </Row>
+          <Row gutter={16}>
             <Col span={12}>
               <Form.Item label="Designation" name="designation" rules={[{ required: true }]}>
                 <Select
@@ -1663,19 +1683,42 @@ export const EmployeeManagementPage: React.FC = () => {
                 />
               </Form.Item>
             </Col>
+            <Col span={12}>
+              <Form.Item label="Role" name="jobRole" rules={[{ required: true, message: 'Select a role' }]}>
+                <Select
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="Select role"
+                  options={jobRoles}
+                />
+              </Form.Item>
+            </Col>
           </Row>
-          <Row gutter={16}><Col span={12}><Form.Item label='Status' name='status' initialValue='Active' rules={[{ required: true }]}><Select options={['Active', 'Inactive', 'On Notice', 'Resigned', 'Terminated'].map((s) => ({ value: s, label: s }))} /></Form.Item></Col><Col span={12}><Form.Item noStyle shouldUpdate={(prev, cur) => prev.department !== cur.department}>{({ getFieldValue }) => {
-            const dept = String(getFieldValue('department') || '').toLowerCase();
-            const allTeams = [
-              { dept: 'platform', value: 'Platform Engineering', label: 'Platform Engineering' },
-              { dept: 'web', value: 'Web & Cloud Pod', label: 'Web & Cloud Pod' },
-              { dept: 'data', value: 'Data & AI Pod', label: 'Data & AI Pod' },
-              { dept: 'service', value: 'Service Delivery Pod', label: 'Service Delivery Pod' },
-            ];
-            const filteredTeams = allTeams.filter((t) => !dept || t.dept.includes(dept) || dept.includes(t.dept));
+          <Row gutter={16}><Col span={12}><Form.Item label='Status' name='status' initialValue='Active' rules={[{ required: true }]}><Select options={['Active', 'Inactive', 'On Notice', 'Resigned', 'Terminated'].map((s) => ({ value: s, label: s }))} /></Form.Item></Col><Col span={12}><Form.Item noStyle shouldUpdate={(prev, cur) => prev.jobRole !== cur.jobRole || prev.teamId !== cur.teamId}>{({ getFieldValue }) => {
+            const selectedRole = getFieldValue('jobRole');
+            const selectedTeamId = getFieldValue('teamId');
+            const selectedTeam = teamsList.find((t) => t.id === selectedTeamId);
             return (
-              <Form.Item label='Team Assignment' name='team' initialValue={(filteredTeams[0] || allTeams[0]).value}>
-                <Select options={filteredTeams.length ? filteredTeams : allTeams} />
+              <Form.Item
+                label={selectedRole === 'Team Leader' ? 'Team to Lead' : 'Team Assignment'}
+                name="teamId"
+                rules={[{ required: true, message: 'Select a team' }]}
+                extra={
+                  selectedRole !== 'Team Leader' && selectedTeam
+                    ? `Team Leader: ${selectedTeam.teamLeaderName || 'Not assigned'}`
+                    : undefined
+                }
+              >
+                <Select
+                  placeholder="Select team"
+                  options={teamsList.map((t) => ({
+                    value: t.id,
+                    label:
+                      selectedRole === 'Team Leader' && t.teamLeaderId
+                        ? `${t.name} (Leader: ${t.teamLeaderName || 'Assigned'})`
+                        : t.name,
+                  }))}
+                />
               </Form.Item>
             );
           }}</Form.Item></Col></Row>
@@ -2826,8 +2869,8 @@ export const EmployeeManagementPage: React.FC = () => {
                                         task.priority === 'Critical'
                                           ? 'red'
                                           : task.priority === 'High'
-                                          ? 'orange'
-                                          : 'blue'
+                                            ? 'orange'
+                                            : 'blue'
                                       }
                                       style={{ fontWeight: 700, fontSize: 10 }}
                                     >
@@ -2838,8 +2881,8 @@ export const EmployeeManagementPage: React.FC = () => {
                                         task.status === 'Completed'
                                           ? 'green'
                                           : task.status === 'In Progress'
-                                          ? 'processing'
-                                          : 'default'
+                                            ? 'processing'
+                                            : 'default'
                                       }
                                       style={{ fontWeight: 700, fontSize: 10 }}
                                     >
@@ -2968,10 +3011,10 @@ export const EmployeeManagementPage: React.FC = () => {
                                     st === 'Present'
                                       ? 'success'
                                       : st === 'Late'
-                                      ? 'orange'
-                                      : st === 'On Leave'
-                                      ? 'purple'
-                                      : 'error'
+                                        ? 'orange'
+                                        : st === 'On Leave'
+                                          ? 'purple'
+                                          : 'error'
                                   }
                                   style={{ fontWeight: 700 }}
                                 >
@@ -3037,7 +3080,7 @@ export const EmployeeManagementPage: React.FC = () => {
               setEmployees(updatedEmps);
               try {
                 localStorage.setItem(STORAGE_EMPLOYEES_KEY, JSON.stringify(updatedEmps));
-              } catch {}
+              } catch { }
               const entry = {
                 id: `TRF-${Date.now()}`,
                 empId: transferEmp.id,
@@ -3054,7 +3097,7 @@ export const EmployeeManagementPage: React.FC = () => {
               setTransferHistory(nextHistory);
               try {
                 localStorage.setItem('tech_erp_team_transfers_v1', JSON.stringify(nextHistory));
-              } catch {}
+              } catch { }
               setTransferModalOpen(false);
               message.success(`${transferEmp.name} transferred to ${vals.newDept} (${vals.newTeam})`);
             },
