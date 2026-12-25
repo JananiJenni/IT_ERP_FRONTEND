@@ -6,6 +6,7 @@ import {
   Card,
   Table,
   Button,
+  Dropdown,
   Tag,
   Space,
   Typography,
@@ -32,6 +33,7 @@ import type { ColumnsType } from 'antd/es/table';
 import {
   Clock,
   Eye,
+  MoreVertical,
   CheckCircle,
   AlertTriangle,
   Download,
@@ -895,6 +897,29 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
   const [isFingerprintModalOpen, setIsFingerprintModalOpen] = useState(false);
   const [isUpdateTaskModal, setIsUpdateTaskModal] = useState(false);
   const [selectedTaskToUpdate, setSelectedTaskToUpdate] = useState<EmployeeTaskItem | null>(null);
+  const [publishedHolidays, setPublishedHolidays] = useState<any[]>([]);
+
+  useEffect(() => {
+    apiClient
+      .get('/employee/holidays')
+      .then((res) => {
+        const raw = res?.data?.data || res?.data || [];
+        if (Array.isArray(raw)) {
+          setPublishedHolidays(raw.filter((h: any) => h.status === 'PUBLISHED'));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const getHolidayForDate = (dateStr?: string) => {
+    if (!dateStr) return null;
+    const d = dayjs(dateStr).format('YYYY-MM-DD');
+    return publishedHolidays.find((h: any) => {
+      const start = dayjs(h.date).format('YYYY-MM-DD');
+      const end = h.endDate ? dayjs(h.endDate).format('YYYY-MM-DD') : start;
+      return d >= start && d <= end;
+    }) || null;
+  };
 
   // Live Running Break Timer State (Lunch & Tea Break Stopwatch)
   const [breakElapsedSeconds, setBreakElapsedSeconds] = useState<number>(0);
@@ -1845,8 +1870,11 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
   // --------------------------------------------------------------------------
   const filtered = records.filter((r) => {
     if (activeTab === 'daily') return true;
-    if (activeTab === 'late') return r.status === 'Late';
-    if (activeTab === 'absent') return r.status === 'Absent';
+    if (activeTab === 'late') {
+      const dt = r.punchInTimestamp ? new Date(r.punchInTimestamp) : null;
+      return r.status === 'Late' || (dt !== null && dt.getHours() * 60 + dt.getMinutes() > 9 * 60 + 15);
+    }
+    if (activeTab === 'absent') return r.status === 'Absent' && !getHolidayForDate(r.date);
     if (activeTab === 'onleave') return r.status === 'On Leave';
     if (activeTab === 'overtime') return r.overtime !== '0.0 hrs' && r.overtime !== '0 hrs';
     if (activeTab === 'requests') return r.status === 'On Leave' || (r as any).permissionStatus === 'Pending';
@@ -2050,8 +2078,20 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
       title: 'Status',
       dataIndex: 'status',
       key: 'status',
-      width: 105,
-      render: (st: string) => {
+      width: 155,
+      render: (st: string, r: any) => {
+        const hol = getHolidayForDate(r?.date);
+        if (hol) {
+          return r?.punchInTimestamp ? (
+            <Tag color="purple" style={{ fontWeight: 700, borderRadius: 6 }}>
+              Worked on Holiday ({hol.name})
+            </Tag>
+          ) : (
+            <Tag color="cyan" style={{ fontWeight: 700, borderRadius: 6 }}>
+              Company Holiday ({hol.name})
+            </Tag>
+          );
+        }
         const color =
           st === 'Present'
             ? 'success'
@@ -2638,7 +2678,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                   border: '1px solid #A7F3D0',
                   boxShadow: '0 4px 16px rgba(16, 185, 129, 0.12)',
                 }}
-                styles={{ body: { background: 'transparent' } }}
+                styles={{ body: { background: 'linear-gradient(135deg, #ECFDF5 0%, #D1FAE5 100%)', borderRadius: 16, height: '100%' } }}
               >
                 <Statistic
                   title={<span style={{ fontSize: 11.5, fontWeight: 700, color: '#065F46' }}>PRESENT</span>}
@@ -2662,7 +2702,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                   border: '1px solid #DDD6FE',
                   boxShadow: '0 4px 16px rgba(124, 58, 237, 0.12)',
                 }}
-                styles={{ body: { background: 'transparent' } }}
+                styles={{ body: { background: 'linear-gradient(135deg, #F5F3FF 0%, #EDE9FE 100%)', borderRadius: 16, height: '100%' } }}
               >
                 <Statistic
                   title={<span style={{ fontSize: 11.5, fontWeight: 700, color: '#5B21B6' }}>OVERTIME TRACKED</span>}
@@ -2691,7 +2731,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                   border: '1px solid #FDE68A',
                   boxShadow: '0 4px 16px rgba(245, 158, 11, 0.12)',
                 }}
-                styles={{ body: { background: 'transparent' } }}
+                styles={{ body: { background: 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)', borderRadius: 16, height: '100%' } }}
               >
                 <Statistic
                   title={<span style={{ fontSize: 11.5, fontWeight: 700, color: '#92400E' }}>ON BREAK / LUNCH</span>}
@@ -2715,7 +2755,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                   border: '1px solid #BFDBFE',
                   boxShadow: '0 4px 16px rgba(59, 130, 246, 0.12)',
                 }}
-                styles={{ body: { background: 'transparent' } }}
+                styles={{ body: { background: 'linear-gradient(135deg, #EFF6FF 0%, #DBEAFE 100%)', borderRadius: 16, height: '100%' } }}
               >
                 <Statistic
                   title={<span style={{ fontSize: 11.5, fontWeight: 700, color: '#1E40AF' }}>ACTIVE TASKS</span>}
@@ -2739,7 +2779,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                   border: '1px solid #FECACA',
                   boxShadow: '0 4px 16px rgba(239, 68, 68, 0.12)',
                 }}
-                styles={{ body: { background: 'transparent' } }}
+                styles={{ body: { background: 'linear-gradient(135deg, #FEF2F2 0%, #FEE2E2 100%)', borderRadius: 16, height: '100%' } }}
               >
                 <Statistic
                   title={<span style={{ fontSize: 11.5, fontWeight: 700, color: '#991B1B' }}>LEAVE APPLICATIONS</span>}
@@ -2959,103 +2999,61 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                     {
                       title: 'Actions',
                       key: 'actions',
+                      align: 'center' as const,
                       render: (_, r) => (
-                        <Space>
-                          <Button
-                            size="small"
-                            type="primary"
-                            onClick={async () => {
-                              if ((r as any).isPermissionApi) {
-                                try {
-                                  await apiClient.patch(`/permissions/${r.id}/approve`);
-                                  await loadPermissions();
-                                  message.success(`Approved ${r.empName}`);
-                                } catch (err: any) {
-                                  const msg = err?.response?.data?.message || err?.message || 'Failed to approve';
-                                  message.error(Array.isArray(msg) ? msg.join(', ') : msg);
-                                }
-                              } else {
-                                await handleHrApproveMissingPunch(r, r.scheduledPunchOut || '06:30 PM', '');
-                              }
-                            }}
-                          >
-                            Approve
-                          </Button>
-                          <Button
-                            size="small"
-                            danger
-                            onClick={async () => {
-                              if ((r as any).isPermissionApi) {
-                                const rejectReason = window.prompt('Enter rejection reason:');
-                                if (!rejectReason?.trim()) {
-                                  message.warning('Rejection reason is required');
-                                  return;
-                                }
-                                try {
-                                  await apiClient.patch(`/permissions/${r.id}/reject`, {
-                                    rejectReason: rejectReason.trim(),
-                                  });
-                                  await loadPermissions();
-                                  message.success(`Rejected ${r.empName}`);
-                                } catch (err: any) {
-                                  const msg = err?.response?.data?.message || err?.message || 'Failed to reject';
-                                  message.error(Array.isArray(msg) ? msg.join(', ') : msg);
-                                }
-                              } else {
-                                const reason = window.prompt('Enter rejection reason:');
-                                if (!reason?.trim()) {
-                                  message.warning('Rejection reason is required');
-                                  return;
-                                }
-                                await handleHrRejectMissingPunch(r, reason.trim());
-                              }
-                            }}
-                          >
-                            Reject
-                          </Button>
-                          <Button
-                            size="small"
-                            onClick={async () => {
-                              try {
-                                await apiClient.post(`/attendance/missing-punch/${r.id}/remind`);
-                                message.success(`Reminder sent to ${r.empName}`);
-                              } catch (err: any) {
-                                message.error(err?.response?.data?.message || 'Failed to send reminder');
-                              }
-                            }}
-                          >
-                            Remind
-                          </Button>
-                          {r.status === 'Pending HR Review' ? (
-                            <Button
-                              type="primary"
-                              size="small"
-                              disabled={!r.explanation}
-                              onClick={() => {
-                                setSelectedMissingRequest(r);
-                                setHrReviewPunchOutTime(r.scheduledPunchOut || '06:30 PM');
-                                setHrReviewRemarks('');
-                                setIsHrMissingReviewModalOpen(true);
-                              }}
-                              style={{ backgroundColor: '#6E56CF', borderColor: '#6E56CF', fontWeight: 700 }}
-                            >
-                              Review & Approve
-                            </Button>
-                          ) : (
-                            <Button
-                              size="small"
-                              disabled={!r.explanation}
-                              onClick={() => {
-                                setSelectedMissingRequest(r);
-                                setHrReviewPunchOutTime(r.actualPunchOut || r.scheduledPunchOut);
-                                setHrReviewRemarks(r.hrRemarks || '');
-                                setIsHrMissingReviewModalOpen(true);
-                              }}
-                            >
-                              View Audit
-                            </Button>
-                          )}
-                        </Space>
+                        <Dropdown
+                          trigger={['click']}
+                          menu={{
+                            items: [
+                              {
+                                key: 'approve',
+                                label: 'Approve',
+                                disabled: !r.explanation || r.status !== 'Pending HR Review',
+                                onClick: async () => {
+                                  await handleHrApproveMissingPunch(r, r.scheduledPunchOut || '06:30 PM', '');
+                                },
+                              },
+                              {
+                                key: 'reject',
+                                label: 'Reject',
+                                danger: true,
+                                onClick: async () => {
+                                  const reason = window.prompt('Enter rejection reason:');
+                                  if (!reason?.trim()) {
+                                    message.warning('Rejection reason is required');
+                                    return;
+                                  }
+                                  await handleHrRejectMissingPunch(r, reason.trim());
+                                },
+                              },
+                              {
+                                key: 'remind',
+                                label: 'Remind',
+                                onClick: async () => {
+                                  try {
+                                    await apiClient.post(`/attendance/missing-punch/${r.id}/remind`);
+                                    message.success(`Reminder sent to ${r.empName}`);
+                                  } catch (err: any) {
+                                    message.error(err?.response?.data?.message || 'Failed to send reminder');
+                                  }
+                                },
+                              },
+                              {
+                                key: 'review',
+                                label: r.status === 'Pending HR Review' ? 'Review & Approve' : 'View Audit',
+                                disabled: r.status === 'Pending HR Review' && !r.explanation,
+                                onClick: () => {
+                                  setSelectedMissingRequest(r);
+                                  setHrReviewPunchOutTime(r.actualPunchOut || r.scheduledPunchOut || '06:30 PM');
+                                  setHrReviewRemarks(r.hrRemarks || '');
+                                  setIsHrMissingReviewModalOpen(true);
+                                },
+                              },
+                            ],
+                          }}
+                        >
+                          <Button type="text" size="small" icon={<MoreVertical size={16} />} />
+                        </Dropdown>
                       ),
                     },
                   ]}
@@ -3563,7 +3561,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
               dataSource={myAttendanceRecords}
               columns={employeeAttendanceColumns}
               pagination={false}
-              scroll={{ x: 850 }}
+              scroll={{ x: 'max-content' }}
             />
           </Card>
 

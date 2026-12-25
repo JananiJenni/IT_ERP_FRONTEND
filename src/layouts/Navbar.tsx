@@ -105,6 +105,42 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
 
   // Real Enterprise Notifications matching the ERP context
   const [notifications, setNotifications] = useState<any[]>([]);
+  const seenNotificationIdsRef = React.useRef<Set<string>>(new Set());
+  const hasLoadedNotificationsRef = React.useRef(false);
+
+  const playNotificationAlarm = () => {
+    try {
+      if (navigator.userActivation && !navigator.userActivation.hasBeenActive) {
+        return;
+      }
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const playTone = (freq: number, start: number, duration: number) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.exponentialRampToValueAtTime(0.22, start + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + duration);
+      };
+      // Pleasant 3-note ascending bell chime (C5 -> E5 -> G5)
+      playTone(523.25, now, 0.14);
+      playTone(659.25, now + 0.12, 0.14);
+      playTone(783.99, now + 0.24, 0.28);
+      window.setTimeout(() => {
+        void ctx.close().catch(() => {});
+      }, 700);
+    } catch {
+      // Ignore if browser autoplay blocks audio before user interaction
+    }
+  };
 
   useEffect(() => {
     const BASE_DELAY_MS = 30_000;
@@ -140,12 +176,26 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
         const res = await apiClient.get('/notifications');
         const raw = res.data?.data || res.data;
         if (active && Array.isArray(raw)) {
+          const hasNewUnread = raw.some(
+            (n: any) => !n.isRead && !seenNotificationIdsRef.current.has(n.id),
+          );
+          raw.forEach((n: any) => seenNotificationIdsRef.current.add(n.id));
+          if (hasNewUnread) {
+            playNotificationAlarm();
+          }
+          hasLoadedNotificationsRef.current = true;
           setNotifications(
             raw.map((n: any) => ({
               id: n.id,
               title: n.title,
               desc: n.message,
-              time: n.createdAt ? new Date(n.createdAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : '',
+              time: n.createdAt
+                ? new Date(n.createdAt).toLocaleTimeString('en-IN', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    timeZone: 'Asia/Kolkata',
+                  })
+                : '',
               type: n.type || 'info',
               read: Boolean(n.isRead),
             })),
@@ -278,6 +328,16 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
                 setNotifications((prev) =>
                   prev.map((n) => (n.id === item.id ? { ...n, read: true } : n))
                 );
+                if (item.type === 'LEAVE_REQUEST') {
+                  navigate('/app/hr/leaves');
+                } else if (
+                  item.type === 'LEAVE_APPROVED' ||
+                  item.type === 'LEAVE_REJECTED' ||
+                  item.type === 'COMPANY_HOLIDAY_PUBLISHED' ||
+                  item.type === 'LEAVE_QUOTA_UPDATED'
+                ) {
+                  navigate('/app/employee/leave');
+                }
               }}
               style={{
                 padding: '12px 18px',

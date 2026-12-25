@@ -349,54 +349,62 @@ export const HrDashboardPage: React.FC = () => {
       {/* BOTTOM ROW: Recent Activities (Left) + Employee & Leave Status Table (Right) */}
       <Row gutter={[16, 16]}>
         <Col xs={24} lg={8}>
-          <Card variant="borderless" style={cardShell} styles={{ body: { padding: '18px 20px' } }}>
-            <Title level={5} style={{ margin: '0 0 16px', fontWeight: 700, color: '#0F172A' }}>
-              Recent Activities
+          <Card variant="borderless" style={cardShell} styles={{ body: { padding: '20px 22px' } }}>
+            <Title level={5} style={{ margin: '0 0 18px', fontWeight: 700, color: '#0F172A' }}>
+              Recent activities
             </Title>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              {RECENT_ACTIVITIES.map((act, idx) => {
-                const AIcon = act.icon;
-                return (
-                  <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <span style={{ fontSize: 11, color: '#94A3B8', width: 68, flexShrink: 0 }}>{act.time}</span>
+            <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 18 }}>
+              {RECENT_ACTIVITIES.map((act, idx) => (
+                <div key={idx} style={{ display: 'flex', alignItems: 'flex-start', gap: 14, position: 'relative' }}>
+                  {idx < RECENT_ACTIVITIES.length - 1 && (
                     <div
                       style={{
-                        width: 32,
-                        height: 32,
-                        borderRadius: '50%',
-                        background: act.color,
-                        color: '#FFFFFF',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0,
+                        position: 'absolute',
+                        left: 4,
+                        top: 14,
+                        bottom: -18,
+                        width: 1.5,
+                        background: '#E2E8F0',
                       }}
-                    >
-                      <AIcon size={15} />
+                    />
+                  )}
+                  <div
+                    style={{
+                      width: 10,
+                      height: 10,
+                      borderRadius: '50%',
+                      background: act.color,
+                      marginTop: 5,
+                      flexShrink: 0,
+                      zIndex: 1,
+                    }}
+                  />
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', lineHeight: 1.3 }}>{act.title}</div>
+                    <div style={{ fontSize: 12, color: '#64748B', marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {act.sub}
                     </div>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A' }}>{act.title}</div>
-                      <div style={{ fontSize: 11.5, color: '#94A3B8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {act.sub}
-                      </div>
-                    </div>
+                    <div style={{ fontSize: 11, color: '#94A3B8', marginTop: 2 }}>{act.time}</div>
                   </div>
-                );
-              })}
+                </div>
+              ))}
             </div>
           </Card>
         </Col>
 
         <Col xs={24} lg={16}>
           <Card variant="borderless" style={cardShell} styles={{ body: { padding: '18px 20px' } }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
-              <div>
-                <Title level={5} style={{ margin: 0, fontWeight: 700, color: '#0F172A' }}>
-                  Employee Status
-                </Title>
-                <Text style={{ fontSize: 12, color: '#94A3B8' }}>Overview of Latest Month</Text>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 16 }}>
+              <Title level={5} style={{ margin: 0, fontWeight: 700, color: '#0F172A' }}>
+                Employee status
+              </Title>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <Input
+                  placeholder="Search employees"
+                  value={searchText}
+                  onChange={(e) => setSearchText(e.target.value)}
+                  style={{ width: 220, height: 36, borderRadius: 10, backgroundColor: '#FFFFFF' }}
+                />
                 <Button
                   type="primary"
                   icon={<Plus size={14} />}
@@ -404,42 +412,95 @@ export const HrDashboardPage: React.FC = () => {
                   style={{
                     background: 'linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%)',
                     border: 'none',
-                    borderRadius: 8,
+                    borderRadius: 10,
+                    height: 36,
+                    padding: '0 16px',
+                    boxShadow: '0 4px 12px rgba(37, 99, 235, 0.25)',
                     fontWeight: 700,
                     fontSize: 12,
                   }}
                 >
-                  Add
+                  Add employee
                 </Button>
-                <Input
-                  placeholder="Search..."
-                  prefix={<Search size={14} color="#94A3B8" />}
-                  value={searchText}
-                  onChange={(e) => setSearchText(e.target.value)}
-                  style={{ width: 280, borderRadius: 8 }}
-                />
               </div>
             </div>
 
             <Table
-              className="deep-purple-table"
               dataSource={filteredRows}
               pagination={{ pageSize: 5, size: 'small' }}
               size="middle"
               columns={[
-                { title: 'EMP ID', dataIndex: 'empId', key: 'empId', render: (v) => <span style={{ fontWeight: 700, color: '#0F172A' }}>{v}</span> },
-                { title: 'EMPLOYEE', dataIndex: 'name', key: 'name', render: (v) => <span style={{ fontWeight: 600 }}>{v}</span> },
-                { title: 'DEPARTMENT', dataIndex: 'dept', key: 'dept' },
-                { title: 'ATTENDANCE', dataIndex: 'attendance', key: 'attendance', render: (v) => <span style={{ fontWeight: 700 }}>{v}</span> },
                 {
-                  title: 'STATUS',
+                  title: 'Employee',
+                  dataIndex: 'name',
+                  key: 'name',
+                  render: (v: string, r: any) => {
+                    const initials = String(v || 'EM')
+                      .split(/\s+/)
+                      .map((p) => p[0])
+                      .join('')
+                      .slice(0, 2)
+                      .toUpperCase();
+                    return (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <div
+                          style={{
+                            width: 34,
+                            height: 34,
+                            borderRadius: '50%',
+                            background: '#EEF2FF',
+                            color: '#4F46E5',
+                            fontWeight: 700,
+                            fontSize: 12,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
+                          }}
+                        >
+                          {initials}
+                        </div>
+                        <div>
+                          <div style={{ fontWeight: 700, color: '#0F172A', fontSize: 13 }}>{v}</div>
+                          <div style={{ fontSize: 11, color: '#94A3B8' }}>{r.empId}</div>
+                        </div>
+                      </div>
+                    );
+                  },
+                },
+                { title: 'Department', dataIndex: 'dept', key: 'dept', render: (d: string) => <span style={{ color: '#475569' }}>{d}</span> },
+                {
+                  title: 'Attendance',
+                  dataIndex: 'attendance',
+                  key: 'attendance',
+                  render: (v: string) => {
+                    const num = parseInt(String(v || '0'), 10) || 0;
+                    const barColor = num >= 95 ? '#10B981' : '#3B82F6';
+                    return (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 130 }}>
+                        <div style={{ flex: 1, height: 6, borderRadius: 999, background: '#E2E8F0', overflow: 'hidden' }}>
+                          <div style={{ width: `${Math.min(100, num)}%`, height: '100%', background: barColor, borderRadius: 999 }} />
+                        </div>
+                        <span style={{ fontWeight: 600, fontSize: 12, color: '#334155', width: 34 }}>{v}</span>
+                      </div>
+                    );
+                  },
+                },
+                {
+                  title: 'Status',
                   dataIndex: 'status',
                   key: 'status',
-                  render: (s, r: any) => (
-                    <Tag style={{ background: r.statusColor, color: '#FFFFFF', border: 'none', borderRadius: 6, fontWeight: 700, fontSize: 11 }}>
-                      {s}
-                    </Tag>
-                  ),
+                  render: (s: string) => {
+                    const isLeave = s.toLowerCase().includes('leave');
+                    const isPending = s.toLowerCase().includes('pending');
+                    const bg = isLeave ? '#F3E8FF' : isPending ? '#FEF3C7' : '#ECFDF5';
+                    const color = isLeave ? '#7C3AED' : isPending ? '#D97706' : '#059669';
+                    return (
+                      <Tag style={{ background: bg, color, border: 'none', borderRadius: 999, padding: '2px 12px', fontWeight: 700, fontSize: 11 }}>
+                        {s}
+                      </Tag>
+                    );
+                  },
                 },
               ]}
             />
