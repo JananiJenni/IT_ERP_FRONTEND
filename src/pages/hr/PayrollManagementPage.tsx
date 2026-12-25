@@ -209,10 +209,12 @@ export const PayrollManagementPage: React.FC = () => {
   const { message } = App.useApp();
   const [payrollList, setPayrollList] = useState<PayrollItem[]>([]);
   const [loadingPayroll, setLoadingPayroll] = useState(false);
+  const [payrollError, setPayrollError] = useState<string | null>(null);
   const [selectedMonth, setSelectedMonth] = useState<string>('all');
 
   const loadPayroll = async (month = selectedMonth) => {
     setLoadingPayroll(true);
+    setPayrollError(null);
     try {
       const qs = month && month !== 'all' ? `?month=${encodeURIComponent(month)}` : '';
       const res = await apiClient.get(`/payroll${qs}`);
@@ -226,6 +228,18 @@ export const PayrollManagementPage: React.FC = () => {
             name: r.name || r.employeeName || 'Employee',
             department: r.department || '--',
             designation: r.designation || '',
+            employmentType: r.employmentType ?? null,
+            joiningDate: r.joiningDate ?? null,
+            bankName: r.bankName ?? null,
+            maskedAccountNumber: r.maskedAccountNumber ?? null,
+            ifscCode: r.ifscCode ?? null,
+            masterBasicSalary: r.masterBasicSalary ?? null,
+            masterHra: r.masterHra ?? null,
+            annualCtc: r.annualCtc ?? null,
+            presentDays: r.presentDays,
+            absentDays: r.absentDays,
+            halfDays: r.halfDays,
+            leaveDays: r.leaveDays,
             month: r.month,
             totalDays: r.totalDays ?? r.workingDays,
             workingDays: r.workingDays ?? r.totalDays,
@@ -263,7 +277,9 @@ export const PayrollManagementPage: React.FC = () => {
         );
       }
     } catch (err: any) {
-      message.error(err?.response?.data?.message || 'Failed to load payroll records');
+      const errMsg = err?.response?.data?.message || 'Failed to load payroll records';
+      setPayrollError(errMsg);
+      message.error(errMsg);
     } finally {
       setLoadingPayroll(false);
     }
@@ -640,36 +656,138 @@ export const PayrollManagementPage: React.FC = () => {
       dataIndex: 'name',
       key: 'name',
       width: 180,
-      render: (n: string) => <span style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5 }}>{n || '—'}</span>,
+      fixed: 'left' as const,
+      render: (n: string) => <span style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5 }}>{n || '-'}</span>,
     },
     {
       title: 'Designation',
       dataIndex: 'designation',
       key: 'designation',
       width: 140,
-      render: (v: string) => v || '—',
+      render: (v: string) => v || '-',
     },
     {
       title: 'Department',
       dataIndex: 'department',
       key: 'department',
       width: 150,
-      render: (d: string) => d || '—',
+      render: (d: string) => (d && d !== '--' ? d : '-'),
+    },
+    {
+      title: 'Employment Type',
+      dataIndex: 'employmentType',
+      key: 'employmentType',
+      width: 135,
+      render: (v: string | null) => v || '-',
+    },
+    {
+      title: 'Joining Date',
+      dataIndex: 'joiningDate',
+      key: 'joiningDate',
+      width: 120,
+      render: (v: string | null) => (v ? dayjs(v).format('DD MMM YYYY') : '-'),
+    },
+    {
+      title: 'Bank Details',
+      children: [
+        {
+          title: 'Bank Name',
+          dataIndex: 'bankName',
+          key: 'bankName',
+          width: 140,
+          render: (v: string | null) => v || '-',
+        },
+        {
+          title: 'Account No.',
+          dataIndex: 'maskedAccountNumber',
+          key: 'maskedAccountNumber',
+          width: 120,
+          render: (v: string | null) => v || '-',
+        },
+        {
+          title: 'IFSC Code',
+          dataIndex: 'ifscCode',
+          key: 'ifscCode',
+          width: 120,
+          render: (v: string | null) => v || '-',
+        },
+      ],
+    },
+    {
+      title: 'Salary Structure',
+      children: [
+        {
+          title: 'Master Basic',
+          dataIndex: 'masterBasicSalary',
+          key: 'masterBasicSalary',
+          width: 125,
+          align: 'right' as const,
+          render: (v: any) => (v !== undefined && v !== null ? formatInr(v) : '-'),
+        },
+        {
+          title: 'Master HRA',
+          dataIndex: 'masterHra',
+          key: 'masterHra',
+          width: 120,
+          align: 'right' as const,
+          render: (v: any) => (v !== undefined && v !== null ? formatInr(v) : '-'),
+        },
+        {
+          title: 'Annual CTC',
+          dataIndex: 'annualCtc',
+          key: 'annualCtc',
+          width: 130,
+          align: 'right' as const,
+          render: (v: any) => (v !== undefined && v !== null ? formatInr(v) : '-'),
+        },
+      ],
     },
     {
       title: 'Salary Month',
       dataIndex: 'month',
       key: 'month',
       width: 130,
-      render: (m: string) => m || '—',
+      render: (m: string) => m || '-',
+    },
+    {
+      title: 'Present Days',
+      dataIndex: 'presentDays',
+      key: 'presentDays',
+      width: 110,
+      align: 'right' as const,
+      render: (v: any) => (v !== undefined && v !== null ? v : '-'),
+    },
+    {
+      title: 'Absent Days',
+      dataIndex: 'absentDays',
+      key: 'absentDays',
+      width: 110,
+      align: 'right' as const,
+      render: (v: any) => (v !== undefined && v !== null ? v : '-'),
+    },
+    {
+      title: 'Half Days',
+      dataIndex: 'halfDays',
+      key: 'halfDays',
+      width: 100,
+      align: 'right' as const,
+      render: (v: any) => (v !== undefined && v !== null ? v : '-'),
+    },
+    {
+      title: 'Leave Days',
+      dataIndex: 'leaveDays',
+      key: 'leaveDays',
+      width: 105,
+      align: 'right' as const,
+      render: (v: any) => (v !== undefined && v !== null ? v : '-'),
     },
     {
       title: 'Working Days',
-      dataIndex: 'totalDays',
-      key: 'totalDays',
+      dataIndex: 'workingDays',
+      key: 'workingDays',
       width: 115,
       align: 'right' as const,
-      render: (v: any, r: any) => v ?? r.workingDays ?? '—',
+      render: (v: any) => (v !== undefined && v !== null ? v : '-'),
     },
     {
       title: 'Paid Days',
@@ -704,33 +822,10 @@ export const PayrollManagementPage: React.FC = () => {
       render: (v: any) => formatInr(v),
     },
     {
-      title: 'DA',
-      dataIndex: 'da',
-      key: 'da',
-      width: 110,
-      align: 'right' as const,
-      render: (v: any) => formatInr(v),
-    },
-    {
       title: 'HRA',
       dataIndex: 'hra',
       key: 'hra',
       width: 110,
-      align: 'right' as const,
-      render: (v: any) => formatInr(v),
-    },
-    {
-      title: 'Special Allow.',
-      key: 'specialAllowance',
-      width: 130,
-      align: 'right' as const,
-      render: (_: any, r: any) => formatInr(r.specialAllowance ?? r.allowances),
-    },
-    {
-      title: 'Other Allow.',
-      dataIndex: 'otherAllowances',
-      key: 'otherAllowances',
-      width: 120,
       align: 'right' as const,
       render: (v: any) => formatInr(v),
     },
@@ -1355,7 +1450,18 @@ export const PayrollManagementPage: React.FC = () => {
                 Showing <strong>{payrollList.length}</strong> payroll records
               </Text>
             </div>
+            {payrollError && (
+              <Alert
+                type="error"
+                showIcon
+                message="Could not load payroll records"
+                description={payrollError}
+                style={{ marginBottom: 12 }}
+              />
+            )}
             <Table
+              loading={loadingPayroll}
+              locale={{ emptyText: payrollError ? 'Failed to load payroll records' : 'No payroll records found for this month' }}
               dataSource={entryFilter === 'all' ? payrollList : payrollList.filter((p) => p.entryType === entryFilter)}
               columns={columns}
               pagination={{ pageSize: 8, showSizeChanger: true }}
@@ -1775,16 +1881,6 @@ export const PayrollManagementPage: React.FC = () => {
             
 
             <Row gutter={14}>
-              <Col span={8}>
-                <Form.Item label={<span style={{ fontWeight: 650, fontSize: 12 }}>DA (₹)</span>} name="da">
-                  <InputNumber style={{ width: '100%', borderRadius: 8 }} min={0} placeholder="0" />
-                </Form.Item>
-              </Col>
-              <Col span={8}>
-                <Form.Item label={<span style={{ fontWeight: 650, fontSize: 12 }}>Other Allowances (₹)</span>} name="otherAllowances">
-                  <InputNumber style={{ width: '100%', borderRadius: 8 }} min={0} placeholder="0" />
-                </Form.Item>
-              </Col>
               <Col span={8}>
                 <Form.Item label={<span style={{ fontWeight: 650, fontSize: 12 }}>Arrears (₹)</span>} name="arrears">
                   <InputNumber style={{ width: '100%', borderRadius: 8 }} min={0} placeholder="0" />
