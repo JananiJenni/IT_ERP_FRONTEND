@@ -3,6 +3,8 @@ import { apiClient } from './apiClient';
 export interface EmployeeData {
   id?: string;
   key?: string;
+  userId?: string | null;
+  role?: string;
   empId: string;
   employeeCode?: string;
   name?: string;
@@ -38,9 +40,10 @@ export const employeeService = {
   },
 
   // Fetch all employees from PostgreSQL via backend REST API
-  getAll: async (params?: { page?: number; limit?: number; search?: string; department?: string; branch?: string; status?: string }) => {
+  getAll: async (params?: { page?: number; limit?: number; search?: string; department?: string; branch?: string; status?: string; role?: string; throwOnError?: boolean }) => {
     try {
-      const res = await apiClient.get<any>('/employees', { params });
+      const { throwOnError: _throwOnError, ...queryParams } = params || {};
+      const res = await apiClient.get<any>('/employees', { params: queryParams });
       const raw = res.data?.data || res.data;
       const items = Array.isArray(raw?.items)
         ? raw.items
@@ -51,6 +54,8 @@ export const employeeService = {
         items: items.map((e: any) => ({
           key: e.id,
           id: e.id,
+          userId: e.userId ?? e.user?.id ?? null,
+          role: e.user?.role?.name || '',
           empId: e.employeeCode || e.id,
           employeeCode: e.employeeCode || '',
           name: `${e.firstName || ''} ${e.lastName || ''}`.trim(),
@@ -86,6 +91,9 @@ export const employeeService = {
     } catch (err: any) {
       if (err?.code !== 'ERR_CANCELED' && err?.message !== 'Request aborted') {
         console.error('Failed to load employees from backend:', err);
+      }
+      if (params?.throwOnError) {
+        throw err;
       }
       return { items: [], total: 0 };
     }

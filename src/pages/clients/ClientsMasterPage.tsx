@@ -201,18 +201,22 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
     void loadClients();
     void enquiryService.getAll({ limit: 100 }).then((r) => setAllEnquiries(r.items || [])).catch(() => {});
     const loadAllActiveEmployees = async () => {
-      const all: Array<{ id: string; name: string }> = [];
-      let page = 1;
-      let total = 0;
-      do {
-        const res = await employeeService.getAll({ page, limit: 100, status: 'Active' });
-        const items = Array.isArray(res?.items) ? res.items : [];
-        all.push(...items.map((e: any) => ({ id: e.id, name: e.name })));
-        total = res?.total ?? all.length;
-        page += 1;
-        if (items.length === 0) break;
-      } while (all.length < total);
-      setEmployees(all);
+      try {
+        const all: Array<{ id: string; name: string }> = [];
+        let page = 1;
+        let total = 0;
+        do {
+          const res = await employeeService.getAll({ page, limit: 100, status: 'Active' });
+          const items = Array.isArray(res?.items) ? res.items : [];
+          all.push(...items.map((e: any) => ({ id: e.id, name: e.name })));
+          total = res?.total ?? all.length;
+          page += 1;
+          if (items.length === 0) break;
+        } while (all.length < total);
+        setEmployees(all);
+      } catch (err: any) {
+        message.error(err?.response?.data?.message || err?.message || 'Failed to load active employees');
+      }
     };
     void loadAllActiveEmployees();
   }, []);

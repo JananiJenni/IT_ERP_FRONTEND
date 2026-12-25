@@ -39,7 +39,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ERP_PACKAGES } from '../config/erpPackageConfig';
 import type { ErpPackageId } from '../config/erpPackageConfig';
-import { getAuthorizedSearchItems, type SearchableNavItem } from '../config/navigation';
+import { getAuthorizedSearchItems, isEmployeeLevel, type SearchableNavItem } from '../config/navigation';
 
 interface NavbarProps {
   collapsed: boolean;
@@ -143,12 +143,35 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
   };
 
   useEffect(() => {
+    const BASE_DELAY_MS = 30_000;
+    const MAX_DELAY_MS = 300_000;
     let active = true;
+    let inFlight = false;
+    let delayMs = BASE_DELAY_MS;
+    let timer: number | undefined;
+
+    const scheduleNext = (waitMs: number) => {
+      if (!active) return;
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+      }
+      timer = window.setTimeout(() => {
+        void loadNotifications();
+      }, waitMs);
+    };
+
     const loadNotifications = async () => {
+      if (!active || inFlight) return;
       const token =
         localStorage.getItem('access_token') ||
         localStorage.getItem('universal_erp_token');
-      if (!token) return;
+      if (!token) {
+        delayMs = BASE_DELAY_MS;
+        scheduleNext(delayMs);
+        return;
+      }
+
+      inFlight = true;
       try {
         const res = await apiClient.get('/notifications');
         const raw = res.data?.data || res.data;
@@ -178,15 +201,35 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
             })),
           );
         }
-      } catch {
-        // ignore
+        delayMs = BASE_DELAY_MS;
+      } catch (err: any) {
+        if (!err?.response) {
+          delayMs = Math.min(delayMs * 2, MAX_DELAY_MS);
+        }
+      } finally {
+        inFlight = false;
+        scheduleNext(delayMs);
       }
     };
-    loadNotifications();
-    const timer = window.setInterval(loadNotifications, 30000);
+
+    const handleOnline = () => {
+      delayMs = BASE_DELAY_MS;
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+        timer = undefined;
+      }
+      void loadNotifications();
+    };
+
+    window.addEventListener('online', handleOnline);
+    void loadNotifications();
+
     return () => {
       active = false;
-      window.clearInterval(timer);
+      window.removeEventListener('online', handleOnline);
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+      }
     };
   }, []);
 
@@ -412,10 +455,10 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
     {
       key: 'profile',
       icon: <UserOutlined />,
-      label: (user?.role || '').toLowerCase() === 'employee' ? 'My Profile' : 'Admin Profile',
+      label: isEmployeeLevel(user?.role) ? 'My Profile' : 'Admin Profile',
       onClick: () =>
         navigate(
-          (user?.role || '').toLowerCase() === 'employee'
+          isEmployeeLevel(user?.role)
             ? '/app/employee/profile'
             : '/app/profile',
         ),

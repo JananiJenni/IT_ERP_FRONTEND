@@ -37,6 +37,10 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import {
+  expenseClaimService,
+  type ExpenseClaimRecord as BackendExpenseClaimRecord,
+} from '../../services/expenseClaimService';
 import apiClient from '../../services/apiClient';
 import { safeStorage } from '../../utils/safeStorage';
 import '../reports/ReportsAnalyticsPage.css';
@@ -247,6 +251,8 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
   const [dateRange, setDateRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
   const [payslipModal, setPayslipModal] = useState<SalaryMonthRecord | null>(null);
   const [claimModalOpen, setClaimModalOpen] = useState(false);
+  const [claimSubmitting, setClaimSubmitting] = useState(false);
+  const [backendClaims, setBackendClaims] = useState<BackendExpenseClaimRecord[] | null>(null);
   const [advanceModalOpen, setAdvanceModalOpen] = useState(false);
   const [claimForm] = Form.useForm();
   const [advanceForm] = Form.useForm();
@@ -265,6 +271,16 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
       })
       .catch(() => {
         // Frontend-only mode uses safeStorage
+      });
+    expenseClaimService
+      .getAll()
+      .then((data) => {
+        if (mounted && Array.isArray(data?.items)) {
+          setBackendClaims(data.items);
+        }
+      })
+      .catch(() => {
+        // Keep local fallback when API unavailable
       });
     return () => {
       mounted = false;
@@ -308,21 +324,104 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
     return { filtered, total, approved, pending, rejected, paidAmount, pendingAmount };
   }, [bundle.expenses, dateRange]);
 
+  const handleDownloadPayslipPdf = async (record: SalaryMonthRecord) => {
+    try {
+      const { jsPDF } = await import('jspdf');
+      const doc = new jsPDF();
+      const empName = user?.name || 'Employee';
+      const empId = (user as any)?.employeeCode || 'EMP-001';
+      const gross = calcGross(record);
+      const totalDed = calcDeductions(record);
+      const net = calcNet(record);
+      const fmtRs = (v: number) => `Rs. ${Number(v || 0).toLocaleString('en-IN')}`;
+
+      doc.setFillColor(43, 66, 132);
+      doc.rect(0, 0, 210, 38, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFontSize(16);
+      doc.text('IT ERP SOLUTIONS', 14, 16);
+      doc.setFontSize(10);
+      doc.text(`Official Payslip - ${record.month}`, 14, 24);
+      doc.text(`Employee: ${empName} (${empId})  |  Status: ${record.status}`, 14, 31);
+
+      doc.setTextColor(15, 23, 42);
+      doc.setFontSize(11);
+      let y = 50;
+      const rows: Array<[string, string, string]> = [
+        ['Basic Salary', 'Earning', fmtRs(record.basicSalary)],
+        ['House Rent Allowance (HRA)', 'Earning', fmtRs(record.hra)],
+        ['Other Allowances', 'Earning', fmtRs(record.otherAllowances)],
+        ['Provident Fund (PF)', 'Deduction', fmtRs(record.pfDeduction)],
+        ['ESI Deduction', 'Deduction', fmtRs(record.esiDeduction)],
+        ['Professional Tax (PT)', 'Deduction', fmtRs(record.professionalTax)],
+        ['Income Tax (TDS)', 'Deduction', fmtRs(record.tds)],
+        ['Advance Recovery', 'Deduction', fmtRs(record.advanceRecovery)],
+        ['Leave / LOP Deduction', 'Deduction', fmtRs(record.leaveLopDeduction)],
+        ['Late Attendance Deduction', 'Deduction', fmtRs(record.lateDeduction)],
+      ];
+
+      doc.setFont('helvetica', 'bold');
+      doc.text('Component', 14, y);
+      doc.text('Type', 115, y);
+      doc.text('Amount', 196, y, { align: 'right' });
+      y += 4;
+      doc.setDrawColor(203, 213, 225);
+      doc.line(14, y, 196, y);
+      y += 8;
+
+      doc.setFont('helvetica', 'normal');
+      for (const [label, type, amt] of rows) {
+        doc.text(label, 14, y);
+        doc.text(type, 115, y);
+        doc.text(amt, 196, y, { align: 'right' });
+        y += 8;
+      }
+
+      y += 4;
+      doc.line(14, y, 196, y);
+      y += 9;
+      doc.setFont('helvetica', 'bold');
+      doc.text(`Gross Earnings: ${fmtRs(gross)}`, 14, y);
+      y += 8;
+      doc.text(`Total Deductions: ${fmtRs(totalDed)}`, 14, y);
+      y += 10;
+      doc.setFontSize(13);
+      doc.setTextColor(22, 163, 74);
+      doc.text(`Net Payable: ${fmtRs(net)}`, 14, y);
+
+      doc.save(`Payslip_${empId}_${record.month.replace(/\s+/g, '_')}.pdf`);
+      message.success(`Downloaded Payslip (${record.month})`);
+    } catch {
+      message.error('Failed to generate payslip PDF');
+    }
+  };
+
   const handleSubmitClaim = async () => {
     const vals = await claimForm.validateFields();
-    const newClaim: ExpenseClaimRecord = {
-      id: `EXP-${Math.floor(410 + Math.random() * 500)}`,
-      date: vals.date || dayjs().format('YYYY-MM-DD'),
-      category: vals.category,
-      description: vals.description,
-      amount: vals.amount,
-      approvalStatus: 'Pending',
-      paymentStatus: 'Pending',
-    };
-    persistBundle({ ...bundle, expenses: [newClaim, ...bundle.expenses] });
-    setClaimModalOpen(false);
-    claimForm.resetFields();
-    message.success('Expense claim submitted for approval');
+    setClaimSubmitting(true);
+    try {
+      await expenseClaimService.create({
+        category: vals.category,
+        title: vals.description,
+        remarks: vals.description,
+        amount: Number(vals.amount),
+        expenseDate: vals.date || dayjs().format('YYYY-MM-DD'),
+        receiptNumber: vals.receiptNumber.trim(),
+      });
+      const latest = await expenseClaimService.getAll();
+      setBackendClaims(latest?.items ?? []);
+      setClaimModalOpen(false);
+      claimForm.resetFields();
+      message.success('Expense claim submitted for approval');
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.message ||
+        err?.message ||
+        'Failed to submit expense claim';
+      message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+    } finally {
+      setClaimSubmitting(false);
+    }
   };
 
   const handleRequestAdvance = async () => {
@@ -377,7 +476,7 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
       render: (_, r) => (
         <Space>
           <Button size="small" icon={<Eye size={13} />} onClick={() => setPayslipModal(r)}>View</Button>
-          <Button size="small" type="primary" icon={<Download size={13} />} onClick={() => { setPayslipModal(r); setTimeout(() => window.print(), 250); }}>
+          <Button size="small" type="primary" icon={<Download size={13} />} onClick={() => void handleDownloadPayslipPdf(r)}>
             PDF
           </Button>
         </Space>
@@ -473,7 +572,7 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
                     <Descriptions.Item label="Leave / LOP Deduction">{formatINR(currentSalary.leaveLopDeduction)}</Descriptions.Item>
                   </Descriptions>
                   <div style={{ marginTop: 14 }}>
-                    <Button type="primary" icon={<Download size={14} />} onClick={() => { setPayslipModal(currentSalary); setTimeout(() => window.print(), 250); }}>
+                    <Button type="primary" icon={<Download size={14} />} onClick={() => void handleDownloadPayslipPdf(currentSalary)}>
                       Download Payslip
                     </Button>
                   </div>
@@ -637,34 +736,74 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
                   className="reports-panel-card"
                   extra={<RangePicker value={dateRange} onChange={(v) => setDateRange(v)} />}
                 >
-                  {expenseSummary.filtered.length ? (
-                    <Table
-                      rowKey="id"
-                      pagination={{ pageSize: 6 }}
-                      dataSource={expenseSummary.filtered}
-                      columns={[
-                        { title: 'Claim ID', dataIndex: 'id', key: 'id' },
-                        { title: 'Date', dataIndex: 'date', key: 'date' },
-                        { title: 'Category', dataIndex: 'category', key: 'category', render: (c: string) => <Tag color="blue">{c}</Tag> },
-                        { title: 'Description', dataIndex: 'description', key: 'description' },
-                        { title: 'Amount', dataIndex: 'amount', key: 'amount', render: (v: number) => formatINR(v) },
-                        {
-                          title: 'Approval',
-                          dataIndex: 'approvalStatus',
-                          key: 'approvalStatus',
-                          render: (s: string) => <Tag color={s === 'Approved' ? 'green' : s === 'Rejected' ? 'red' : 'orange'}>{s}</Tag>,
-                        },
-                        {
-                          title: 'Reimbursement',
-                          dataIndex: 'paymentStatus',
-                          key: 'paymentStatus',
-                          render: (s: string) => <Tag color={s === 'Paid' ? 'green' : s === 'Pending' ? 'blue' : 'default'}>{s}</Tag>,
-                        },
-                      ]}
-                    />
-                  ) : (
-                    <Empty description="No expense claims in selected range" />
-                  )}
+                  {(() => {
+                    const sourceClaims =
+                      backendClaims !== null
+                        ? backendClaims
+                            .filter((c) => {
+                              if (!dateRange || !dateRange[0] || !dateRange[1]) return true;
+                              return (
+                                c.date >= dateRange[0].format('YYYY-MM-DD') &&
+                                c.date <= dateRange[1].format('YYYY-MM-DD')
+                              );
+                            })
+                            .map((c) => ({
+                              id: c.id,
+                              claimId: c.claimId,
+                              date: c.date,
+                              category: c.category,
+                              description: c.title || c.remarks || '—',
+                              amount: c.amount,
+                              approvalStatus:
+                                c.rawStatus === 'APPROVED' || c.rawStatus === 'REIMBURSED'
+                                  ? 'Approved'
+                                  : c.rawStatus === 'REJECTED'
+                                    ? 'Rejected'
+                                    : 'Pending',
+                              paymentStatus:
+                                c.rawStatus === 'REIMBURSED'
+                                  ? 'Paid'
+                                  : c.rawStatus === 'REJECTED'
+                                    ? 'Not Applicable'
+                                    : 'Pending',
+                              receiptNumber: c.receiptNumber || '—',
+                            }))
+                        : expenseSummary.filtered.map((c) => ({
+                            ...c,
+                            claimId: c.id,
+                            receiptNumber: '—',
+                          }));
+
+                    return sourceClaims.length ? (
+                      <Table
+                        rowKey="id"
+                        pagination={{ pageSize: 6 }}
+                        dataSource={sourceClaims}
+                        columns={[
+                          { title: 'Claim ID', dataIndex: 'claimId', key: 'claimId' },
+                          { title: 'Date', dataIndex: 'date', key: 'date' },
+                          { title: 'Category', dataIndex: 'category', key: 'category', render: (c: string) => <Tag color="blue">{c}</Tag> },
+                          { title: 'Description', dataIndex: 'description', key: 'description' },
+                          { title: 'Bill Number', dataIndex: 'receiptNumber', key: 'receiptNumber', render: (v: string) => v || '—' },
+                          { title: 'Amount', dataIndex: 'amount', key: 'amount', render: (v: number) => formatINR(v) },
+                          {
+                            title: 'Approval',
+                            dataIndex: 'approvalStatus',
+                            key: 'approvalStatus',
+                            render: (s: string) => <Tag color={s === 'Approved' ? 'green' : s === 'Rejected' ? 'red' : 'orange'}>{s}</Tag>,
+                          },
+                          {
+                            title: 'Reimbursement',
+                            dataIndex: 'paymentStatus',
+                            key: 'paymentStatus',
+                            render: (s: string) => <Tag color={s === 'Paid' ? 'green' : s === 'Pending' ? 'blue' : 'default'}>{s}</Tag>,
+                          },
+                        ]}
+                      />
+                    ) : (
+                      <Empty description="No expense claims in selected range" />
+                    );
+                  })()}
                 </Card>
               </Space>
             ),
@@ -687,8 +826,11 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
         onCancel={() => setPayslipModal(null)}
         footer={[
           <Button key="close" onClick={() => setPayslipModal(null)}>Close</Button>,
-          <Button key="print" type="primary" icon={<Printer size={14} />} onClick={() => window.print()}>
-            Download / Print PDF
+          <Button key="print" icon={<Printer size={14} />} onClick={() => window.print()}>
+            Print
+          </Button>,
+          <Button key="download" type="primary" icon={<Download size={14} />} onClick={() => payslipModal && void handleDownloadPayslipPdf(payslipModal)}>
+            Download PDF
           </Button>,
         ]}
         width={640}
@@ -873,7 +1015,17 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
         })()}
       </Modal>
 
-      <Modal open={claimModalOpen} title="Submit Expense Claim" onCancel={() => setClaimModalOpen(false)} onOk={() => void handleSubmitClaim()} destroyOnHidden>
+      <Modal
+        open={claimModalOpen}
+        title="Submit Expense Claim"
+        confirmLoading={claimSubmitting}
+        onCancel={() => {
+          setClaimModalOpen(false);
+          claimForm.resetFields();
+        }}
+        onOk={() => void handleSubmitClaim()}
+        destroyOnHidden
+      >
         <Form form={claimForm} layout="vertical" initialValues={{ category: 'Travel', date: dayjs().format('YYYY-MM-DD') }}>
           <Form.Item name="category" label="Category" rules={[{ required: true }]}>
             <Select options={['Travel', 'Client Meal', 'Certification', 'Equipment', 'Internet'].map((c) => ({ value: c, label: c }))} />
@@ -883,6 +1035,21 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
             <Col span={12}><Form.Item name="amount" label="Amount (INR)" rules={[{ required: true }]}><InputNumber style={{ width: '100%' }} min={1} /></Form.Item></Col>
             <Col span={12}><Form.Item name="date" label="Expense Date" rules={[{ required: true }]}><Input placeholder="YYYY-MM-DD" /></Form.Item></Col>
           </Row>
+          <Form.Item
+            name="receiptNumber"
+            label="Bill Number"
+            rules={[
+              { required: true, message: 'Bill number is required' },
+              {
+                validator: (_, val) =>
+                  String(val || '').trim()
+                    ? Promise.resolve()
+                    : Promise.reject(new Error('Bill number is required')),
+              },
+            ]}
+          >
+            <Input placeholder="e.g. BILL-99201" />
+          </Form.Item>
         </Form>
       </Modal>
 

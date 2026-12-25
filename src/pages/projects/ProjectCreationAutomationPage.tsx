@@ -43,6 +43,12 @@ export const ProjectCreationAutomationPage: React.FC = () => {
   const [projects, setProjects] = useState<ProjectWithMembers[]>([]);
   const [tasks, setTasks] = useState<BackendTask[]>([]);
   const [employees, setEmployees] = useState<Array<{ id: string; userId?: string | null; name: string }>>([]);
+  const [projectManagers, setProjectManagers] = useState<Array<{ id: string; userId?: string | null; name: string; role?: string }>>([]);
+  const [teamLeaders, setTeamLeaders] = useState<Array<{ id: string; userId?: string | null; name: string; role?: string }>>([]);
+  const [loadingManagers, setLoadingManagers] = useState(false);
+  const [loadingTeamLeaders, setLoadingTeamLeaders] = useState(false);
+  const [managerError, setManagerError] = useState<string | null>(null);
+  const [teamLeaderError, setTeamLeaderError] = useState<string | null>(null);
   const [departments, setDepartments] = useState<Array<{ id: string; name: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -54,27 +60,47 @@ export const ProjectCreationAutomationPage: React.FC = () => {
 
   const loadData = async () => {
     setLoading(true);
+    setLoadingManagers(true);
+    setLoadingTeamLeaders(true);
+    setManagerError(null);
+    setTeamLeaderError(null);
     try {
-      const [projRes, taskRes, empRes, deptRes] = await Promise.all([
+      const [projRes, taskRes, empRes, deptRes, pmRes, tlRes] = await Promise.all([
         projectService.getAll({ limit: 100 }),
         taskService.getAll(),
         employeeService.getAll({ limit: 100, status: 'Active' }),
         employeeService.getDepartments(),
+        employeeService
+          .getAll({ limit: 100, status: 'Active', role: 'PROJECT_MANAGER', throwOnError: true })
+          .catch(() => {
+            setManagerError('Failed to load project managers');
+            return { items: [], total: 0 };
+          }),
+        employeeService
+          .getAll({ limit: 100, status: 'Active', role: 'TEAM_LEAD', throwOnError: true })
+          .catch(() => {
+            setTeamLeaderError('Failed to load team leaders');
+            return { items: [], total: 0 };
+          }),
       ]);
       setProjects((projRes.items || []) as ProjectWithMembers[]);
       setTasks(taskRes);
       setDepartments(Array.isArray(deptRes) ? deptRes : []);
-      setEmployees(
-        (empRes.items || []).map((e: { id: string; userId?: string | null; firstName: string; lastName: string; employeeCode?: string | null }) => ({
-          id: e.id,
-          userId: e.userId,
-          name: `${e.firstName} ${e.lastName}`.trim() || e.employeeCode || 'Employee',
-        })),
-      );
+      const mapEmp = (e: { id: string; userId?: string | null; role?: string; firstName: string; lastName: string; employeeCode?: string | null }) => ({
+        id: e.id,
+        userId: e.userId,
+        role: e.role,
+        name: `${e.firstName} ${e.lastName}`.trim() || e.employeeCode || 'Employee',
+      });
+      setEmployees((empRes.items || []).map(mapEmp));
+      setProjectManagers((pmRes.items || []).map(mapEmp));
+      setTeamLeaders((tlRes.items || []).map(mapEmp));
     } catch {
       message.error('Failed to load projects');
     } finally {
       setLoading(false);
+      setLoadingManagers(false);
+      setLoadingTeamLeaders(false);
     }
   };
 
@@ -276,24 +302,44 @@ export const ProjectCreationAutomationPage: React.FC = () => {
 
           <Card size="small" title="2. Team & Manager" style={{ marginBottom: 12, borderRadius: 10 }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
-              <Form.Item name="managerId" label="Project Manager">
+              <Form.Item
+                name="managerId"
+                label="Project Manager"
+                validateStatus={managerError ? 'error' : undefined}
+                help={managerError || undefined}
+              >
                 <Select
                   allowClear
                   showSearch
+                  loading={loadingManagers}
                   optionFilterProp="label"
+                  filterOption={(input, option) =>
+                    String(option?.label ?? '').toLowerCase().includes(input.trim().toLowerCase())
+                  }
                   placeholder="Select project manager"
-                  options={employees
+                  notFoundContent={managerError || 'No active Project Manager employees found'}
+                  options={projectManagers
                     .filter((e) => Boolean(e.userId))
                     .map((e) => ({ value: e.userId!, label: e.name }))}
                 />
               </Form.Item>
-              <Form.Item name="teamLeaderId" label="Team Leader">
+              <Form.Item
+                name="teamLeaderId"
+                label="Team Leader"
+                validateStatus={teamLeaderError ? 'error' : undefined}
+                help={teamLeaderError || undefined}
+              >
                 <Select
                   allowClear
                   showSearch
+                  loading={loadingTeamLeaders}
                   optionFilterProp="label"
+                  filterOption={(input, option) =>
+                    String(option?.label ?? '').toLowerCase().includes(input.trim().toLowerCase())
+                  }
                   placeholder="Select team leader"
-                  options={employees.map((e) => ({ value: e.id, label: e.name }))}
+                  notFoundContent={teamLeaderError || 'No active Team Leader employees found'}
+                  options={teamLeaders.map((e) => ({ value: e.id, label: e.name }))}
                 />
               </Form.Item>
               <Form.Item name="assignedTeam" label="Assign Team">

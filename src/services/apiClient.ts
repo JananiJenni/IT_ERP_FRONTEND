@@ -70,7 +70,12 @@ apiClient.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config;
     if (error.code === 'ERR_NETWORK' || error.message?.includes('Network Error')) {
-      return Promise.resolve({ data: null });
+      const networkErr = new Error(
+        'Unable to reach server. Please ensure the backend is running.',
+      ) as Error & { code?: string; isNetworkError?: boolean };
+      networkErr.code = error.code || 'ERR_NETWORK';
+      networkErr.isNetworkError = true;
+      return Promise.reject(networkErr);
     }
     if (error.response?.status === 401 && originalRequest && !originalRequest._retry && !originalRequest.url?.includes('/auth/')) {
       const refreshToken = localStorage.getItem('refresh_token');

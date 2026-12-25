@@ -1172,8 +1172,9 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
       await attendanceService.checkIn({ location: 'Web Portal', notes: 'Employee Punch In' });
     } catch (err: any) {
       console.error('Punch In failed:', err);
-      const msg = err?.response?.data?.message || err?.message;
-      if (msg) message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+      const msg = err?.response?.data?.message || err?.message || 'Punch In failed';
+      message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+      return;
     }
     const nowTimeStr = dayjs().format('hh:mm A');
     const nowTimestamp = Date.now();
@@ -1235,8 +1236,9 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
       await attendanceService.checkOut({ location: 'Web Portal', notes: 'Employee Punch Out' });
     } catch (err: any) {
       console.error('Punch Out failed:', err);
-      const msg = err?.response?.data?.message || err?.message;
-      if (msg) message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+      const msg = err?.response?.data?.message || err?.message || 'Punch Out failed';
+      message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+      return;
     }
     const nowTimeStr = dayjs().format('hh:mm A');
     const nowTimestamp = Date.now();

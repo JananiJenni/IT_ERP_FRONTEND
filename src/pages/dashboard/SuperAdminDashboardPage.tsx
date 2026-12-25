@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Card, Col, Empty, Row, Select, Skeleton, Statistic, Table, Tag, Typography } from 'antd';
+import { App, Card, Col, Empty, Row, Select, Skeleton, Statistic, Table, Tag, Typography } from 'antd';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { superAdminService } from '../../services/superAdminService';
 
 const { Title, Text } = Typography;
 
 export const SuperAdminDashboardPage: React.FC = () => {
+  const { message } = App.useApp();
   const [companyId, setCompanyId] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [overview, setOverview] = useState<Record<string, number>>({});
@@ -33,6 +34,10 @@ export const SuperAdminDashboardPage: React.FC = () => {
         if (ov) setOverview(ov);
         if (cs) setCompanyStats(cs);
         if (ra) setRecent(ra);
+      } catch (err: any) {
+        if (active) {
+          message.error(err?.response?.data?.message || err?.message || 'Failed to load dashboard');
+        }
       } finally {
         if (active) setLoading(false);
       }

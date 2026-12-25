@@ -31,8 +31,8 @@ import '../reports/ReportsAnalyticsPage.css';
 
 const { Title, Text } = Typography;
 
-const APPROVE_ROLES = new Set(['SUPER_ADMIN', 'ADMIN', 'FINANCE', 'HR_MANAGER']);
-const PAY_ROLES = new Set(['SUPER_ADMIN', 'ADMIN', 'FINANCE']);
+const APPROVE_ROLES = new Set(['SUPER_ADMIN', 'ADMIN', 'COMPANY_ADMIN', 'FINANCE', 'HR_MANAGER']);
+const PAY_ROLES = new Set(['SUPER_ADMIN', 'ADMIN', 'COMPANY_ADMIN', 'FINANCE']);
 
 const EMPTY_SUMMARY: ExpenseClaimSummary = {
   totalClaimsMtd: 0,
@@ -123,7 +123,7 @@ export const ExpenseManagementPage: React.FC = () => {
         expenseDate: values.expenseDate
           ? values.expenseDate.format('YYYY-MM-DD')
           : undefined,
-        receiptNumber: values.receiptNumber?.trim() || undefined,
+        receiptNumber: values.receiptNumber.trim(),
         remarks: values.remarks?.trim() || undefined,
       });
       message.success('Expense claim filed successfully!');
@@ -511,7 +511,19 @@ export const ExpenseManagementPage: React.FC = () => {
               </Form.Item>
             </Col>
           </Row>
-          <Form.Item label="Bill / Voucher / Receipt Number" name="receiptNumber">
+          <Form.Item
+            label="Bill Number"
+            name="receiptNumber"
+            rules={[
+              { required: true, message: 'Bill number is required' },
+              {
+                validator: (_, val) =>
+                  String(val || '').trim()
+                    ? Promise.resolve()
+                    : Promise.reject(new Error('Bill number is required')),
+              },
+            ]}
+          >
             <Input placeholder="e.g. BILL-99201" />
           </Form.Item>
           <Form.Item label="Description & Purpose" name="remarks">

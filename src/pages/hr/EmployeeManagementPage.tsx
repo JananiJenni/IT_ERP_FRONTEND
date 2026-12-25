@@ -603,8 +603,9 @@ export const EmployeeManagementPage: React.FC = () => {
           }
         }
         (editingEmployee as any)._uploadedEditDocs = uploadedEditDocs;
-      } catch {
-        // Fallback to local state update if offline
+      } catch (err: any) {
+        message.error(err?.response?.data?.message || err?.message || 'Failed to update employee');
+        return;
       }
       try {
         const extraMap = JSON.parse(localStorage.getItem('erp_employee_extra_fields_v1') || '{}');
@@ -1250,8 +1251,15 @@ export const EmployeeManagementPage: React.FC = () => {
                     onOk: async () => {
                       try {
                         await employeeService.remove(String(record.key || record.id));
-                      } catch {
-                        // Continue local cleanup if record was only in local state
+                        try {
+                          const deletedIds: string[] = JSON.parse(localStorage.getItem('erp_deleted_employee_ids_v1') || '[]');
+                          const nextDeleted = Array.from(new Set([...deletedIds, String(record.key), String(record.id)]));
+                          localStorage.setItem('erp_deleted_employee_ids_v1', JSON.stringify(nextDeleted));
+                        } catch {}
+                        setEmployees((prev) => prev.filter((e) => e.key !== record.key && e.id !== record.id));
+                        message.success(`Permanently deleted ${record.name}`);
+                      } catch (err: any) {
+                        message.error(err?.response?.data?.message || err?.message || 'Failed to delete employee');
                       }
                       try {
                         const deletedIds: string[] = JSON.parse(localStorage.getItem('erp_deleted_employee_ids_v1') || '[]');
