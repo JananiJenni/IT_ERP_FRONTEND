@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  App,
   Button,
   Card,
   Col,
@@ -10,11 +11,11 @@ import {
   Row,
   Select,
   Space,
+  Spin,
   Switch,
   Table,
   Tag,
   Typography,
-  message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
@@ -32,6 +33,13 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { safeStorage } from '../../utils/safeStorage';
+import { companyProfileService, type CompanyProfileData } from '../../services/companyProfileService';
+import { roleService, type RoleRecord } from '../../services/roleService';
+import { userService, type BackendUserItem, type BranchOption } from '../../services/userService';
+import { taxSettingsService, type TaxSettingsData } from '../../services/taxSettingsService';
+import { paymentSettingsService, type PaymentSettingsData } from '../../services/paymentSettingsService';
+import { notificationSettingsService, type NotificationSettingsData } from '../../services/notificationSettingsService';
+import { auditLogService, type AuditLogItem } from '../../services/auditLogService';
 import '../reports/ReportsAnalyticsPage.css';
 
 const { Title, Text } = Typography;
@@ -76,15 +84,6 @@ interface RolePermRow {
   export: boolean;
 }
 
-interface AuditLogItem {
-  id: string;
-  timestamp: string;
-  user: string;
-  module: string;
-  action: string;
-  details: string;
-}
-
 const SEED_BRANCHES: BranchItem[] = [
   { id: 'BR-01', code: 'BLR-HQ', name: 'Bengaluru HQ', city: 'Bengaluru', state: 'Karnataka', manager: 'Maya Krishnan', employees: 64, status: 'Active' },
   { id: 'BR-02', code: 'CHN-ODC', name: 'Chennai ODC', city: 'Chennai', state: 'Tamil Nadu', manager: 'Arun Kumar', employees: 38, status: 'Active' },
@@ -127,14 +126,8 @@ const DEFAULT_MATRIX: Record<string, RolePermRow[]> = {
   ],
 };
 
-const SEED_AUDIT: AuditLogItem[] = [
-  { id: 'AUD-101', timestamp: '2026-12-11 09:42:10', user: 'Maya Krishnan', module: 'Client Management', action: 'Created Contract', details: 'Apex FinTech Annual MSA (₹48,00,000)' },
-  { id: 'AUD-102', timestamp: '2026-12-11 09:18:45', user: 'Karthik Rajan', module: 'Finance', action: 'Updated Tax Settings', details: 'Confirmed GST 18% (CGST 9% + SGST 9%)' },
-  { id: 'AUD-103', timestamp: '2026-12-10 17:30:22', user: 'Arun Kumar', module: 'Project & Operations', action: 'Approved Timesheet', details: 'TS-401 (38 hrs) for Core Banking API Gateway' },
-  { id: 'AUD-104', timestamp: '2026-12-10 15:11:04', user: 'Priya Nair', module: 'HR Management', action: 'Approved Leave', details: 'Casual Leave for Divya Menon (2 days)' },
-];
-
 export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ section }) => {
+  const { message } = App.useApp();
   const [companyForm] = Form.useForm();
   const [taxForm] = Form.useForm();
   const [paymentForm] = Form.useForm();
@@ -143,70 +136,211 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
   const [userForm] = Form.useForm();
 
   const [branches, setBranches] = useState<BranchItem[]>(() => safeStorage.getItem('tech_erp_branches_v1', SEED_BRANCHES));
-  const [users, setUsers] = useState<UserItem[]>(() => safeStorage.getItem('tech_erp_users_v1', SEED_USERS));
+  const [users, setUsers] = useState<BackendUserItem[]>([]);
+  const [usersLoading, setUsersLoading] = useState(false);
+  const [userSaving, setUserSaving] = useState(false);
+  const [editingUser, setEditingUser] = useState<BackendUserItem | null>(null);
+  const [resetPwUser, setResetPwUser] = useState<BackendUserItem | null>(null);
+  const [resetPwForm] = Form.useForm();
+  const [availableRoles, setAvailableRoles] = useState<RoleRecord[]>([]);
+  const [availableBranches, setAvailableBranches] = useState<BranchOption[]>([]);
   const [matrix, setMatrix] = useState<Record<string, RolePermRow[]>>(() =>
     safeStorage.getItem('tech_erp_role_matrix_v1', DEFAULT_MATRIX),
   );
   const [selectedRole, setSelectedRole] = useState<string>('HR Manager');
-  const [auditLogs] = useState<AuditLogItem[]>(() => safeStorage.getItem('tech_erp_audit_logs_v1', SEED_AUDIT));
+  const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditPage, setAuditPage] = useState(1);
+  const [auditTotal, setAuditTotal] = useState(0);
   const [auditSearch, setAuditSearch] = useState('');
   const [branchModalOpen, setBranchModalOpen] = useState(false);
   const [userModalOpen, setUserModalOpen] = useState(false);
+  const [companyLoading, setCompanyLoading] = useState(false);
+  const [companySaving, setCompanySaving] = useState(false);
+  const [taxLoading, setTaxLoading] = useState(false);
+  const [taxSaving, setTaxSaving] = useState(false);
+  const [paymentLoading, setPaymentLoading] = useState(false);
+  const [paymentSaving, setPaymentSaving] = useState(false);
+  const [hasSavedPayment, setHasSavedPayment] = useState(false);
+  const [notifLoading, setNotifLoading] = useState(false);
+  const [notifSaving, setNotifSaving] = useState(false);
 
-  const companyDefaults = useMemo(
-    () =>
-      safeStorage.getItem('tech_erp_company_profile_v1', {
-        companyName: 'TechERP Solutions Pvt. Ltd.',
-        legalName: 'TechERP Information Systems Private Limited',
-        gstin: '29AABCT1332L1ZM',
-        pan: 'AABCT1332L',
-        email: 'ops@techerp.in',
-        phone: '080-41239800',
-        website: 'https://techerp.in',
-        address: '14th Floor, Prestige Tech Park, Outer Ring Road',
-        city: 'Bengaluru',
-        state: 'Karnataka',
-        pincode: '560103',
-      }),
-    [],
-  );
+  useEffect(() => {
+    if (section !== 'audit-logs') return;
+    let active = true;
+    setAuditLoading(true);
+    auditLogService
+      .list({ page: auditPage, limit: 8, search: auditSearch.trim() || undefined })
+      .then((res) => {
+        if (!active) return;
+        setAuditLogs(res.items);
+        setAuditTotal(res.meta.total);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setAuditLogs([]);
+        setAuditTotal(0);
+        message.error((err as { message?: string })?.message || 'Failed to load audit logs');
+      })
+      .finally(() => {
+        if (active) setAuditLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [section, auditPage, auditSearch, message]);
 
-  const taxDefaults = useMemo(
-    () =>
-      safeStorage.getItem('tech_erp_tax_settings_v1', {
-        gstRate: 18,
-        pfRate: 12,
-        esiThreshold: 21000,
-        ptDefault: 200,
-        tdsRate: 10,
-      }),
-    [],
-  );
+  useEffect(() => {
+    if (section !== 'notifications') return;
+    let active = true;
+    setNotifLoading(true);
+    notificationSettingsService
+      .get()
+      .then((data) => {
+        if (!active) return;
+        notifForm.setFieldsValue({
+          emailAlerts: Boolean(data.emailAlerts),
+          inAppAlerts: Boolean(data.inAppAlerts),
+          overduePayments: Boolean(data.overduePayments),
+          leaveApprovals: Boolean(data.leaveApprovals),
+          contractRenewals: Boolean(data.contractRenewals),
+        });
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        message.error((err as { message?: string })?.message || 'Failed to load notification settings');
+      })
+      .finally(() => {
+        if (active) setNotifLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [section, notifForm, message]);
 
-  const paymentDefaults = useMemo(
-    () =>
-      safeStorage.getItem('tech_erp_payment_settings_v1', {
-        bankName: 'HDFC Bank Ltd.',
-        accountName: 'TechERP Solutions Pvt. Ltd.',
-        accountNumber: '50200048192011',
-        ifsc: 'HDFC0000240',
-        upiId: 'techerp.corp@hdfcbank',
-        paymentTermsDays: 30,
-      }),
-    [],
-  );
+  useEffect(() => {
+    if (section !== 'payments') return;
+    let active = true;
+    setPaymentLoading(true);
+    paymentSettingsService
+      .get()
+      .then((data) => {
+        if (!active) return;
+        setHasSavedPayment(Boolean(data.id));
+        paymentForm.setFieldsValue({
+          bankName: data.bankName || '',
+          accountName: data.accountName || '',
+          accountNumber: data.accountNumber || '',
+          ifsc: data.ifsc || '',
+          upiId: data.upiId || '',
+          paymentTermsDays: data.paymentTermsDays ?? 30,
+        });
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        message.error((err as { message?: string })?.message || 'Failed to load payment settings');
+      })
+      .finally(() => {
+        if (active) setPaymentLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [section, paymentForm]);
 
-  const notifDefaults = useMemo(
-    () =>
-      safeStorage.getItem('tech_erp_notif_settings_v1', {
-        emailAlerts: true,
-        inAppAlerts: true,
-        overduePayments: true,
-        leaveApprovals: true,
-        contractRenewals: true,
-      }),
-    [],
-  );
+  useEffect(() => {
+    if (section !== 'tax') return;
+    let active = true;
+    setTaxLoading(true);
+    taxSettingsService
+      .get()
+      .then((data) => {
+        if (!active) return;
+        taxForm.setFieldsValue({
+          gstRate: data.gstRate,
+          pfRate: data.pfRate,
+          esiThreshold: data.esiThreshold,
+          ptDefault: data.ptDefault,
+          tdsRate: data.tdsRate,
+        });
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        message.error((err as { message?: string })?.message || 'Failed to load tax settings');
+      })
+      .finally(() => {
+        if (active) setTaxLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [section, taxForm]);
+
+  useEffect(() => {
+    if (section !== 'users') return;
+    let active = true;
+    setUsersLoading(true);
+    Promise.all([userService.list(), roleService.listRoles(), userService.listBranches()])
+      .then(([userList, roleRes, branchList]) => {
+        if (!active) return;
+        setUsers(userList);
+        setAvailableRoles(roleRes.roles.filter((r) => r.status === 'Active'));
+        setAvailableBranches(branchList);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        message.error((err as { message?: string })?.message || 'Failed to load users');
+      })
+      .finally(() => {
+        if (active) setUsersLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [section]);
+
+  useEffect(() => {
+    if (section !== 'company') return;
+    let active = true;
+    setCompanyLoading(true);
+    companyProfileService
+      .get()
+      .then((profile) => {
+        if (!active) return;
+        if (profile) {
+          companyForm.setFieldsValue({
+            companyName: profile.companyName,
+            legalName: profile.legalName,
+            gstin: profile.gstin,
+            pan: profile.pan,
+            website: profile.website ?? '',
+            email: profile.email,
+            phone: profile.phone,
+            address: profile.address,
+            city: profile.city ?? '',
+            state: profile.state ?? '',
+            pincode: profile.pincode ?? '',
+          });
+        } else {
+          companyForm.resetFields();
+        }
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        const msg =
+          (err as { response?: { data?: { message?: string | string[] } }; message?: string })?.response?.data
+            ?.message ||
+          (err as { message?: string })?.message ||
+          'Failed to load company profile';
+        message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+      })
+      .finally(() => {
+        if (active) setCompanyLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [section, companyForm]);
 
   const headerMeta: Record<SettingsSectionKey, { eyebrow: string; title: string; subtitle: string; icon: React.ReactNode }> = {
     company: {
@@ -274,13 +408,65 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
 
   const handleAddUser = async () => {
     const vals = await userForm.validateFields();
-    const next: UserItem = { id: `USR-${Math.floor(10 + Math.random() * 89)}`, ...vals };
-    const updated = [next, ...users];
-    setUsers(updated);
-    safeStorage.setItem('tech_erp_users_v1', updated);
-    setUserModalOpen(false);
-    userForm.resetFields();
-    message.success('User account created');
+    setUserSaving(true);
+    try {
+      if (editingUser) {
+        const updated = await userService.update(editingUser.id, {
+          name: vals.name,
+          email: vals.email,
+          roleId: vals.roleId,
+          branchId: vals.branchId || null,
+          status: vals.status,
+        });
+        setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+        message.success('User updated successfully');
+      } else {
+        const created = await userService.create({
+          name: vals.name,
+          email: vals.email,
+          password: vals.password,
+          roleId: vals.roleId,
+          branchId: vals.branchId || undefined,
+          status: vals.status || 'Active',
+        });
+        setUsers((prev) => [created, ...prev]);
+        message.success('User account created');
+      }
+      setUserModalOpen(false);
+      setEditingUser(null);
+      userForm.resetFields();
+    } catch (err: unknown) {
+      message.error((err as { message?: string })?.message || 'Failed to save user');
+    } finally {
+      setUserSaving(false);
+    }
+  };
+
+  const handleToggleUserStatus = async (rec: BackendUserItem) => {
+    const nextStatus = rec.isActive ? 'Suspended' : 'Active';
+    try {
+      const updated = await userService.updateStatus(rec.id, nextStatus);
+      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      message.success(`User "${updated.name}" is now ${updated.status}`);
+    } catch (err: unknown) {
+      message.error((err as { message?: string })?.message || 'Failed to update user status');
+    }
+  };
+
+  const handleResetPassword = async () => {
+    if (!resetPwUser) return;
+    const vals = await resetPwForm.validateFields();
+    setUserSaving(true);
+    try {
+      await userService.resetPassword(resetPwUser.id, vals.newPassword);
+      message.success(`Password reset for "${resetPwUser.name}"`);
+      setResetPwUser(null);
+      resetPwForm.resetFields();
+    } catch (err: unknown) {
+      message.error((err as { message?: string })?.message || 'Failed to reset password');
+    } finally {
+      setUserSaving(false);
+    }
   };
 
   const togglePermission = (moduleName: string, key: keyof Omit<RolePermRow, 'module'>, val: boolean) => {
@@ -330,26 +516,56 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
     },
   ];
 
-  const userCols: ColumnsType<UserItem> = [
-    { title: 'User ID', dataIndex: 'id', key: 'id', width: 100 },
+  const userCols: ColumnsType<BackendUserItem> = [
+    {
+      title: 'User ID',
+      dataIndex: 'loginId',
+      key: 'loginId',
+      width: 120,
+      render: (val: string | null, rec) => val || rec.id.slice(0, 8),
+    },
     { title: 'Name', dataIndex: 'name', key: 'name' },
     { title: 'Email', dataIndex: 'email', key: 'email' },
     { title: 'Role', dataIndex: 'role', key: 'role', render: (r: string) => <Tag color="blue">{r}</Tag> },
     { title: 'Branch', dataIndex: 'branch', key: 'branch' },
     { title: 'Status', dataIndex: 'status', key: 'status', render: (s: string) => <Tag color={s === 'Active' ? 'green' : 'red'}>{s}</Tag> },
+    {
+      title: 'Actions',
+      key: 'actions',
+      render: (_, rec) => (
+        <Space size={4}>
+          <Button
+            size="small"
+            onClick={() => {
+              setEditingUser(rec);
+              userForm.setFieldsValue({
+                name: rec.name,
+                email: rec.email,
+                roleId: rec.roleId,
+                branchId: rec.branchId || undefined,
+                status: rec.status,
+              });
+              setUserModalOpen(true);
+            }}
+          >
+            Edit
+          </Button>
+          <Button size="small" onClick={() => void handleToggleUserStatus(rec)}>
+            {rec.isActive ? 'Deactivate' : 'Activate'}
+          </Button>
+          <Button
+            size="small"
+            onClick={() => {
+              setResetPwUser(rec);
+              resetPwForm.resetFields();
+            }}
+          >
+            Reset Password
+          </Button>
+        </Space>
+      ),
+    },
   ];
-
-  const filteredAudit = useMemo(() => {
-    const q = auditSearch.trim().toLowerCase();
-    if (!q) return auditLogs;
-    return auditLogs.filter(
-      (a) =>
-        a.user.toLowerCase().includes(q) ||
-        a.module.toLowerCase().includes(q) ||
-        a.action.toLowerCase().includes(q) ||
-        a.details.toLowerCase().includes(q),
-    );
-  }, [auditLogs, auditSearch]);
 
   return (
     <div className="reports-module">
@@ -366,7 +582,16 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
             </Button>
           )}
           {section === 'users' && (
-            <Button type="primary" icon={<Plus size={15} />} onClick={() => setUserModalOpen(true)}>
+            <Button
+              type="primary"
+              icon={<Plus size={15} />}
+              onClick={() => {
+                setEditingUser(null);
+                userForm.resetFields();
+                userForm.setFieldsValue({ status: 'Active' });
+                setUserModalOpen(true);
+              }}
+            >
               Add User
             </Button>
           )}
@@ -375,70 +600,90 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
 
       {section === 'company' && (
         <Card variant='borderless' className="reports-panel-card" title="Organization Details">
-          <Form
-            form={companyForm}
-            layout="vertical"
-            initialValues={companyDefaults}
-            onFinish={(vals) => {
-              safeStorage.setItem('tech_erp_company_profile_v1', vals);
-              message.success('Company profile saved');
-            }}
-          >
-            <Row gutter={16}>
-              <Col xs={24} md={12}>
-                <Form.Item name="companyName" label="Company Name" rules={[{ required: true }]}>
-                  <Input />
-                </Form.Item>
-              </Col>
-              <Col xs={24} md={12}>
-                <Form.Item name="legalName" label="Legal Entity Name" rules={[{ required: true }]}>
-                  <Input />
-                </Form.Item>
-              </Col>
-              <Col xs={24} md={8}>
-                <Form.Item name="gstin" label="GSTIN" rules={[{ required: true }]}>
-                  <Input />
-                </Form.Item>
-              </Col>
-              <Col xs={24} md={8}>
-                <Form.Item name="pan" label="PAN Number" rules={[{ required: true }]}>
-                  <Input />
-                </Form.Item>
-              </Col>
-              <Col xs={24} md={8}>
-                <Form.Item name="website" label="Website">
-                  <Input />
-                </Form.Item>
-              </Col>
-              <Col xs={24} md={12}>
-                <Form.Item name="email" label="Official Email" rules={[{ required: true, type: 'email' }]}>
-                  <Input />
-                </Form.Item>
-              </Col>
-              <Col xs={24} md={12}>
-                <Form.Item name="phone" label="Phone" rules={[{ required: true }]}>
-                  <Input />
-                </Form.Item>
-              </Col>
-              <Col xs={24}>
-                <Form.Item name="address" label="Registered Address" rules={[{ required: true }]}>
-                  <Input />
-                </Form.Item>
-              </Col>
-              <Col xs={24} md={8}>
-                <Form.Item name="city" label="City"><Input /></Form.Item>
-              </Col>
-              <Col xs={24} md={8}>
-                <Form.Item name="state" label="State"><Input /></Form.Item>
-              </Col>
-              <Col xs={24} md={8}>
-                <Form.Item name="pincode" label="Pincode"><Input /></Form.Item>
-              </Col>
-            </Row>
-            <Button type="primary" htmlType="submit" icon={<Save size={15} />}>
-              Save Company Profile
-            </Button>
-          </Form>
+          <Spin spinning={companyLoading}>
+            <Form
+              form={companyForm}
+              layout="vertical"
+              onFinish={async (vals: CompanyProfileData) => {
+                setCompanySaving(true);
+                try {
+                  const saved = await companyProfileService.upsert(vals);
+                  companyForm.setFieldsValue({
+                    ...saved,
+                    website: saved?.website ?? '',
+                    city: saved?.city ?? '',
+                    state: saved?.state ?? '',
+                    pincode: saved?.pincode ?? '',
+                  });
+                  message.success('Company profile saved');
+                } catch (err: unknown) {
+                  const msg =
+                    (err as { response?: { data?: { message?: string | string[] } }; message?: string })?.response
+                      ?.data?.message ||
+                    (err as { message?: string })?.message ||
+                    'Failed to save company profile';
+                  message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+                } finally {
+                  setCompanySaving(false);
+                }
+              }}
+            >
+              <Row gutter={16}>
+                <Col xs={24} md={12}>
+                  <Form.Item name="companyName" label="Company Name" rules={[{ required: true }]}>
+                    <Input />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={12}>
+                  <Form.Item name="legalName" label="Legal Entity Name" rules={[{ required: true }]}>
+                    <Input />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={8}>
+                  <Form.Item name="gstin" label="GSTIN" rules={[{ required: true }]}>
+                    <Input />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={8}>
+                  <Form.Item name="pan" label="PAN Number" rules={[{ required: true }]}>
+                    <Input />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={8}>
+                  <Form.Item name="website" label="Website">
+                    <Input />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={12}>
+                  <Form.Item name="email" label="Official Email" rules={[{ required: true, type: 'email' }]}>
+                    <Input />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={12}>
+                  <Form.Item name="phone" label="Phone" rules={[{ required: true }]}>
+                    <Input />
+                  </Form.Item>
+                </Col>
+                <Col xs={24}>
+                  <Form.Item name="address" label="Registered Address" rules={[{ required: true }]}>
+                    <Input />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} md={8}>
+                  <Form.Item name="city" label="City"><Input /></Form.Item>
+                </Col>
+                <Col xs={24} md={8}>
+                  <Form.Item name="state" label="State"><Input /></Form.Item>
+                </Col>
+                <Col xs={24} md={8}>
+                  <Form.Item name="pincode" label="Pincode"><Input /></Form.Item>
+                </Col>
+              </Row>
+              <Button type="primary" htmlType="submit" loading={companySaving} icon={<Save size={15} />}>
+                Save Company Profile
+              </Button>
+            </Form>
+          </Spin>
         </Card>
       )}
 
@@ -450,7 +695,7 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
 
       {section === 'users' && (
         <Card variant='borderless' className="reports-panel-card" title="ERP User Accounts">
-          <Table rowKey="id" columns={userCols} dataSource={users} pagination={{ pageSize: 8 }} />
+          <Table rowKey="id" loading={usersLoading} columns={userCols} dataSource={users} pagination={{ pageSize: 8 }} />
         </Card>
       )}
 
@@ -493,70 +738,137 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
 
       {section === 'tax' && (
         <Card variant='borderless' className="reports-panel-card" title="GST & Statutory Configuration">
-          <Form
-            form={taxForm}
-            layout="vertical"
-            initialValues={taxDefaults}
-            onFinish={(vals) => {
-              safeStorage.setItem('tech_erp_tax_settings_v1', vals);
-              message.success('Tax & statutory settings saved');
-            }}
-          >
-            <Row gutter={16}>
-              <Col xs={24} md={8}><Form.Item name="gstRate" label="Default GST (%)"><InputNumber style={{ width: '100%' }} min={0} max={28} /></Form.Item></Col>
-              <Col xs={24} md={8}><Form.Item name="pfRate" label="Employer PF (%)"><InputNumber style={{ width: '100%' }} min={0} max={20} /></Form.Item></Col>
-              <Col xs={24} md={8}><Form.Item name="esiThreshold" label="ESI Gross Threshold (INR)"><InputNumber style={{ width: '100%' }} min={0} /></Form.Item></Col>
-              <Col xs={24} md={8}><Form.Item name="ptDefault" label="Professional Tax (INR/mo)"><InputNumber style={{ width: '100%' }} min={0} /></Form.Item></Col>
-              <Col xs={24} md={8}><Form.Item name="tdsRate" label="Default TDS (%)"><InputNumber style={{ width: '100%' }} min={0} max={30} /></Form.Item></Col>
-            </Row>
-            <Button type="primary" htmlType="submit" icon={<Save size={15} />}>Save Tax Settings</Button>
-          </Form>
+          <Spin spinning={taxLoading}>
+            <Form
+              form={taxForm}
+              layout="vertical"
+              onFinish={async (vals: TaxSettingsData) => {
+                setTaxSaving(true);
+                try {
+                  const saved = await taxSettingsService.upsert({
+                    gstRate: Number(vals.gstRate),
+                    pfRate: Number(vals.pfRate),
+                    esiThreshold: Number(vals.esiThreshold),
+                    ptDefault: Number(vals.ptDefault),
+                    tdsRate: Number(vals.tdsRate),
+                  });
+                  taxForm.setFieldsValue(saved);
+                  message.success('Tax & statutory settings saved');
+                } catch (err: unknown) {
+                  message.error((err as { message?: string })?.message || 'Failed to save tax settings');
+                } finally {
+                  setTaxSaving(false);
+                }
+              }}
+            >
+              <Row gutter={16}>
+                <Col xs={24} md={8}><Form.Item name="gstRate" label="Default GST (%)" rules={[{ required: true }]}><InputNumber style={{ width: '100%' }} min={0} max={40} /></Form.Item></Col>
+                <Col xs={24} md={8}><Form.Item name="pfRate" label="Employer PF (%)" rules={[{ required: true }]}><InputNumber style={{ width: '100%' }} min={0} max={20} /></Form.Item></Col>
+                <Col xs={24} md={8}><Form.Item name="esiThreshold" label="ESI Gross Threshold (INR)" rules={[{ required: true }]}><InputNumber style={{ width: '100%' }} min={0} /></Form.Item></Col>
+                <Col xs={24} md={8}><Form.Item name="ptDefault" label="Professional Tax (INR/mo)" rules={[{ required: true }]}><InputNumber style={{ width: '100%' }} min={0} /></Form.Item></Col>
+                <Col xs={24} md={8}><Form.Item name="tdsRate" label="Default TDS (%)" rules={[{ required: true }]}><InputNumber style={{ width: '100%' }} min={0} max={30} /></Form.Item></Col>
+              </Row>
+              <Button type="primary" htmlType="submit" loading={taxSaving} icon={<Save size={15} />}>Save Tax Settings</Button>
+            </Form>
+          </Spin>
         </Card>
       )}
 
       {section === 'payments' && (
         <Card variant='borderless' className="reports-panel-card" title="Corporate Bank & Payment Settings">
-          <Form
-            form={paymentForm}
-            layout="vertical"
-            initialValues={paymentDefaults}
-            onFinish={(vals) => {
-              safeStorage.setItem('tech_erp_payment_settings_v1', vals);
-              message.success('Payment settings saved');
-            }}
-          >
-            <Row gutter={16}>
-              <Col xs={24} md={12}><Form.Item name="bankName" label="Bank Name" rules={[{ required: true }]}><Input /></Form.Item></Col>
-              <Col xs={24} md={12}><Form.Item name="accountName" label="Account Holder Name" rules={[{ required: true }]}><Input /></Form.Item></Col>
-              <Col xs={24} md={8}><Form.Item name="accountNumber" label="Account Number" rules={[{ required: true }]}><Input /></Form.Item></Col>
-              <Col xs={24} md={8}><Form.Item name="ifsc" label="IFSC Code" rules={[{ required: true }]}><Input /></Form.Item></Col>
-              <Col xs={24} md={8}><Form.Item name="upiId" label="Corporate UPI ID"><Input /></Form.Item></Col>
-              <Col xs={24} md={8}><Form.Item name="paymentTermsDays" label="Default Payment Terms (Days)"><InputNumber style={{ width: '100%' }} min={0} /></Form.Item></Col>
-            </Row>
-            <Button type="primary" htmlType="submit" icon={<Save size={15} />}>Save Payment Settings</Button>
-          </Form>
+          <Spin spinning={paymentLoading}>
+            <Form
+              form={paymentForm}
+              layout="vertical"
+              onFinish={async (vals: PaymentSettingsData) => {
+                setPaymentSaving(true);
+                try {
+                  const saved = await paymentSettingsService.upsert({
+                    bankName: vals.bankName,
+                    accountName: vals.accountName,
+                    accountNumber: vals.accountNumber || '',
+                    ifsc: vals.ifsc,
+                    upiId: vals.upiId || '',
+                    paymentTermsDays: Number(vals.paymentTermsDays ?? 30),
+                  });
+                  setHasSavedPayment(true);
+                  paymentForm.setFieldsValue(saved);
+                  message.success('Payment settings saved');
+                } catch (err: unknown) {
+                  message.error((err as { message?: string })?.message || 'Failed to save payment settings');
+                } finally {
+                  setPaymentSaving(false);
+                }
+              }}
+            >
+              <Row gutter={16}>
+                <Col xs={24} md={12}><Form.Item name="bankName" label="Bank Name" rules={[{ required: true }]}><Input /></Form.Item></Col>
+                <Col xs={24} md={12}><Form.Item name="accountName" label="Account Holder Name" rules={[{ required: true }]}><Input /></Form.Item></Col>
+                <Col xs={24} md={8}><Form.Item name="accountNumber" label="Account Number" rules={hasSavedPayment ? [] : [{ required: true }]}><Input /></Form.Item></Col>
+                <Col xs={24} md={8}><Form.Item name="ifsc" label="IFSC Code" rules={[{ required: true }]}><Input /></Form.Item></Col>
+                <Col xs={24} md={8}><Form.Item name="upiId" label="Corporate UPI ID"><Input /></Form.Item></Col>
+                <Col xs={24} md={8}><Form.Item name="paymentTermsDays" label="Default Payment Terms (Days)" rules={[{ required: true }]}><InputNumber style={{ width: '100%' }} min={0} precision={0} /></Form.Item></Col>
+              </Row>
+              <Button type="primary" htmlType="submit" loading={paymentSaving} icon={<Save size={15} />}>Save Payment Settings</Button>
+            </Form>
+          </Spin>
         </Card>
       )}
 
       {section === 'notifications' && (
         <Card variant='borderless' className="reports-panel-card" title="Notification Preferences">
-          <Form
-            form={notifForm}
-            layout="horizontal"
-            labelCol={{ span: 8 }}
-            initialValues={notifDefaults}
-            onFinish={(vals) => {
-              safeStorage.setItem('tech_erp_notif_settings_v1', vals);
-              message.success('Notification preferences saved');
-            }}
-          >
-            <Form.Item name="emailAlerts" label="Email Notifications" valuePropName="checked"><Switch /></Form.Item>
-            <Form.Item name="inAppAlerts" label="In-App Bell Alerts" valuePropName="checked"><Switch /></Form.Item>
-            <Form.Item name="overduePayments" label="Overdue Payment Reminders" valuePropName="checked"><Switch /></Form.Item>
-            <Form.Item name="leaveApprovals" label="Leave & Attendance Approvals" valuePropName="checked"><Switch /></Form.Item>
-            <Form.Item name="contractRenewals" label="Contract Renewal Alerts" valuePropName="checked"><Switch /></Form.Item>
-            <Button type="primary" htmlType="submit" icon={<Save size={15} />}>Save Preferences</Button>
-          </Form>
+          <Spin spinning={notifLoading}>
+            <Form
+              form={notifForm}
+              layout="vertical"
+              onFinish={async (vals: NotificationSettingsData) => {
+                setNotifSaving(true);
+                try {
+                  const saved = await notificationSettingsService.upsert({
+                    emailAlerts: Boolean(vals.emailAlerts),
+                    inAppAlerts: Boolean(vals.inAppAlerts),
+                    overduePayments: Boolean(vals.overduePayments),
+                    leaveApprovals: Boolean(vals.leaveApprovals),
+                    contractRenewals: Boolean(vals.contractRenewals),
+                  });
+                  notifForm.setFieldsValue(saved);
+                  message.success('Notification preferences saved');
+                } catch (err: unknown) {
+                  message.error((err as { message?: string })?.message || 'Failed to save notification preferences');
+                } finally {
+                  setNotifSaving(false);
+                }
+              }}
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 520, marginBottom: 20 }}>
+                {[
+                  { name: 'emailAlerts', label: 'Email Notifications' },
+                  { name: 'inAppAlerts', label: 'In-App Bell Alerts' },
+                  { name: 'overduePayments', label: 'Overdue Payment Reminders' },
+                  { name: 'leaveApprovals', label: 'Leave & Attendance Approvals' },
+                  { name: 'contractRenewals', label: 'Contract Renewal Alerts' },
+                ].map((item) => (
+                  <div
+                    key={item.name}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 16,
+                      padding: '8px 0',
+                      borderBottom: '1px solid #f1f5f9',
+                    }}
+                  >
+                    <Text style={{ flex: 1, whiteSpace: 'normal', wordBreak: 'break-word' }}>{item.label}</Text>
+                    <Form.Item name={item.name} valuePropName="checked" style={{ marginBottom: 0 }}>
+                      <Switch />
+                    </Form.Item>
+                  </div>
+                ))}
+              </div>
+              <Button type="primary" htmlType="submit" loading={notifSaving} icon={<Save size={15} />}>Save Preferences</Button>
+            </Form>
+          </Spin>
         </Card>
       )}
 
@@ -571,17 +883,33 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
               prefix={<Search size={14} />}
               placeholder="Filter logs..."
               value={auditSearch}
-              onChange={(e) => setAuditSearch(e.target.value)}
+              onChange={(e) => {
+                setAuditPage(1);
+                setAuditSearch(e.target.value);
+              }}
               style={{ width: 240 }}
             />
           }
         >
           <Table
             rowKey="id"
-            dataSource={filteredAudit}
-            pagination={{ pageSize: 8 }}
+            loading={auditLoading}
+            dataSource={auditLogs}
+            locale={{ emptyText: 'No audit logs recorded yet' }}
+            pagination={{
+              current: auditPage,
+              pageSize: 8,
+              total: auditTotal,
+              onChange: (page) => setAuditPage(page),
+            }}
             columns={[
-              { title: 'Timestamp', dataIndex: 'timestamp', key: 'timestamp', width: 170 },
+              {
+                title: 'Timestamp',
+                dataIndex: 'timestamp',
+                key: 'timestamp',
+                width: 180,
+                render: (ts: string) => new Date(ts).toLocaleString(),
+              },
               { title: 'User', dataIndex: 'user', key: 'user' },
               { title: 'Module', dataIndex: 'module', key: 'module', render: (m: string) => <Tag color="blue">{m}</Tag> },
               { title: 'Action', dataIndex: 'action', key: 'action' },
@@ -607,23 +935,84 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
         </Form>
       </Modal>
 
-      <Modal open={userModalOpen} title="Add User" onCancel={() => setUserModalOpen(false)} onOk={handleAddUser} destroyOnHidden>
-        <Form form={userForm} layout="vertical" initialValues={{ status: 'Active', role: 'Employee', branch: 'Bengaluru HQ' }}>
-          <Form.Item name="name" label="Full Name" rules={[{ required: true }]}><Input /></Form.Item>
-          <Form.Item name="email" label="Email" rules={[{ required: true, type: 'email' }]}><Input /></Form.Item>
+      <Modal
+        open={userModalOpen}
+        title={editingUser ? `Edit User: ${editingUser.name}` : 'Add User'}
+        confirmLoading={userSaving}
+        onCancel={() => {
+          setUserModalOpen(false);
+          setEditingUser(null);
+          userForm.resetFields();
+        }}
+        onOk={handleAddUser}
+        destroyOnHidden
+      >
+        <Form form={userForm} layout="vertical" initialValues={{ status: 'Active' }}>
+          <Form.Item name="name" label="Full Name" rules={[{ required: true }]}>
+            <Input />
+          </Form.Item>
+          <Form.Item name="email" label="Email" rules={[{ required: true, type: 'email' }]}>
+            <Input />
+          </Form.Item>
+          {!editingUser && (
+            <Form.Item
+              name="password"
+              label="Password"
+              rules={[
+                { required: true, message: 'Password is required' },
+                { min: 8, message: 'Password must be at least 8 characters' },
+              ]}
+            >
+              <Input.Password />
+            </Form.Item>
+          )}
           <Row gutter={12}>
             <Col span={12}>
-              <Form.Item name="role" label="Role">
-                <Select options={['Super Admin', 'Admin', 'HR Manager', 'Project Manager', 'Finance', 'Employee'].map((r) => ({ value: r, label: r }))} />
+              <Form.Item name="roleId" label="Role" rules={[{ required: true, message: 'Role is required' }]}>
+                <Select
+                  placeholder="Select role"
+                  options={availableRoles.map((r) => ({ value: r.id, label: r.name }))}
+                />
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item name="branch" label="Branch">
-                <Select options={branches.map((b) => ({ value: b.name, label: b.name }))} />
+              <Form.Item name="branchId" label="Branch">
+                <Select
+                  allowClear
+                  placeholder="Select branch"
+                  options={availableBranches.map((b) => ({ value: b.id, label: b.name }))}
+                />
               </Form.Item>
             </Col>
           </Row>
-          <Form.Item name="status" label="Status"><Select options={[{ value: 'Active', label: 'Active' }, { value: 'Suspended', label: 'Suspended' }]} /></Form.Item>
+          <Form.Item name="status" label="Status">
+            <Select options={[{ value: 'Active', label: 'Active' }, { value: 'Suspended', label: 'Suspended' }]} />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        open={Boolean(resetPwUser)}
+        title={resetPwUser ? `Reset Password: ${resetPwUser.name}` : 'Reset Password'}
+        confirmLoading={userSaving}
+        onCancel={() => {
+          setResetPwUser(null);
+          resetPwForm.resetFields();
+        }}
+        onOk={handleResetPassword}
+        destroyOnHidden
+      >
+        <Form form={resetPwForm} layout="vertical">
+          <Form.Item
+            name="newPassword"
+            label="New Password"
+            rules={[
+              { required: true, message: 'New password is required' },
+              { min: 8, message: 'Password must be at least 8 characters' },
+            ]}
+          >
+            <Input.Password />
+          </Form.Item>
         </Form>
       </Modal>
     </div>

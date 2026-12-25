@@ -219,7 +219,7 @@ export const AdminMonitoringPanel: React.FC = () => {
         ]}
       />
 
-      <Drawer open={Boolean(detailRecord)} title="Activity Record Details" width={460} onClose={() => setDetailRecord(null)}>
+      <Drawer open={Boolean(detailRecord)} title="Activity Record Details" size={460} onClose={() => setDetailRecord(null)}>
         {detailRecord && (
           <Descriptions bordered column={1} size="small">
             {Object.entries(detailRecord).map(([k, v]) => (

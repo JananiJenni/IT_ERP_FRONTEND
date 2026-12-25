@@ -4,6 +4,7 @@ import { Plus, Search, Eye, Edit, Trash2 } from 'lucide-react';
 import dayjs from 'dayjs';
 import { clientStore, THEME, type ClientItem, type PaymentStatus, type ProjectItem, type ProjectStatus } from './clientStore';
 import { projectService, type BackendProject } from '../../services/projectService';
+import { employeeService } from '../../services/employeeService';
 import { clientService } from '../../services/clientService';
 
 const { Title, Text } = Typography;
@@ -28,6 +29,7 @@ export const ClientProjectsPage: React.FC = () => {
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [projectUuidMap, setProjectUuidMap] = useState<Record<string, string>>({});
   const [clients, setClients] = useState<ClientItem[]>([]);
+  const [managers, setManagers] = useState<Array<{ userId: string; name: string }>>([]);
   const [searchText, setSearchText] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [paymentFilter, setPaymentFilter] = useState<string>('ALL');
@@ -36,8 +38,9 @@ export const ClientProjectsPage: React.FC = () => {
   const [viewingProject, setViewingProject] = useState<ProjectItem | null>(null);
   const [form] = Form.useForm();
 
-  const mapBackendProject = (p: BackendProject): ProjectItem => ({
+  const mapBackendProject = (p: BackendProject): ProjectItem & { enquiryCode?: string; managerId?: string } => ({
     projectId: p.code || p.id,
+    enquiryCode: (p as unknown as { sourceEnquiry?: { code?: string | null } | null }).sourceEnquiry?.code || '—',
     projectName: p.name,
     clientId: p.clientId || '',
     clientName: p.client?.name || '',
@@ -48,6 +51,7 @@ export const ClientProjectsPage: React.FC = () => {
     projectManager: p.manager
       ? `${p.manager.firstName} ${p.manager.lastName}`.trim()
       : '',
+    managerId: p.managerId || undefined,
     priority: (p.priority as ProjectItem['priority']) || 'Medium',
     projectStatus: (p.status as ProjectStatus) || 'Not Started',
     paymentStatus: 'Pending',
@@ -93,6 +97,15 @@ export const ClientProjectsPage: React.FC = () => {
         })),
       );
     }).catch(() => {});
+    void employeeService.getAll({ limit: 100, status: 'Active' }).then((res) => {
+      const list = (res.items || [])
+        .filter((e: { userId?: string | null }) => Boolean(e.userId))
+        .map((e: { userId?: string | null; firstName: string; lastName: string; employeeCode?: string | null }) => ({
+          userId: e.userId!,
+          name: `${e.firstName} ${e.lastName}`.trim() || e.employeeCode || 'Employee',
+        }));
+      setManagers(list);
+    }).catch(() => {});
   }, []);
 
   const persist = (next: ProjectItem[]) => {
@@ -136,6 +149,7 @@ export const ClientProjectsPage: React.FC = () => {
       const payload = {
         name: values.projectName,
         clientId: values.clientId,
+        managerId: values.managerId || undefined,
         description: values.description,
         projectValue: values.projectValue !== undefined ? Number(values.projectValue) : undefined,
         startDate: values.startDate ? values.startDate.format('YYYY-MM-DD') : undefined,
@@ -212,6 +226,7 @@ export const ClientProjectsPage: React.FC = () => {
           pagination={{ pageSize: 10, showSizeChanger: true }}
           columns={[
             { title: 'Project ID', dataIndex: 'projectId', key: 'projectId' },
+            { title: 'Enquiry No', dataIndex: 'enquiryCode', key: 'enquiryCode', render: (v: string) => <Tag color="purple">{v || '—'}</Tag> },
             { title: 'Project Name', dataIndex: 'projectName', key: 'projectName' },
             { title: 'Client Name', dataIndex: 'clientName', key: 'clientName' },
             {
@@ -344,7 +359,15 @@ export const ClientProjectsPage: React.FC = () => {
               </Form.Item>
             </Col>
             <Col span={8}>
-              <Form.Item name="projectManager" label="Project Manager"><Input /></Form.Item>
+              <Form.Item name="managerId" label="Project Manager">
+                <Select
+                  allowClear
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="Select manager"
+                  options={managers.map((m) => ({ value: m.userId, label: m.name }))}
+                />
+              </Form.Item>
             </Col>
             <Col span={8}>
               <Form.Item name="priority" label="Priority">
@@ -392,7 +415,7 @@ export const ClientProjectsPage: React.FC = () => {
         width={520}
       >
         {viewingProject && (
-          <Space direction="vertical" style={{ width: '100%' }}>
+          <Space orientation="vertical" style={{ width: '100%' }}>
             <Text><strong>Project ID:</strong> {viewingProject.projectId}</Text>
             <Text><strong>Client:</strong> {viewingProject.clientName}</Text>
             <Text><strong>Budget:</strong> ₹{(viewingProject.projectValue || 0).toLocaleString('en-IN')}</Text>

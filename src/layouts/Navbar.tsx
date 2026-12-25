@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { apiClient } from '../services/apiClient';
 import {
   Dropdown,
@@ -7,7 +7,6 @@ import {
   Input,
   Select,
   Tooltip,
-  AutoComplete,
 } from 'antd';
 import {
   MenuFoldOutlined,
@@ -40,7 +39,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ERP_PACKAGES } from '../config/erpPackageConfig';
 import type { ErpPackageId } from '../config/erpPackageConfig';
-import { SIDEBAR_MENU_GROUPS } from '../config/menuConfig';
+import { getAuthorizedSearchItems, type SearchableNavItem } from '../config/navigation';
 
 interface NavbarProps {
   collapsed: boolean;
@@ -48,49 +47,58 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) => {
-  const { user, selectedCompany, companies, selectCompany, updateCompanyPackage, logout, isSuperAdmin } = useAuth();
+  const { user, selectedCompany, companies, selectCompany, updateCompanyPackage, logout, isSuperAdmin, allowedModules } = useAuth() as any;
   const navigate = useNavigate();
   const [searchText, setSearchText] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [activeSearchIndex, setActiveSearchIndex] = useState(0);
+  const [navVersion, setNavVersion] = useState(0);
+  const searchContainerRef = useRef<HTMLDivElement | null>(null);
 
-  const searchableItems = useMemo(() => {
-    const list: { label: string; path: string; group: string }[] = [];
-    SIDEBAR_MENU_GROUPS.forEach(grp => {
-      if (grp.children) {
-        grp.children.forEach(c => {
-          if (c.path) {
-            list.push({ label: c.label, path: c.path, group: grp.label });
-          }
-          if (c.children) {
-            c.children.forEach(sub => {
-              if (sub.path) {
-                list.push({ label: sub.label, path: sub.path, group: `${grp.label} > ${c.label}` });
-              }
-            });
-          }
-        });
-      } else if (grp.path) {
-        list.push({ label: grp.label, path: grp.path, group: grp.label });
-      }
-    });
-    return list;
+  useEffect(() => {
+    const fn = () => setNavVersion((v) => v + 1);
+    window.addEventListener('erp-role-changed', fn);
+    return () => window.removeEventListener('erp-role-changed', fn);
   }, []);
 
-  const searchOptions = useMemo(() => {
-    if (!searchText.trim()) return [];
-    const q = searchText.toLowerCase();
+  useEffect(() => {
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        searchContainerRef.current &&
+        !searchContainerRef.current.contains(event.target as Node)
+      ) {
+        setSearchOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
+
+  const searchableItems = useMemo<SearchableNavItem[]>(() => {
+    return getAuthorizedSearchItems(user?.role, allowedModules);
+  }, [user?.role, allowedModules, navVersion]);
+
+  const searchResults = useMemo(() => {
+    const q = searchText.trim().toLowerCase();
+    if (!q) return [];
     return searchableItems
-      .filter((item: { label: string; path: string; group: string }) => item.label.toLowerCase().includes(q) || item.group.toLowerCase().includes(q))
-      .slice(0, 8)
-      .map((item: { label: string; path: string; group: string }) => ({
-        value: item.path,
-        label: (
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '4px 0' }}>
-            <span style={{ fontWeight: 600, color: '#181433' }}>{item.label}</span>
-            <span style={{ fontSize: 11, color: '#8F8BA8' }}>{item.group}</span>
-          </div>
-        ),
-      }));
+      .filter(
+        (item) =>
+          item.label.toLowerCase().includes(q) ||
+          item.parentModule.toLowerCase().includes(q),
+      )
+      .slice(0, 10);
   }, [searchText, searchableItems]);
+
+  useEffect(() => {
+    setActiveSearchIndex(0);
+  }, [searchText]);
+
+  const handleSelectSearchItem = (item: SearchableNavItem) => {
+    navigate(item.path);
+    setSearchText('');
+    setSearchOpen(false);
+  };
 
   const currentPkg: ErpPackageId = (selectedCompany?.packageType as ErpPackageId) || 'COMPLETE';
   const pkgMeta = ERP_PACKAGES[currentPkg] || ERP_PACKAGES.COMPLETE;
@@ -404,10 +412,10 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
     {
       key: 'profile',
       icon: <UserOutlined />,
-      label: (localStorage.getItem('erp_it_active_role') || user?.role || '').toLowerCase() === 'employee' ? 'My Profile' : 'Admin Profile',
+      label: (user?.role || '').toLowerCase() === 'employee' ? 'My Profile' : 'Admin Profile',
       onClick: () =>
         navigate(
-          (localStorage.getItem('erp_it_active_role') || user?.role || '').toLowerCase() === 'employee'
+          (user?.role || '').toLowerCase() === 'employee'
             ? '/app/employee/profile'
             : '/app/profile',
         ),
@@ -528,51 +536,128 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
       {/* 2. Right Interactive Controls: Premium Rounded Pill Theme */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0 }}>
         {/* Search Bar: Clean Rounded Pill */}
-        <div style={{ position: 'relative' }}>
-          <AutoComplete
-            options={searchOptions}
+        <div ref={searchContainerRef} style={{ position: 'relative', width: 320 }}>
+          <Input
+            prefix={<SearchOutlined style={{ color: '#2f5bea', fontSize: 14, marginRight: 6 }} />}
+            placeholder="Search features, modules..."
+            allowClear
             value={searchText}
-            onChange={(val) => setSearchText(val)}
-            onSelect={(path: string) => {
-              navigate(path);
-              setSearchText('');
+            onChange={(e) => {
+              setSearchText(e.target.value);
+              setSearchOpen(true);
             }}
-            popupMatchSelectWidth={340}
-            style={{ width: 320 }}
-          >
-            <Input
-              prefix={<SearchOutlined style={{ color: '#2f5bea', fontSize: 14, marginRight: 6 }} />}
-              placeholder="Search features, modules..."
-              allowClear
-              onPressEnter={() => {
-                if (searchOptions.length > 0) {
-                  navigate(searchOptions[0].value);
-                  setSearchText('');
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                setSearchOpen(false);
+                return;
+              }
+              if (!searchOpen && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                if (searchResults.length > 0) setSearchOpen(true);
+                return;
+              }
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                if (searchResults.length > 0) {
+                  setActiveSearchIndex((prev) => (prev + 1) % searchResults.length);
                 }
-              }}
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (searchResults.length > 0) {
+                  setActiveSearchIndex((prev) => (prev - 1 + searchResults.length) % searchResults.length);
+                }
+              } else if (e.key === 'Enter') {
+                if (searchResults.length > 0) {
+                  e.preventDefault();
+                  const target = searchResults[activeSearchIndex] ?? searchResults[0];
+                  handleSelectSearchItem(target);
+                }
+              }
+            }}
+            style={{
+              width: '100%',
+              borderRadius: 20,
+              backgroundColor: '#FFFFFF',
+              height: 38,
+              border: '1px solid #E2D9F3',
+              fontSize: 12,
+              fontWeight: 500,
+              paddingLeft: 14,
+              color: '#1E1035',
+              boxShadow: '0 2px 10px rgba(84, 33, 168, 0.05)',
+              transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+            }}
+            onFocus={(e) => {
+              if (searchText.trim()) setSearchOpen(true);
+              e.currentTarget.style.borderColor = '#2f5bea';
+              e.currentTarget.style.boxShadow = '0 0 0 3px rgba(117, 68, 214, 0.12)';
+            }}
+            onBlur={(e) => {
+              e.currentTarget.style.borderColor = '#E2D9F3';
+              e.currentTarget.style.boxShadow = '0 2px 10px rgba(84, 33, 168, 0.05)';
+            }}
+          />
+          {searchOpen && searchText.trim().length > 0 && (
+            <div
               style={{
-                width: '100%',
-                borderRadius: 20,
+                position: 'absolute',
+                top: 44,
+                left: 0,
+                width: 360,
+                maxHeight: 340,
+                overflowY: 'auto',
                 backgroundColor: '#FFFFFF',
-                height: 38,
+                borderRadius: 12,
                 border: '1px solid #E2D9F3',
-                fontSize: 12,
-                fontWeight: 500,
-                paddingLeft: 14,
-                color: '#1E1035',
-                boxShadow: '0 2px 10px rgba(84, 33, 168, 0.05)',
-                transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+                boxShadow: '0 12px 32px rgba(25, 21, 59, 0.14)',
+                zIndex: 1200,
+                padding: 6,
               }}
-              onFocus={(e) => {
-                e.currentTarget.style.borderColor = '#2f5bea';
-                e.currentTarget.style.boxShadow = '0 0 0 3px rgba(117, 68, 214, 0.12)';
-              }}
-              onBlur={(e) => {
-                e.currentTarget.style.borderColor = '#E2D9F3';
-                e.currentTarget.style.boxShadow = '0 2px 10px rgba(84, 33, 168, 0.05)';
-              }}
-            />
-          </AutoComplete>
+            >
+              {searchResults.length > 0 ? (
+                searchResults.map((item, idx) => {
+                  const isActive = idx === activeSearchIndex;
+                  return (
+                    <div
+                      key={item.key}
+                      onMouseDown={(ev) => {
+                        ev.preventDefault();
+                        handleSelectSearchItem(item);
+                      }}
+                      onMouseEnter={() => setActiveSearchIndex(idx)}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 12,
+                        padding: '8px 10px',
+                        borderRadius: 8,
+                        cursor: 'pointer',
+                        backgroundColor: isActive ? '#F3EEFF' : 'transparent',
+                      }}
+                    >
+                      <span style={{ fontWeight: 600, fontSize: 13, color: '#181433' }}>
+                        {item.label}
+                      </span>
+                      <span style={{ fontSize: 11, color: '#8F8BA8', textAlign: 'right' }}>
+                        {item.parentModule}
+                      </span>
+                    </div>
+                  );
+                })
+              ) : (
+                <div
+                  style={{
+                    padding: '12px 10px',
+                    textAlign: 'center',
+                    fontSize: 12.5,
+                    color: '#8F8BA8',
+                  }}
+                >
+                  No results found
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Business Type & ERP Mode Switcher (Retail, Wholesale, IT Sales, Manufacturing, Complete) */}

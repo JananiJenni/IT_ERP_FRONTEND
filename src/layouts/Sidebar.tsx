@@ -55,7 +55,7 @@ import {
   UserPlus,
   Contact2,
 } from 'lucide-react';
-import { getFilteredNavigation } from '../config/navigation';
+import { getAuthorizedNavigation } from '../config/navigation';
 import { ERP_PACKAGES } from '../config/erpPackageConfig';
 import { useAuth } from '../context/AuthContext';
 import type { ErpPackageId } from '../config/erpPackageConfig';
@@ -150,44 +150,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }, []);
 
   const menuGroups = React.useMemo(() => {
-    const groups = getFilteredNavigation(user?.role);
-    const roleUpper = String(user?.role || '').toUpperCase();
-    if (
-      !allowedModules ||
-      allowedModules.length === 0 ||
-      roleUpper === 'SUPER_ADMIN' ||
-      roleUpper === 'ADMIN'
-    ) {
-      return groups;
-    }
-
-    const segmentModuleMap: Record<string, string[]> = {
-      sales: ['sales', 'crm', 'enquiry', 'quotation', 'orders'],
-      products: ['products'],
-      inventory: ['inventory', 'stock'],
-      purchases: ['purchase', 'suppliers'],
-      finance: ['finance', 'sales-finance', 'payments'],
-      hr: ['hr', 'employees', 'attendance', 'leave', 'payroll'],
-      customers: ['customers'],
-      reports: ['reports'],
-    };
-
-    const isItemAllowed = (item: any): boolean => {
-      if (!item.path) return true;
-      const seg = String(item.path).split('/')[2] || '';
-      if (!seg || seg === 'dashboard') return true;
-      const required = segmentModuleMap[seg];
-      if (!required) return true;
-      return required.some((m) => allowedModules.includes(m));
-    };
-
-    return groups
-      .map((g) => {
-        if (!g.children) return g;
-        const filteredChildren = g.children.filter(isItemAllowed);
-        return { ...g, children: filteredChildren };
-      })
-      .filter((g) => (g.children ? g.children.length > 0 : isItemAllowed(g)));
+    return getAuthorizedNavigation(user?.role, allowedModules);
   }, [packageType, user?.role, navVersion, allowedModules]);
   const pkgMeta = ERP_PACKAGES[packageType] || ERP_PACKAGES.COMPLETE;
 

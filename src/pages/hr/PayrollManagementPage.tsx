@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   App,
   Card,
@@ -6,16 +6,16 @@ import {
   Dropdown,
   Table,
   Button,
-  Tag,
-  Space,
-  Typography,
-  Modal,
+  Card,
+  Col,
+  Empty,
   Form,
   Input,
-  Select,
-  Tabs,
+  InputNumber,
+  Modal,
   Row,
-  Col,
+  Select,
+  Space,
   Statistic,
   message,
   Tooltip,
@@ -53,7 +53,7 @@ import {
 import { PageHeader } from '../../components';
 import apiClient from '../../services/apiClient';
 
-const { Text, Title } = Typography;
+const { Text } = Typography;
 
 export interface PayrollItem {
   key: string;
@@ -80,130 +80,35 @@ export interface PayrollItem {
   submittedAt?: string;
 }
 
-const INITIAL_PAYROLL: PayrollItem[] = [
-  {
-    key: '1',
-    empId: 'EMP-001',
-    name: 'Janani',
-    department: 'Executive Management',
-    basicSalary: 70000,
-    hra: 30000,
-    allowances: 20000,
-    overtime: 0,
-    bonus: 0,
-    advanceDeduction: 0,
-    pfDeduction: 8400,
-    esiDeduction: 0,
-    taxDeduction: 12000,
-    otherDeductions: 0,
-    grossSalary: 120000,
-    totalDeductions: 20400,
-    netPayable: 99600,
-    status: 'Disbursed',
-    month: 'October 2026',
-    entryType: 'Automatic',
-  },
-  {
-    key: '2',
-    empId: 'EMP-002',
-    name: 'Suresh Kumar',
-    department: 'Service Contracts',
-    basicSalary: 50000,
-    hra: 20000,
-    allowances: 15000,
-    overtime: 2500,
-    bonus: 0,
-    advanceDeduction: 0,
-    pfDeduction: 6000,
-    esiDeduction: 0,
-    taxDeduction: 7500,
-    otherDeductions: 0,
-    grossSalary: 87500,
-    totalDeductions: 13500,
-    netPayable: 74000,
-    status: 'Disbursed',
-    month: 'October 2026',
-    entryType: 'Automatic',
-  },
-  {
-    key: '3',
-    empId: 'EMP-003',
-    name: 'Murugan K.',
-    department: 'Field Services',
-    basicSalary: 45000,
-    hra: 18000,
-    allowances: 12000,
-    overtime: 3000,
-    bonus: 0,
-    advanceDeduction: 5000,
-    pfDeduction: 5400,
-    esiDeduction: 650,
-    taxDeduction: 5000,
-    otherDeductions: 0,
-    grossSalary: 78000,
-    totalDeductions: 16050,
-    netPayable: 61950,
-    status: 'Disbursed',
-    month: 'October 2026',
-    entryType: 'Automatic',
-  },
-  {
-    key: '4',
-    empId: 'EMP-004',
-    name: 'Ananya Sharma',
-    department: 'Human Resources',
-    basicSalary: 35000,
-    hra: 15000,
-    allowances: 10000,
-    overtime: 0,
-    bonus: 5000,
-    advanceDeduction: 0,
-    pfDeduction: 4200,
-    esiDeduction: 0,
-    taxDeduction: 3500,
-    otherDeductions: 0,
-    grossSalary: 65000,
-    totalDeductions: 7700,
-    netPayable: 57300,
-    status: 'Pending Approval',
-    month: 'November 2026',
-    entryType: 'Automatic',
-  },
-  {
-    key: '5',
-    empId: 'EMP-005',
-    name: 'Dinesh V.',
-    department: 'Technical Dispatch',
-    basicSalary: 32000,
-    hra: 13000,
-    allowances: 10000,
-    overtime: 1500,
-    bonus: 0,
-    advanceDeduction: 0,
-    pfDeduction: 3840,
-    esiDeduction: 550,
-    taxDeduction: 2800,
-    otherDeductions: 0,
-    grossSalary: 56500,
-    totalDeductions: 7190,
-    netPayable: 49310,
-    status: 'Pending Approval',
-    month: 'November 2026',
-    entryType: 'Automatic',
-  },
-];
+const MANAGE_ROLES = new Set(['SUPER_ADMIN', 'ADMIN', 'HR_MANAGER', 'FINANCE']);
 
-const AVAILABLE_EMPLOYEES = [
-  { id: 'EMP-001', name: 'Janani', dept: 'Executive Management', defaultBasic: 70000, defaultHra: 30000, defaultAllowances: 20000 },
-  { id: 'EMP-002', name: 'Suresh Kumar', dept: 'Service Contracts', defaultBasic: 50000, defaultHra: 20000, defaultAllowances: 15000 },
-  { id: 'EMP-003', name: 'Murugan K.', dept: 'Field Services', defaultBasic: 45000, defaultHra: 18000, defaultAllowances: 12000 },
-  { id: 'EMP-004', name: 'Ananya Sharma', dept: 'Human Resources', defaultBasic: 35000, defaultHra: 15000, defaultAllowances: 10000 },
-  { id: 'EMP-005', name: 'Dinesh V.', dept: 'Technical Dispatch', defaultBasic: 32000, defaultHra: 13000, defaultAllowances: 10000 },
-  { id: 'EMP-006', name: 'Karthik Raja', dept: 'Accounts & Finance', defaultBasic: 42000, defaultHra: 16000, defaultAllowances: 12000 },
-  { id: 'EMP-007', name: 'Ramesh Sundaram', dept: 'Operations', defaultBasic: 38000, defaultHra: 15000, defaultAllowances: 10000 },
-];
+const EMPTY_SUMMARY: PayslipSummary = {
+  totalCount: 0,
+  paidCount: 0,
+  pendingCount: 0,
+  totalGross: 0,
+  totalDeductions: 0,
+  totalNet: 0,
+};
 
-const STORAGE_PAYROLL_KEY = 'erp_payroll_records_master_v1';
+const formatINR = (v: number) =>
+  new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 2,
+  }).format(v);
+
+const MONTH_OPTIONS = Array.from({ length: 12 }, (_, idx) => ({
+  value: idx + 1,
+  label: dayjs().month(idx).format('MMMM'),
+}));
+
+const statusColorMap: Record<string, string> = {
+  Generated: 'blue',
+  'Pending Approval': 'orange',
+  Processed: 'purple',
+  Paid: 'green',
+};
 
 export const PayrollManagementPage: React.FC = () => {
   const { message } = App.useApp();
@@ -316,10 +221,16 @@ export const PayrollManagementPage: React.FC = () => {
     }
   };
 
-  const handleConfirmRejectSalary = () => {
-    if (!rejectReason.trim()) {
-      message.error('Please enter a rejection reason.');
-      return;
+  useEffect(() => {
+    if (editing) {
+      editForm.setFieldsValue({
+        manualAllowance: editing.manualAllowance,
+        ptDeduction: editing.ptDeduction,
+        tdsDeduction: editing.tdsDeduction,
+        otherDeductions: editing.otherDeductions,
+        status: editing.status,
+        remarks: editing.remarks,
+      });
     }
     message.warning(`Rejected salary structure for ${rejectTarget.employeeName}`);
     setRejectTarget(null);
@@ -422,48 +333,25 @@ export const PayrollManagementPage: React.FC = () => {
     }
   };
 
-  // Open Manual Salary Entry Modal (Create or Edit)
-  const handleOpenManualEntry = (record?: PayrollItem) => {
-    if (record) {
-      setEditingRecord(record);
-      manualForm.setFieldsValue({
-        empId: record.empId,
-        month: record.month,
-        department: record.department,
-        basicSalary: record.basicSalary,
-        hra: record.hra,
-        allowances: record.allowances,
-        overtime: record.overtime || 0,
-        bonus: record.bonus || 0,
-        advanceDeduction: record.advanceDeduction || 0,
-        pfDeduction: record.pfDeduction,
-        esiDeduction: record.esiDeduction || 0,
-        taxDeduction: record.taxDeduction,
-        otherDeductions: record.otherDeductions || 0,
-        remarks: record.remarks || '',
+  const handleSaveEdit = async (values: any) => {
+    if (!editing) return;
+    setSaving(true);
+    try {
+      await payslipService.update(editing.id, {
+        manualAllowance: Number(values.manualAllowance ?? 0),
+        ptDeduction: Number(values.ptDeduction ?? 0),
+        tdsDeduction: Number(values.tdsDeduction ?? 0),
+        otherDeductions: Number(values.otherDeductions ?? 0),
+        status: values.status,
+        remarks: values.remarks,
       });
-      setCalcValues({
-        grossSalary: record.grossSalary,
-        totalDeductions: record.totalDeductions,
-        netPay: record.netPayable,
-      });
-    } else {
-      setEditingRecord(null);
-      manualForm.resetFields();
-      manualForm.setFieldsValue({
-        month: 'November 2026',
-        basicSalary: 0,
-        hra: 0,
-        allowances: 0,
-        overtime: 0,
-        bonus: 0,
-        advanceDeduction: 0,
-        pfDeduction: 0,
-        esiDeduction: 0,
-        taxDeduction: 0,
-        otherDeductions: 0,
-      });
-      setCalcValues({ grossSalary: 0, totalDeductions: 0, netPay: 0 });
+      message.success('Payroll record updated');
+      setEditing(null);
+      await loadPayroll();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Failed to update payroll');
+    } finally {
+      setSaving(false);
     }
     setIsManualModalOpen(true);
   };
@@ -680,6 +568,13 @@ export const PayrollManagementPage: React.FC = () => {
       width: 135,
       render: (v: string | null) => v || '-',
     },
+    { title: 'Basic', dataIndex: 'basicSalary', align: 'right', render: (v: number) => formatINR(v) },
+    { title: 'HRA', dataIndex: 'hra', align: 'right', render: (v: number) => formatINR(v) },
+    { title: 'Manual Allow.', dataIndex: 'manualAllowance', align: 'right', render: (v: number) => formatINR(v) },
+    { title: 'PF', dataIndex: 'pfDeduction', align: 'right', render: (v: number) => formatINR(v) },
+    { title: 'ESI', dataIndex: 'esiDeduction', align: 'right', render: (v: number) => formatINR(v) },
+    { title: 'PT', dataIndex: 'ptDeduction', align: 'right', render: (v: number) => formatINR(v) },
+    { title: 'TDS', dataIndex: 'tdsDeduction', align: 'right', render: (v: number) => formatINR(v) },
     {
       title: 'Joining Date',
       dataIndex: 'joiningDate',
@@ -1026,6 +921,20 @@ export const PayrollManagementPage: React.FC = () => {
         </Space>
       ),
     },
+    ...(canManage
+      ? [
+          {
+            title: 'Actions',
+            key: 'actions',
+            fixed: 'right' as const,
+            render: (_: any, r: PayslipRecord) => (
+              <Button size="small" icon={<Edit size={13} />} onClick={() => setEditing(r)}>
+                Edit
+              </Button>
+            ),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -1146,7 +1055,7 @@ export const PayrollManagementPage: React.FC = () => {
                 fontWeight: 650,
               }}
             >
-              Manual Salary Entry
+              Generate Payroll
             </Button>
 
             {/* RUN MONTHLY PAYROLL BUTTON */}
@@ -1660,138 +1569,27 @@ export const PayrollManagementPage: React.FC = () => {
             />
           </div>
         ) : (
-          <div style={{ padding: '16px 0' }}>
-            <Table
-              dataSource={[
-                { key: '1', authority: 'EPFO (Provident Fund)', filingFreq: 'Monthly on 15th', totalStaff: '38 Employees', lastFiling: 'Paid (Oct 2026)', challanId: 'EPFO-TN-992144' },
-                { key: '2', authority: 'ESIC (Employee State Insurance)', filingFreq: 'Monthly on 15th', totalStaff: '16 Eligible Employees', lastFiling: 'Paid (Oct 2026)', challanId: 'ESI-CH-481902' },
-                { key: '3', authority: 'TDS Salary (Form 24Q)', filingFreq: 'Quarterly', totalStaff: '22 Taxable Employees', lastFiling: 'Filed (Q2 2026)', challanId: 'TDS-2026-Q2-019' },
-              ]}
-              columns={[
-                { title: 'Statutory Body', dataIndex: 'authority', key: 'authority', render: (t: string) => <strong>{t}</strong> },
-                { title: 'Filing Frequency', dataIndex: 'filingFreq', key: 'filingFreq' },
-                { title: 'Enrolled Coverage', dataIndex: 'totalStaff', key: 'totalStaff' },
-                { title: 'Filing Status', dataIndex: 'lastFiling', key: 'lastFiling', render: (s: string) => <Tag color="green">{s}</Tag> },
-                { title: 'Reference Challan #', dataIndex: 'challanId', key: 'challanId' },
-              ]}
-              pagination={false}
-            />
-          </div>
+          <Empty description="No payroll records for the selected month" />
         )}
       </Card>
 
-      {/* ==================================================================== */}
-      {/* MODAL 1: PREMIUM MANUAL SALARY ENTRY MODAL                           */}
-      {/* ==================================================================== */}
       <Modal
-        title={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: 10,
-                backgroundColor: '#EEF2FF',
-                color: '#4F46E5',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Edit size={18} />
-            </div>
-            <div>
-              <div style={{ fontWeight: 800, fontSize: 17, color: '#0F172A' }}>
-                {editingRecord ? 'Edit Manual Salary Record' : 'Manual Salary Entry'}
-              </div>
-              <div style={{ fontSize: 12, color: '#64748B', fontWeight: 500 }}>
-                Enter customized salary components, earnings, overtime, and statutory deductions
-              </div>
-            </div>
-          </div>
-        }
-        open={isManualModalOpen}
-        onCancel={() => {
-          setIsManualModalOpen(false);
-          setEditingRecord(null);
-        }}
-        width={760}
-        footer={[
-          <Button
-            key="cancel"
-            onClick={() => {
-              setIsManualModalOpen(false);
-              setEditingRecord(null);
-            }}
-          >
-            Cancel
-          </Button>,
-          <Button
-            key="draft"
-            icon={<Save size={14} />}
-            onClick={() => handleSaveManualSalary('Draft')}
-            style={{ fontWeight: 650, borderRadius: 8 }}
-          >
-            Save as Draft
-          </Button>,
-          <Button
-            key="submit"
-            type="primary"
-            icon={<Send size={14} />}
-            onClick={() => handleSaveManualSalary('Pending Approval')}
-            style={{
-              backgroundColor: '#4F46E5',
-              borderColor: '#4F46E5',
-              fontWeight: 750,
-              borderRadius: 8,
-              boxShadow: '0 4px 12px rgba(79, 70, 229, 0.3)',
-            }}
-          >
-            Submit for Approval
-          </Button>,
-        ]}
+        open={Boolean(editing)}
+        title={editing ? `Edit Payroll — ${editing.employeeName} (${editing.monthLabel})` : 'Edit Payroll'}
+        onCancel={() => setEditing(null)}
+        footer={null}
+        destroyOnHidden
       >
-        <Form
-          form={manualForm}
-          layout="vertical"
-          onValuesChange={handleFormValuesChange}
-          style={{ marginTop: 16 }}
-        >
-          {/* Top Row: Employee & Salary Month */}
-          <Row gutter={16}>
+        <Form form={editForm} layout="vertical" onFinish={handleSaveEdit}>
+          <Row gutter={12}>
             <Col span={12}>
-              <Form.Item
-                label={<span style={{ fontWeight: 700, color: '#0F172A' }}>Select Employee</span>}
-                name="empId"
-                rules={[{ required: true, message: 'Please select an employee' }]}
-              >
-                <Select
-                  placeholder="Select employee..."
-                  onChange={handleEmployeeSelect}
-                  disabled={!!editingRecord}
-                  showSearch
-                  optionFilterProp="label"
-                  options={AVAILABLE_EMPLOYEES.map((emp) => ({
-                    value: emp.id,
-                    label: `${emp.name} (${emp.id}) - ${emp.dept}`,
-                  }))}
-                />
+              <Form.Item name="manualAllowance" label="Manual Allowance (INR)">
+                <InputNumber style={{ width: '100%' }} min={0} />
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item
-                label={<span style={{ fontWeight: 700, color: '#0F172A' }}>Salary Month</span>}
-                name="month"
-                rules={[{ required: true, message: 'Please select month' }]}
-              >
-                <Select
-                  options={[
-                    { value: 'November 2026', label: 'November 2026' },
-                    { value: 'December 2026', label: 'December 2026' },
-                    { value: 'October 2026', label: 'October 2026' },
-                    { value: 'January 2027', label: 'January 2027' },
-                  ]}
-                />
+              <Form.Item name="ptDeduction" label="PT Deduction (INR)">
+                <InputNumber style={{ width: '100%' }} min={0} />
               </Form.Item>
             </Col>
           </Row>
@@ -1813,8 +1611,8 @@ export const PayrollManagementPage: React.FC = () => {
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item label="Reason / Remarks for Manual Entry" name="remarks">
-                <Input placeholder="E.g., Mid-month increment, relocation adjustment" />
+              <Form.Item name="otherDeductions" label="Other Deductions (INR)">
+                <InputNumber style={{ width: '100%' }} min={0} />
               </Form.Item>
             </Col>
           </Row>
@@ -2115,23 +1913,20 @@ export const PayrollManagementPage: React.FC = () => {
           <Form.Item label="Payroll Cycle Month" name="month" initialValue="November 2026" rules={[{ required: true }]}>
             <Select
               options={[
-                { value: 'November 2026', label: 'November 2026' },
-                { value: 'December 2026', label: 'December 2026' },
+                { value: 'Generated', label: 'Generated' },
+                { value: 'Pending Approval', label: 'Pending Approval' },
+                { value: 'Processed', label: 'Processed' },
+                { value: 'Paid', label: 'Paid' },
               ]}
             />
           </Form.Item>
-          <Form.Item label="Branch Coverage" name="branch" initialValue="All Branches">
-            <Select
-              options={[
-                { value: 'All Branches', label: 'All Branches (Consolidated)' },
-                { value: 'Chennai HQ', label: 'Chennai HQ only' },
-              ]}
-            />
+          <Form.Item name="remarks" label="Remarks">
+            <Input.TextArea rows={2} />
           </Form.Item>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 16 }}>
-            <Button onClick={() => setIsProcessModal(false)}>Cancel</Button>
-            <Button type="primary" htmlType="submit" style={{ backgroundColor: '#6E56CF', borderColor: '#6E56CF' }}>
-              Initiate Computation
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            <Button onClick={() => setEditing(null)}>Cancel</Button>
+            <Button type="primary" htmlType="submit" loading={saving} icon={<CreditCard size={14} />} style={{ backgroundColor: '#4C1D95', borderColor: '#4C1D95' }}>
+              Save Changes
             </Button>
           </div>
         </Form>
@@ -2349,3 +2144,5 @@ export const PayrollManagementPage: React.FC = () => {
     </ConfigProvider>
   );
 };
+
+export default PayrollManagementPage;

@@ -1,56 +1,68 @@
-import { Tabs } from 'antd';
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import React, { Suspense, lazy } from 'react';
+import { Button, Result, Spin, Tabs } from 'antd';
+import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { MainLayout } from '../layouts/MainLayout';
 import { useAuth } from '../context/AuthContext';
+import { canAccessRoute } from '../config/navigation';
 import { LoginPage } from '../pages/auth/LoginPage';
 
+function lazyNamed<T extends Record<string, React.ComponentType<any>>, K extends keyof T>(
+  loader: () => Promise<T>,
+  exportName: K,
+) {
+  return lazy(() => loader().then((mod) => ({ default: mod[exportName] })));
+}
+
 // HR & Employee Management Pages
-import { EmployeeManagementPage } from '../pages/hr/EmployeeManagementPage';
-import { AddEmployeePage } from '../pages/hr/AddEmployeePage';
-import { AttendanceManagementPage } from '../pages/hr/AttendanceManagementPage';
-import { PayrollManagementPage } from '../pages/hr/PayrollManagementPage';
-import { HrRecruitmentPage } from '../pages/hr/HrRecruitmentPage';
-import { ExpenseManagementPage } from '../pages/hr/ExpenseManagementPage';
-import { PerformanceManagementPage } from '../pages/hr/PerformanceManagementPage';
-import { EmployeeExitManagementPage } from '../pages/hr/EmployeeExitManagementPage';
-import { TaskManagementPage } from '../pages/hr/TaskManagementPage';
-import { LeaveManagementPage } from '../pages/hr/LeaveManagementPage';
-import { DepartmentsPage } from '../pages/hr/DepartmentsPage';
-import { DesignationsPage } from '../pages/hr/DesignationsPage';
-import { ExitManagementPage } from '../pages/hr/ExitManagementPage';
-import { EmployeePayslipsPage } from '../pages/hr/EmployeePayslipsPage';
-import { PayslipManagementPage } from '../pages/hr/PayslipManagementPage';
-import { PfManagementPage } from '../pages/hr/PfManagementPage';
-import { HrDashboardPage } from '../pages/hr/HrDashboardPage';
+const EmployeeManagementPage = lazyNamed(() => import('../pages/hr/EmployeeManagementPage'), 'EmployeeManagementPage');
+const AddEmployeePage = lazyNamed(() => import('../pages/hr/AddEmployeePage'), 'AddEmployeePage');
+const AttendanceManagementPage = lazyNamed(() => import('../pages/hr/AttendanceManagementPage'), 'AttendanceManagementPage');
+const PayrollManagementPage = lazyNamed(() => import('../pages/hr/PayrollManagementPage'), 'PayrollManagementPage');
+const HrRecruitmentPage = lazyNamed(() => import('../pages/hr/HrRecruitmentPage'), 'HrRecruitmentPage');
+const ExpenseManagementPage = lazyNamed(() => import('../pages/hr/ExpenseManagementPage'), 'ExpenseManagementPage');
+const PerformanceManagementPage = lazyNamed(() => import('../pages/hr/PerformanceManagementPage'), 'PerformanceManagementPage');
+const EmployeeExitManagementPage = lazyNamed(() => import('../pages/hr/EmployeeExitManagementPage'), 'EmployeeExitManagementPage');
+const TaskManagementPage = lazyNamed(() => import('../pages/hr/TaskManagementPage'), 'TaskManagementPage');
+const LeaveManagementPage = lazyNamed(() => import('../pages/hr/LeaveManagementPage'), 'LeaveManagementPage');
+const DepartmentsPage = lazyNamed(() => import('../pages/hr/DepartmentsPage'), 'DepartmentsPage');
+const DesignationsPage = lazyNamed(() => import('../pages/hr/DesignationsPage'), 'DesignationsPage');
+const ExitManagementPage = lazyNamed(() => import('../pages/hr/ExitManagementPage'), 'ExitManagementPage');
+const EmployeePayslipsPage = lazyNamed(() => import('../pages/hr/EmployeePayslipsPage'), 'EmployeePayslipsPage');
+const PayslipManagementPage = lazyNamed(() => import('../pages/hr/PayslipManagementPage'), 'PayslipManagementPage');
+const PfManagementPage = lazyNamed(() => import('../pages/hr/PfManagementPage'), 'PfManagementPage');
+const HrDashboardPage = lazyNamed(() => import('../pages/hr/HrDashboardPage'), 'HrDashboardPage');
 
 // Client Management Pages
-import { ClientDashboardPage } from '../pages/clients/ClientDashboardPage';
-import { ClientsMasterPage } from '../pages/clients/ClientsMasterPage';
-import { ClientProjectsPage } from '../pages/clients/ClientProjectsPage';
-import { ProjectTrackingPage } from '../pages/clients/ProjectTrackingPage';
-import { ClientPaymentsPage } from '../pages/clients/ClientPaymentsPage';
-import { FinancialReportsPage } from '../pages/finance/FinancialReportsPage';
-import { ClientLifecycleHubPage } from '../pages/clients/ClientLifecycleHubPage';
+const ClientDashboardPage = lazyNamed(() => import('../pages/clients/ClientDashboardPage'), 'ClientDashboardPage');
+const ClientsMasterPage = lazyNamed(() => import('../pages/clients/ClientsMasterPage'), 'ClientsMasterPage');
+const ClientProjectsPage = lazyNamed(() => import('../pages/clients/ClientProjectsPage'), 'ClientProjectsPage');
+const ProjectTrackingPage = lazyNamed(() => import('../pages/clients/ProjectTrackingPage'), 'ProjectTrackingPage');
+const ClientPaymentsPage = lazyNamed(() => import('../pages/clients/ClientPaymentsPage'), 'ClientPaymentsPage');
+const ClientInvoicesPage = lazyNamed(() => import('../pages/clients/ClientInvoicesPage'), 'ClientInvoicesPage');
+const FinancialReportsPage = lazyNamed(() => import('../pages/finance/FinancialReportsPage'), 'FinancialReportsPage');
+const AccountsReceivablePage = lazyNamed(() => import('../pages/finance/AccountsReceivablePage'), 'AccountsReceivablePage');
+const ClientLifecycleHubPage = lazyNamed(() => import('../pages/clients/ClientLifecycleHubPage'), 'ClientLifecycleHubPage');
 
 // Project & Operations Pages
-import { ProjectMilestonesPage } from '../pages/projects/ProjectMilestonesPage';
-import { ResourceAllocationPage } from '../pages/projects/ResourceAllocationPage';
-import { TaskResourceManagementPage } from '../pages/projects/TaskResourceManagementPage';
-import { CalendarPage } from '../pages/calendar/CalendarPage';
-import { OverallDashboardPage } from '../pages/dashboard/OverallDashboardPage';
-import { SuperAdminDashboardPage } from '../pages/dashboard/SuperAdminDashboardPage';
-import { ReportsAnalyticsPage } from '../pages/reports/ReportsAnalyticsPage';
-import { ItModuleWorkspacePage } from '../pages/operations/ItModuleWorkspacePage';
-import { SettingsPage } from '../pages/settings/SettingsPage';
-import { RolesPermissionsPage } from '../pages/settings/RolesPermissionsPage';
-import { EmployeePortalPage } from '../pages/employee/EmployeePortalPage';
-import { EmployeeSalaryFinancePage } from '../pages/employee/EmployeeSalaryFinancePage';
-import { EmployeeLeavePage } from '../pages/employee/EmployeeLeavePage';
-import { EmployeeProjectsTasksPage } from '../pages/employee/EmployeeProjectsTasksPage';
-import { ProjectOperationsHubPage } from '../pages/projects/ProjectOperationsHubPage';
-import { ProjectCreationAutomationPage } from '../pages/projects/ProjectCreationAutomationPage';
-import { ProjectDashboardPage } from '../pages/projects/ProjectDashboardPage';
-import { CreateTaskPage } from '../pages/projects/CreateTaskPage';
+const ProjectMilestonesPage = lazyNamed(() => import('../pages/projects/ProjectMilestonesPage'), 'ProjectMilestonesPage');
+const ResourceAllocationPage = lazyNamed(() => import('../pages/projects/ResourceAllocationPage'), 'ResourceAllocationPage');
+const TaskResourceManagementPage = lazyNamed(() => import('../pages/projects/TaskResourceManagementPage'), 'TaskResourceManagementPage');
+const CalendarPage = lazyNamed(() => import('../pages/calendar/CalendarPage'), 'CalendarPage');
+const OverallDashboardPage = lazyNamed(() => import('../pages/dashboard/OverallDashboardPage'), 'OverallDashboardPage');
+const SuperAdminDashboardPage = lazyNamed(() => import('../pages/dashboard/SuperAdminDashboardPage'), 'SuperAdminDashboardPage');
+const ReportsAnalyticsPage = lazyNamed(() => import('../pages/reports/ReportsAnalyticsPage'), 'ReportsAnalyticsPage');
+const ItModuleWorkspacePage = lazyNamed(() => import('../pages/operations/ItModuleWorkspacePage'), 'ItModuleWorkspacePage');
+const AssetManagementPage = lazyNamed(() => import('../pages/assets/AssetManagementPage'), 'AssetManagementPage');
+const SettingsPage = lazyNamed(() => import('../pages/settings/SettingsPage'), 'SettingsPage');
+const RolesPermissionsPage = lazyNamed(() => import('../pages/settings/RolesPermissionsPage'), 'RolesPermissionsPage');
+const EmployeePortalPage = lazyNamed(() => import('../pages/employee/EmployeePortalPage'), 'EmployeePortalPage');
+const EmployeeSalaryFinancePage = lazyNamed(() => import('../pages/employee/EmployeeSalaryFinancePage'), 'EmployeeSalaryFinancePage');
+const EmployeeLeavePage = lazyNamed(() => import('../pages/employee/EmployeeLeavePage'), 'EmployeeLeavePage');
+const EmployeeProjectsTasksPage = lazyNamed(() => import('../pages/employee/EmployeeProjectsTasksPage'), 'EmployeeProjectsTasksPage');
+const ProjectOperationsHubPage = lazyNamed(() => import('../pages/projects/ProjectOperationsHubPage'), 'ProjectOperationsHubPage');
+const ProjectCreationAutomationPage = lazyNamed(() => import('../pages/projects/ProjectCreationAutomationPage'), 'ProjectCreationAutomationPage');
+const ProjectDashboardPage = lazyNamed(() => import('../pages/projects/ProjectDashboardPage'), 'ProjectDashboardPage');
+const CreateTaskPage = lazyNamed(() => import('../pages/projects/CreateTaskPage'), 'CreateTaskPage');
 
 const EMPLOYEE_ALLOWED_PREFIXES = [
   '/app/employee',
@@ -70,7 +82,9 @@ const EmployeeRouteGuard: React.FC<{ children: React.ReactNode }> = ({ children 
     if (r) effectiveRole = r;
   } catch {}
   if (effectiveRole.trim().toLowerCase() === 'employee') {
-    const isAllowed = EMPLOYEE_ALLOWED_PREFIXES.some((prefix) => location.pathname.startsWith(prefix));
+    const isAllowed =
+      EMPLOYEE_ALLOWED_PREFIXES.some((prefix) => location.pathname.startsWith(prefix)) ||
+      location.pathname.startsWith('/app/finance/reports');
     if (!isAllowed) {
       return <Navigate to="/app/employee/dashboard" replace />;
     }
@@ -107,13 +121,44 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
   return <>{children}</>;
 };
 
+const RoutePermissionGuard: React.FC<{
+  routePath: string;
+  children: React.ReactNode;
+}> = ({ routePath, children }) => {
+  const { user, allowedModules } = useAuth() as any;
+  const navigate = useNavigate();
+  const allowed = canAccessRoute(routePath, user?.role, allowedModules);
+  if (!allowed) {
+    return (
+      <Result
+        status="403"
+        title="Access Denied"
+        subTitle="You do not have permission to access this page."
+        extra={
+          <Button type="primary" onClick={() => navigate('/app/dashboard')}>
+            Back to Dashboard
+          </Button>
+        }
+      />
+    );
+  }
+  return <>{children}</>;
+};
+
 const RoleDashboardRoute: React.FC = () => {
   return <OverallDashboardPage />;
 };
 
 export const AppRoutes: React.FC = () => {
   return (
-    <Routes>
+    <Suspense
+      fallback={
+        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
+          <Spin size="large" />
+        </div>
+      }
+    >
+      <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/super-admin/dashboard" element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
         <Route index element={<OverallDashboardPage />} />
@@ -144,13 +189,13 @@ export const AppRoutes: React.FC = () => {
         </Route>
         <Route path="clients">
           <Route index element={<ClientDashboardPage />} />
-          <Route path="master" element={<ClientsMasterPage defaultTab="clients" />} />
-          <Route path="enquiries" element={<ClientsMasterPage defaultTab="enquiries" />} />
+          <Route path="master" element={<ClientsMasterPage />} />
+          <Route path="enquiries" element={<ClientLifecycleHubPage section="enquiries" />} />
           <Route path="followups" element={<ClientLifecycleHubPage section="followups" />} />
           <Route path="projects" element={<ClientProjectsPage />} />
           <Route path="tracking" element={<ProjectTrackingPage />} />
           <Route path="payments" element={<ClientPaymentsPage />} />
-          <Route path="invoices" element={<ClientLifecycleHubPage section="invoices" />} />
+          <Route path="invoices" element={<ClientInvoicesPage />} />
           <Route path="archived" element={<ClientLifecycleHubPage section="archived" />} />
           <Route path="reports" element={<ClientLifecycleHubPage section="reports" />} />
           <Route path="contracts" element={<ItModuleWorkspacePage moduleKey="contracts" />} />
@@ -164,22 +209,65 @@ export const AppRoutes: React.FC = () => {
           <Route path="operations" element={<ProjectOperationsHubPage />} />
           <Route path="create" element={<ProjectCreationAutomationPage />} />
           <Route path="tasks/create" element={<CreateTaskPage />} />
+          <Route path="tracking" element={<ProjectTrackingPage />} />
           <Route path="milestones" element={<ProjectMilestonesPage />} />
           <Route path="timesheets" element={<ItModuleWorkspacePage moduleKey="timesheets" />} />
           <Route path="resources" element={<ResourceAllocationPage />} />
           <Route path="documents" element={<ItModuleWorkspacePage moduleKey="project-documents" />} />
         </Route>
-        <Route path="finance/invoicing" element={<ClientPaymentsPage />} />
-        <Route path="finance/receivables" element={<ItModuleWorkspacePage moduleKey="receivables" />} />
+        <Route path="finance/invoicing" element={<ClientInvoicesPage />} />
+        <Route path="finance/receivables" element={<AccountsReceivablePage />} />
         <Route path="finance/expenses" element={<ExpenseManagementPage />} />
         <Route path="finance/outstanding" element={<ItModuleWorkspacePage moduleKey="outstanding" />} />
-        <Route path="finance/reports" element={<FinancialReportsPage />} />
+        <Route
+          path="finance/reports"
+          element={
+            <RoutePermissionGuard routePath="/app/finance/reports">
+              <FinancialReportsPage />
+            </RoutePermissionGuard>
+          }
+        />
         <Route path="assets">
-          <Route index element={<ItModuleWorkspacePage moduleKey="hardware-assets" />} />
-          <Route path="hardware" element={<ItModuleWorkspacePage moduleKey="hardware-assets" />} />
-          <Route path="software" element={<ItModuleWorkspacePage moduleKey="software-licenses" />} />
-          <Route path="assignment" element={<ItModuleWorkspacePage moduleKey="asset-assignment" />} />
-          <Route path="maintenance" element={<ItModuleWorkspacePage moduleKey="asset-maintenance" />} />
+          <Route
+            index
+            element={
+              <RoutePermissionGuard routePath="/app/assets/hardware">
+                <AssetManagementPage section="hardware-assets" />
+              </RoutePermissionGuard>
+            }
+          />
+          <Route
+            path="hardware"
+            element={
+              <RoutePermissionGuard routePath="/app/assets/hardware">
+                <AssetManagementPage section="hardware-assets" />
+              </RoutePermissionGuard>
+            }
+          />
+          <Route
+            path="software"
+            element={
+              <RoutePermissionGuard routePath="/app/assets/software">
+                <AssetManagementPage section="software-licenses" />
+              </RoutePermissionGuard>
+            }
+          />
+          <Route
+            path="assignment"
+            element={
+              <RoutePermissionGuard routePath="/app/assets/assignment">
+                <AssetManagementPage section="asset-assignment" />
+              </RoutePermissionGuard>
+            }
+          />
+          <Route
+            path="maintenance"
+            element={
+              <RoutePermissionGuard routePath="/app/assets/maintenance">
+                <AssetManagementPage section="asset-maintenance" />
+              </RoutePermissionGuard>
+            }
+          />
         </Route>
         <Route path="reports" element={<ReportsAnalyticsPage />} />
         <Route path="calendar" element={<CalendarPage />} />
@@ -210,7 +298,8 @@ export const AppRoutes: React.FC = () => {
         <Route path="*" element={<Navigate to="/app/hr/employees" replace />} />
       </Route>
       <Route path="*" element={<Navigate to="/app/hr/employees" replace />} />
-    </Routes>
+      </Routes>
+    </Suspense>
   );
 };
 

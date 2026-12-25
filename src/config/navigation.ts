@@ -144,10 +144,11 @@ export const SIDEBAR_NAVIGATION_CONFIG: NavSectionConfig[] = [
     permissionKey: 'clients.view',
     children: [
       { key: 'client-dashboard', label: 'Client Dashboard', route: '/app/clients', icon: LayoutDashboard, permissionKey: 'clients.view' },
-      { key: 'clients-master', label: 'Client Management', route: '/app/clients/master', icon: Users, permissionKey: 'clients.view' },
+      { key: 'clients-master', label: 'Clients Master', route: '/app/clients/master', icon: Users, permissionKey: 'clients.view' },
+      { key: 'client-enquiries', label: 'Enquiries', route: '/app/clients/enquiries', icon: MessageSquare, permissionKey: 'clients.view' },
       { key: 'client-followups', label: 'Follow-ups & Communication', route: '/app/clients/followups', icon: PhoneCall, permissionKey: 'clients.view' },
       { key: 'client-projects', label: 'Client Projects', route: '/app/clients/projects', icon: Briefcase, permissionKey: 'clients.projects' },
-      { key: 'project-tracking-tasks', label: 'Tasks & Milestones', route: '/app/projects/tasks', icon: TrendingUp, permissionKey: 'clients.projects' },
+      { key: 'project-tracking-tasks', label: 'Tasks & Milestones', route: '/app/clients/tracking', icon: TrendingUp, permissionKey: 'clients.projects' },
       { key: 'client-payments', label: 'Client Payments', route: '/app/clients/payments', icon: CreditCard, permissionKey: 'clients.payments' },
       { key: 'client-invoices', label: 'Invoices', route: '/app/clients/invoices', icon: FileText, permissionKey: 'clients.payments' },
       { key: 'archived-projects', label: 'Archived Projects', route: '/app/clients/archived', icon: Archive, permissionKey: 'clients.projects' },
@@ -165,7 +166,7 @@ export const SIDEBAR_NAVIGATION_CONFIG: NavSectionConfig[] = [
       { key: 'project-dashboard', label: 'Project Dashboard', route: '/app/projects', icon: LayoutDashboard, permissionKey: 'clients.projects' },
       { key: 'project-create', label: 'Create Project', route: '/app/projects/create', icon: FileText, permissionKey: 'clients.projects' },
       { key: 'hr-tasks', label: 'Task Management', route: '/app/hr/tasks', icon: CheckSquare, permissionKey: 'hr.employees' },
-      { key: 'project-tracking', label: 'Project Tracking', route: '/app/clients/tracking', icon: TrendingUp, permissionKey: 'clients.projects' },
+      { key: 'project-tracking', label: 'Project Tracking', route: '/app/projects/tracking', icon: TrendingUp, permissionKey: 'clients.projects' },
       { key: 'project-milestones', label: 'Project Milestones', route: '/app/projects/milestones', icon: Target, permissionKey: 'clients.projects' },
       { key: 'resource-allocation', label: 'Resource Allocation', route: '/app/projects/resources', icon: Users, permissionKey: 'clients.projects' },
     ],
@@ -258,9 +259,6 @@ export const EMPLOYEE_SIDEBAR_NAVIGATION: NavSectionConfig[] = [
 ];
 
 export function getFilteredNavigation(userRole?: string, userPermissions?: string[]): NavSectionConfig[] {
-  let effectiveRole = userRole;
-  try { const r = localStorage.getItem("erp_it_active_role"); if (r) effectiveRole = r; } catch { }
-  userRole = effectiveRole;
   const roleNorm = (userRole || '').trim().toLowerCase().replace(/_/g, ' ');
 
   if (roleNorm === 'employee') {
@@ -287,9 +285,19 @@ export function getFilteredNavigation(userRole?: string, userPermissions?: strin
     }).filter((s): s is NonNullable<typeof s> => s !== null);
   }
 
-  if (roleNorm === 'finance' || roleNorm === 'team lead') {
-    return SIDEBAR_NAVIGATION_CONFIG.filter(
-      (sec) => sec.key === 'finance' || sec.key === 'asset-management',
+  if (roleNorm === 'finance') {
+    return SIDEBAR_NAVIGATION_CONFIG.filter((sec) => sec.key === 'finance');
+  }
+
+  if (roleNorm === 'team lead') {
+    return SIDEBAR_NAVIGATION_CONFIG.filter((sec) => sec.key === 'finance').map(
+      (sec) => {
+        if (sec.key !== 'finance' || !sec.children) return sec;
+        return {
+          ...sec,
+          children: sec.children.filter((c) => c.key !== 'financial-reports'),
+        };
+      },
     );
   }
 
@@ -437,4 +445,120 @@ export function getFilteredNavigation(userRole?: string, userPermissions?: strin
   }
 
   return applyBusinessAndGstFilters(SIDEBAR_NAVIGATION_CONFIG);
+}
+
+export interface SearchableNavItem {
+  key: string;
+  label: string;
+  path: string;
+  parentModule: string;
+}
+
+const ROUTE_IN_PAGE_TABS: Record<string, Array<{ key: string; label: string }>> = {
+  '/app/finance/reports': [
+    { key: 'revenue', label: 'Revenue Analysis' },
+    { key: 'pnl', label: 'Profit & Loss' },
+    { key: 'receivables', label: 'Accounts Receivable' },
+    { key: 'cashflow', label: 'Cash Flow' },
+    { key: 'gst', label: 'GST & Tax Summary' },
+    { key: 'expenses-payables-payroll', label: 'Expenses, Payables & Payroll' },
+    { key: 'directory', label: 'All Reports' },
+  ],
+};
+
+export function getAuthorizedNavigation(
+  userRole?: string,
+  allowedModules?: string[],
+): NavSectionConfig[] {
+  const groups = getFilteredNavigation(userRole);
+  const roleUpper = String(userRole || '').toUpperCase();
+  if (
+    !allowedModules ||
+    allowedModules.length === 0 ||
+    roleUpper === 'SUPER_ADMIN' ||
+    roleUpper === 'ADMIN'
+  ) {
+    return groups;
+  }
+
+  const segmentModuleMap: Record<string, string[]> = {
+    sales: ['sales', 'crm', 'enquiry', 'quotation', 'orders'],
+    products: ['products'],
+    inventory: ['inventory', 'stock'],
+    purchases: ['purchase', 'suppliers'],
+    finance: ['finance', 'sales-finance', 'payments'],
+    hr: ['hr', 'employees', 'attendance', 'leave', 'payroll'],
+    customers: ['customers'],
+    reports: ['reports'],
+  };
+
+  const isItemAllowed = (item: { route?: string; path?: string }): boolean => {
+    const targetPath = item.route || item.path;
+    if (!targetPath) return true;
+    const seg = String(targetPath).split('/')[2] || '';
+    if (!seg || seg === 'dashboard') return true;
+    const required = segmentModuleMap[seg];
+    if (!required) return true;
+    return required.some((m) => allowedModules.includes(m));
+  };
+
+  return groups
+    .map((g) => {
+      if (!g.children) return g;
+      const filteredChildren = g.children.filter(isItemAllowed);
+      return { ...g, children: filteredChildren };
+    })
+    .filter((g) => (g.children ? g.children.length > 0 : isItemAllowed(g)));
+}
+
+export function getAuthorizedSearchItems(
+  userRole?: string,
+  allowedModules?: string[],
+): SearchableNavItem[] {
+  const sections = getAuthorizedNavigation(userRole, allowedModules);
+  const list: SearchableNavItem[] = [];
+
+  const pushRouteWithTabs = (
+    key: string,
+    label: string,
+    route: string,
+    parentModule: string,
+  ) => {
+    list.push({ key, label, path: route, parentModule });
+    const tabs = ROUTE_IN_PAGE_TABS[route];
+    if (tabs) {
+      tabs.forEach((tab) => {
+        list.push({
+          key: `${key}::${tab.key}`,
+          label: tab.label,
+          path: `${route}?tab=${encodeURIComponent(tab.key)}`,
+          parentModule: `${parentModule} > ${label}`,
+        });
+      });
+    }
+  };
+
+  sections.forEach((sec) => {
+    if (sec.children && sec.children.length > 0) {
+      sec.children.forEach((child) => {
+        if (child.route) {
+          pushRouteWithTabs(child.key, child.label, child.route, sec.label);
+        }
+      });
+    } else if (sec.route) {
+      pushRouteWithTabs(sec.key, sec.label, sec.route, sec.label);
+    }
+  });
+
+  return list;
+}
+
+export function canAccessRoute(
+  routePath: string,
+  userRole?: string,
+  allowedModules?: string[],
+): boolean {
+  const items = getAuthorizedSearchItems(userRole, allowedModules);
+  const normalizedTarget = routePath.split('?')[0];
+  return items.some((item) => item.path.split('?')[0] === normalizedTarget);
 }

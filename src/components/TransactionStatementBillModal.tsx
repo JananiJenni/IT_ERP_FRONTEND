@@ -1,6 +1,7 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Button, Tag, Divider, Table } from 'antd';
 import { Printer, Download, Building2, Calendar, FileText, CheckCircle2, ShieldCheck, ArrowDownLeft, ArrowUpRight } from 'lucide-react';
+import { companyProfileService, type CompanyProfileData } from '../services/companyProfileService';
 
 export interface BillItem {
   id: string;
@@ -35,6 +36,7 @@ export interface TransactionBillModalProps {
   totalPurchasesOrSales?: number;
   totalTax?: number;
   netPayableOrReceivable?: number;
+  branchGstin?: string;
 }
 
 export const TransactionStatementBillModal: React.FC<TransactionBillModalProps> = ({
@@ -49,8 +51,22 @@ export const TransactionStatementBillModal: React.FC<TransactionBillModalProps> 
   totalPurchasesOrSales,
   totalTax = 0,
   netPayableOrReceivable,
+  branchGstin,
 }) => {
   const printRef = useRef<HTMLDivElement>(null);
+  const [companyProfile, setCompanyProfile] = useState<CompanyProfileData | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    companyProfileService
+      .get()
+      .then((profile) => setCompanyProfile(profile))
+      .catch(() => {});
+  }, [open]);
+
+  const displayCompanyName = companyProfile?.companyName || companyProfile?.legalName || 'Company Profile Not Configured';
+  const displayGstin = branchGstin || companyProfile?.gstin || '—';
+  const displayLocation = [companyProfile?.city, companyProfile?.state].filter(Boolean).join(', ');
 
   const billNo = React.useMemo(() => {
     return `${docPrefix}-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`;
@@ -160,10 +176,11 @@ export const TransactionStatementBillModal: React.FC<TransactionBillModalProps> 
             </div>
             <div>
               <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em' }}>
-                ENTERPRISE SALES & ERP SUITE
+                {displayCompanyName}
               </h2>
               <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
-                GSTIN: 33AAAAA0000A1Z5 • ISO 9001:2015 Certified Manufacturing & Distribution
+                GSTIN: {displayGstin}
+                {displayLocation ? ` • ${displayLocation}` : ''}
               </div>
             </div>
           </div>

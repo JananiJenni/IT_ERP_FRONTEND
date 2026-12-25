@@ -1,8 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { clientReportService, type ClientReportResponse } from '../../services/clientReportService';
+import apiClient from '../../services/apiClient';
 import {
   Button,
   Card,
   Col,
+  Dropdown,
   DatePicker,
   Descriptions,
   Drawer,
@@ -37,6 +40,7 @@ import {
   Plus,
   Printer,
   Search,
+  MoreVertical,
 } from 'lucide-react';
 import { clientStore, type ClientItem, type EnquiryFollowUpItem, type ProjectItem } from './clientStore';
 import { useAppNotification } from '../../context/NotificationContext';
@@ -160,6 +164,44 @@ const formatINR = (v: number) =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(v);
 
 export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = ({ section }) => {
+  const [dbArchivedProjects, setDbArchivedProjects] = useState<any[]>([]);
+  const [editingEnquiryId, setEditingEnquiryId] = useState<string | null>(null);
+  const [editingEnquiryStatus, setEditingEnquiryStatus] = useState<string | null>(null);
+  const [editingFollowUpId, setEditingFollowUpId] = useState<string | null>(null);
+  const [dbReport, setDbReport] = useState<ClientReportResponse | null>(null);
+  const [hubLoading, setHubLoading] = useState(false);
+
+  const loadHubData = useCallback(async () => {
+    if (section !== 'archived' && section !== 'reports') return;
+    setHubLoading(true);
+    try {
+      if (section === 'archived') {
+        const res = await apiClient.get<{ items?: any[] }>('/projects?limit=100&status=Archived');
+        setDbArchivedProjects(res.data?.items ?? []);
+      } else if (section === 'reports') {
+        const rep = await clientReportService.getReport();
+        setDbReport(rep);
+      }
+    } catch {
+      message.error('Failed to load data');
+    } finally {
+      setHubLoading(false);
+    }
+  }, [section]);
+
+  useEffect(() => {
+    loadHubData();
+  }, [loadHubData]);
+
+  const handleRestoreProject = async (id: string) => {
+    try {
+      await apiClient.patch(`/projects/${id}/restore`);
+      message.success('Project restored to Active');
+      await loadHubData();
+    } catch {
+      message.error('Failed to restore project');
+    }
+  };
   const notify = useAppNotification();
   const [clients, setClients] = useState<ClientItem[]>([]);
   const [projects, setProjects] = useState<ProjectItem[]>(() => clientStore.getProjects());
@@ -192,11 +234,13 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
     status:
       e.status === 'CONVERTED'
         ? 'Converted'
-        : e.status === 'IN_PROGRESS'
-          ? 'Discussion'
-          : e.status === 'LOST'
-            ? 'Lost'
-            : 'New',
+        : e.status === 'FOLLOW_UP'
+          ? ('Follow-up' as any)
+          : e.status === 'IN_PROGRESS'
+            ? 'Discussion'
+            : e.status === 'LOST'
+              ? 'Lost'
+              : 'New',
   });
 
   const loadEnquiries = async () => {
@@ -206,7 +250,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
       const mapped = res.items.map((item) => {
         const key = item.code || item.id;
         map[key] = item.id;
-        return mapBackendEnquiry(item);
+        return { ...mapBackendEnquiry(item), backendId: item.id };
       });
       setEnquiryUuidMap(map);
       setEnquiries(mapped);
@@ -243,6 +287,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
       void loadEnquiries();
     }
     if (section === 'followups') {
+      void loadEnquiries();
       void loadFollowUps();
     }
   }, [section]);
@@ -250,6 +295,8 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
   const mapBackendFollowUp = (f: BackendFollowUp): EnquiryFollowUpItem =>
     ({
       id: f.id,
+      enquiryId: f.enquiryId || undefined,
+      enquiryCode: f.enquiry?.code || '—',
       clientId: f.clientId,
       clientName: f.client?.name || 'Client',
       contactPerson: f.client?.name || '',
@@ -268,12 +315,15 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
       assignedTo: f.assignedEmployee
         ? `${f.assignedEmployee.firstName} ${f.assignedEmployee.lastName}`.trim()
         : 'Unassigned',
-      enquiryStatus:
-        f.status === 'COMPLETED'
-          ? 'Converted'
-          : f.status === 'CANCELLED'
-            ? 'Lost'
-            : 'Follow-up Required',
+      enquiryStatus: (() => {
+        const enqStatus = (f.enquiry as any)?.status;
+        if (enqStatus === 'NEW') return 'New';
+        if (enqStatus === 'IN_PROGRESS') return 'In Progress';
+        if (enqStatus === 'FOLLOW_UP') return 'Follow-up';
+        if (enqStatus === 'CONVERTED') return 'Converted';
+        if (enqStatus === 'LOST') return 'Lost';
+        return '—';
+      })(),
       communicationLogs: [],
     }) as unknown as EnquiryFollowUpItem;
 
@@ -319,7 +369,39 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
     const vals = await form.validateFields();
     const client = clients.find((c) => c.clientId === vals.clientId);
     try {
-      await enquiryService.create({
+      if (editingEnquiryId) {
+        await enquiryService.update(editingEnquiryId, {
+          clientId: vals.clientId || undefined,
+          prospectName: vals.contactPerson || client?.clientName || 'Prospect',
+          email: vals.email || client?.email || undefined,
+          phone: vals.phone || client?.mobileNumber || undefined,
+          subject: vals.title,
+          requirements: vals.requirements,
+          source: vals.source || 'Website',
+          followUpDate: vals.expectedStartDate,
+        });
+        const editStatusMap: Record<string, 'NEW' | 'IN_PROGRESS' | 'FOLLOW_UP' | 'CONVERTED' | 'LOST'> = {
+          New: 'NEW',
+          'In Progress': 'IN_PROGRESS',
+          'Follow-up': 'FOLLOW_UP',
+          Discussion: 'IN_PROGRESS',
+          Converted: 'CONVERTED',
+          Lost: 'LOST',
+        };
+        const targetEditStatus = editStatusMap[String(vals.status || 'New')] || 'NEW';
+        if (vals.status === 'Converted' && editingEnquiryStatus !== 'Converted') {
+          await enquiryService.convertToProject(editingEnquiryId);
+        }
+        await enquiryService.updateStatus(editingEnquiryId, targetEditStatus);
+        message.success('Enquiry updated');
+        setEditingEnquiryId(null);
+        setEditingEnquiryStatus(null);
+        setModalOpen(false);
+        form.resetFields();
+        await loadEnquiries();
+        return;
+      }
+      const created = await enquiryService.create({
         clientId: vals.clientId || undefined,
         prospectName: vals.contactPerson || client?.clientName || 'Prospect',
         email: vals.email || client?.email || undefined,
@@ -329,13 +411,41 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
         source: vals.source || 'Website',
         followUpDate: vals.expectedStartDate,
       });
+      const statusMap: Record<string, 'NEW' | 'IN_PROGRESS' | 'FOLLOW_UP' | 'CONVERTED' | 'LOST'> = {
+        New: 'NEW',
+        'In Progress': 'IN_PROGRESS',
+        'Follow-up': 'FOLLOW_UP',
+        Converted: 'CONVERTED',
+        Lost: 'LOST',
+      };
+      const targetStatus = statusMap[String(vals.status || 'New')] || 'NEW';
+      if (created?.id) {
+        if (vals.status === 'Follow-up') {
+          await followUpService.create({
+            clientId: created.clientId || vals.clientId,
+            enquiryId: created.id,
+            followUpType: 'CALL',
+            subject: vals.title,
+            notes: vals.requirements || '',
+            followUpDate: new Date().toISOString(),
+            enquiryStatus: 'Follow-up',
+          });
+        } else if (vals.status === 'Converted') {
+          await enquiryService.convertToProject(created.id);
+          await enquiryService.updateStatus(created.id, 'CONVERTED');
+        } else if (targetStatus !== 'NEW') {
+          await enquiryService.updateStatus(created.id, targetStatus);
+        }
+      }
       message.success('Enquiry created');
       setModalOpen(false);
       form.resetFields();
       await loadEnquiries();
       return;
-    } catch {
-      message.error('Failed to create enquiry');
+    } catch (err: any) {
+      const msg = err?.message || (editingEnquiryId ? 'Failed to update enquiry' : 'Failed to create enquiry');
+      message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+      await loadEnquiries();
       return;
     }
     const next: CrmEnquiry = {
@@ -390,20 +500,32 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
       const parsedDate = vals.nextFollowUpDate
         ? dayjs(vals.nextFollowUpDate, ['YYYY-MM-DD', 'DD/MM/YYYY', 'MM/DD/YYYY'])
         : dayjs();
-      await followUpService.create({
+      const enquiryUuid = enquiryUuidMap[vals.enquiryId] || vals.enquiryId;
+      const payload = {
         clientId: vals.clientId,
+        enquiryId: enquiryUuid,
         followUpType: modeMap[String(vals.mode || 'Call')] || 'CALL',
         subject: vals.asked,
         notes: vals.response,
         followUpDate: (parsedDate.isValid() ? parsedDate : dayjs()).toISOString(),
         outcome: vals.outcome,
-      });
+        enquiryStatus: vals.enquiryStatus,
+      };
+      if (editingFollowUpId) {
+        const { clientId: _omitClientId, ...updatePayload } = payload;
+        await followUpService.update(editingFollowUpId, updatePayload);
+        notify.success('Follow-up updated');
+      } else {
+        await followUpService.create(payload);
+        notify.success('Follow-up logged');
+      }
+      setEditingFollowUpId(null);
       setModalOpen(false);
       form.resetFields();
-      notify.success('Follow-up logged');
-      await loadFollowUps();
-    } catch {
-      notify.error('Failed to log follow-up');
+      await Promise.all([loadFollowUps(), loadEnquiries()]);
+    } catch (err: any) {
+      const msg = err?.message || (editingFollowUpId ? 'Failed to update follow-up' : 'Failed to log follow-up');
+      notify.error(Array.isArray(msg) ? msg.join(', ') : msg);
     }
   };
 
@@ -522,7 +644,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
             </>
           )}
           {meta.addLabel && (
-            <Button type="primary" icon={<Plus size={15} />} onClick={() => { form.resetFields(); setModalOpen(true); }}>
+            <Button type="primary" icon={<Plus size={15} />} onClick={() => { setEditingEnquiryId(null); form.resetFields(); setModalOpen(true); }}>
               {meta.addLabel}
             </Button>
           )}
@@ -532,7 +654,29 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
       <div className="reports-filter-bar">
         <Space wrap size="middle">
           <Input allowClear prefix={<Search size={14} />} placeholder="Search client, title, or ID..." value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: 250 }} />
-          <Select value={statusFilter} onChange={setStatusFilter} style={{ width: 170 }} options={[{ value: 'all', label: 'All Statuses' }, { value: 'New', label: 'New' }, { value: 'Quotation Sent', label: 'Quotation Sent' }, { value: 'Converted', label: 'Converted' }, { value: 'Overdue', label: 'Overdue' }]} />
+          <Select
+            value={statusFilter}
+            onChange={setStatusFilter}
+            style={{ width: 170 }}
+            options={
+              section === 'followups'
+                ? [
+                    { value: 'all', label: 'All Statuses' },
+                    { value: 'New', label: 'New' },
+                    { value: 'In Progress', label: 'In Progress' },
+                    { value: 'Follow-up', label: 'Follow-up' },
+                    { value: 'Converted', label: 'Converted' },
+                    { value: 'Lost', label: 'Lost' },
+                  ]
+                : [
+                    { value: 'all', label: 'All Statuses' },
+                    { value: 'New', label: 'New' },
+                    { value: 'Quotation Sent', label: 'Quotation Sent' },
+                    { value: 'Converted', label: 'Converted' },
+                    { value: 'Overdue', label: 'Overdue' },
+                  ]
+            }
+          />
           <RangePicker value={dateRange} onChange={(v) => setDateRange(v)} />
         </Space>
       </div>
@@ -544,9 +688,9 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
             dataSource={enquiries.filter((e) => (statusFilter === 'all' || e.status === statusFilter) && (!search || e.title.toLowerCase().includes(search.toLowerCase()) || e.clientName.toLowerCase().includes(search.toLowerCase())))}
             pagination={{ pageSize: 8 }}
             columns={[
-              { title: 'ID', dataIndex: 'id', key: 'id', width: 95 },
+              { title: 'Enquiry No', dataIndex: 'id', key: 'id', width: 110 },
               {
-                title: 'Client',
+                title: 'Client Name',
                 dataIndex: 'clientName',
                 key: 'clientName',
                 render: (name: string, rec) => (
@@ -555,21 +699,69 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
                   </Button>
                 ),
               },
-              { title: 'Requirement / Title', dataIndex: 'title', key: 'title' },
-              { title: 'Budget', dataIndex: 'expectedBudget', key: 'expectedBudget', render: (v: number) => formatINR(v) },
-              { title: 'Next Follow-up', dataIndex: 'nextFollowUpDate', key: 'nextFollowUpDate' },
+              { title: 'Enquiry / Project Name', dataIndex: 'title', key: 'title' },
+              { title: 'Requirement', dataIndex: 'requirements', key: 'requirements', render: (v: string) => v || '—' },
               { title: 'Status', dataIndex: 'status', key: 'status', render: (s: string) => <Tag color={s === 'Converted' ? 'green' : s === 'Lost' ? 'red' : 'blue'}>{s}</Tag> },
               {
                 title: 'Actions',
                 key: 'actions',
-                render: (_, rec) =>
-                  rec.status !== 'Converted' ? (
-                    <Button size="small" type="primary" icon={<ArrowRightCircle size={13} />} onClick={() => handleConvertEnquiry(rec)}>
-                      Convert to Project
-                    </Button>
-                  ) : (
-                    <Tag color="green">Project Created</Tag>
-                  ),
+                render: (_, rec) => (
+                  <Dropdown
+                      trigger={['click']}
+                      menu={{
+                        items: [
+                          {
+                            key: 'edit',
+                            label: 'Edit',
+                            onClick: () => {
+                              setEditingEnquiryId((rec as any).backendId);
+                              setEditingEnquiryStatus(rec.status || null);
+                              form.setFieldsValue({
+                                clientId: rec.clientId,
+                                title: rec.title,
+                                requirements: rec.requirements,
+                                expectedBudget: rec.expectedBudget,
+                              });
+                              setModalOpen(true);
+                            },
+                          },
+                          {
+                            key: 'view',
+                            label: 'View Details',
+                            onClick: () => {
+                              const found = clients.find((c) => c.clientId === rec.clientId);
+                              if (found) setProfileClient(found);
+                            },
+                          },
+                          { type: 'divider' },
+                          {
+                            key: 'delete',
+                            label: 'Delete',
+                            danger: true,
+                            onClick: () => {
+                              Modal.confirm({
+                                title: 'Delete this enquiry?',
+                                okText: 'Delete',
+                                okButtonProps: { danger: true },
+                                onOk: async () => {
+                                  try {
+                                    const uuid = enquiryUuidMap[rec.id] || rec.id;
+                                    await enquiryService.updateStatus(uuid, 'LOST');
+                                    notify.success('Enquiry deleted');
+                                    await loadEnquiries();
+                                  } catch {
+                                    notify.error('Failed to delete enquiry');
+                                  }
+                                },
+                              });
+                            },
+                          },
+                        ],
+                      }}
+                    >
+                      <Button type="text" size="small" icon={<MoreVertical size={16} />} />
+                    </Dropdown>
+                ),
               },
             ]}
           />
@@ -581,15 +773,96 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
           {followUps.length ? (
             <Table
               rowKey="id"
-              dataSource={followUps}
+              dataSource={followUps.filter((f) => {
+                const st = (f as any).enquiryStatus;
+                if (statusFilter !== 'all' && st !== statusFilter) return false;
+                if (search) {
+                  const q = search.toLowerCase();
+                  return (
+                    ((f as any).clientName || '').toLowerCase().includes(q) ||
+                    f.asked.toLowerCase().includes(q) ||
+                    ((f as any).enquiryCode || '').toLowerCase().includes(q)
+                  );
+                }
+                return true;
+              })}
               pagination={{ pageSize: 8 }}
               columns={[
+                { title: 'Enquiry No', dataIndex: 'enquiryCode', key: 'enquiryCode', width: 110 },
+                { title: 'Client', dataIndex: 'clientName', key: 'clientName' },
                 { title: 'Date', dataIndex: 'date', key: 'date' },
                 { title: 'Mode', dataIndex: 'mode', key: 'mode', render: (m: string) => <Tag color="blue">{m}</Tag> },
                 { title: 'Client Asked', dataIndex: 'asked', key: 'asked' },
                 { title: 'Our Response', dataIndex: 'response', key: 'response' },
                 { title: 'Next Follow-up', dataIndex: 'nextFollowUpDate', key: 'nextFollowUpDate' },
-                { title: 'Outcome', dataIndex: 'outcome', key: 'outcome' },
+                { title: 'Status', dataIndex: 'enquiryStatus', key: 'enquiryStatus', render: (s: string) => <Tag color={s === 'Converted' ? 'green' : s === 'Lost' ? 'red' : s === 'In Progress' ? 'gold' : s === 'Follow-up' ? 'blue' : 'default'}>{s}</Tag> },
+                {
+                  title: 'Actions',
+                  key: 'actions',
+                  width: 80,
+                  render: (_: unknown, rec: EnquiryFollowUpItem) => (
+                    <Dropdown
+                      trigger={['click']}
+                      menu={{
+                        items: [
+                          {
+                            key: 'edit',
+                            label: 'Edit',
+                            onClick: () => {
+                              setEditingFollowUpId(followUpUuidMap[rec.id] || rec.id);
+                              const rawEnqId = (rec as any).enquiryId;
+                              const matchedEnq = rawEnqId
+                                ? enquiries.find((e) => (e as any).backendId === rawEnqId || e.id === rawEnqId)
+                                : undefined;
+                              form.setFieldsValue({
+                                enquiryId: matchedEnq ? matchedEnq.id : (rawEnqId || undefined),
+                                clientId: rec.clientId,
+                                mode: rec.mode,
+                                asked: rec.asked,
+                                response: rec.response,
+                                nextFollowUpDate: rec.nextFollowUpDate,
+                                outcome: (rec as unknown as { outcome?: string }).outcome,
+                                enquiryStatus: (rec as any).enquiryStatus,
+                              });
+                              setModalOpen(true);
+                            },
+                          },
+                          {
+                            key: 'complete',
+                            label: 'Mark Completed',
+                            onClick: async () => {
+                              try {
+                                const uuid = followUpUuidMap[rec.id] || rec.id;
+                                await followUpService.complete(uuid);
+                                notify.success('Follow-up marked as completed');
+                                await loadFollowUps();
+                              } catch {
+                                notify.error('Failed to complete follow-up');
+                              }
+                            },
+                          },
+                          {
+                            key: 'cancel',
+                            label: 'Cancel Follow-up',
+                            danger: true,
+                            onClick: async () => {
+                              try {
+                                const uuid = followUpUuidMap[rec.id] || rec.id;
+                                await followUpService.cancel(uuid);
+                                notify.success('Follow-up cancelled');
+                                await loadFollowUps();
+                              } catch {
+                                notify.error('Failed to cancel follow-up');
+                              }
+                            },
+                          },
+                        ],
+                      }}
+                    >
+                      <Button type="text" size="small" icon={<MoreVertical size={16} />} />
+                    </Dropdown>
+                  ),
+                },
               ]}
             />
           ) : (
@@ -621,18 +894,35 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
 
       {section === 'archived' && (
         <Card variant='borderless' className="reports-panel-card">
-          {archivedProjects.length ? (
+          {dbArchivedProjects.length ? (
             <Table
-              rowKey="projectId"
-              dataSource={archivedProjects}
+              loading={hubLoading}
+              rowKey="id"
+              dataSource={dbArchivedProjects.filter((p) => {
+                const q = search.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  p.name?.toLowerCase().includes(q) ||
+                  p.id?.toLowerCase().includes(q) ||
+                  p.client?.name?.toLowerCase().includes(q)
+                );
+              })}
               pagination={{ pageSize: 8 }}
               columns={[
-                { title: 'Project ID', dataIndex: 'projectId', key: 'projectId' },
-                { title: 'Project Name', dataIndex: 'projectName', key: 'projectName' },
-                { title: 'Client', dataIndex: 'clientName', key: 'clientName' },
-                { title: 'Value', dataIndex: 'projectValue', key: 'projectValue', render: (v: number) => formatINR(v) },
-                { title: 'Status', dataIndex: 'projectStatus', key: 'projectStatus', render: (s: string) => <Tag color="green">{s}</Tag> },
-                { title: 'Payment', dataIndex: 'paymentStatus', key: 'paymentStatus', render: (s: string) => <Tag color={s === 'Paid' ? 'green' : 'orange'}>{s}</Tag> },
+                { title: 'Project ID', dataIndex: 'id', key: 'id', render: (id: string) => id.slice(0, 8).toUpperCase() },
+                { title: 'Project Name', dataIndex: 'name', key: 'name' },
+                { title: 'Client', dataIndex: ['client', 'name'], key: 'clientName', render: (v: string) => v || '—' },
+                { title: 'Value', dataIndex: 'projectValue', key: 'projectValue', render: (v: number) => formatINR(Number(v || 0)) },
+                { title: 'Status', dataIndex: 'status', key: 'status', render: (s: string) => <Tag color="default">{s}</Tag> },
+                {
+                  title: 'Actions',
+                  key: 'actions',
+                  render: (_: any, r: any) => (
+                    <Button size="small" type="primary" onClick={() => handleRestoreProject(r.id)}>
+                      Restore
+                    </Button>
+                  ),
+                },
               ]}
             />
           ) : (
@@ -642,24 +932,30 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
       )}
 
       {section === 'reports' && (
-        <Space direction="vertical" size="large" style={{ width: '100%' }}>
+        <Space orientation="vertical" size="large" style={{ width: '100%' }}>
           <Row gutter={[14, 14]}>
-            <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Total Clients</Text><Title level={3}>{clients.length}</Title></Card></Col>
-            <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Total Enquiries</Text><Title level={3}>{enquiries.length}</Title></Card></Col>
-            <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Active Projects</Text><Title level={3}>{projects.length}</Title></Card></Col>
-            <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Payments Recorded</Text><Title level={3} style={{ color: '#16a34a' }}>{formatINR(payments.reduce((s, p) => s + p.amountReceived, 0))}</Title></Card></Col>
+            <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Total Clients</Text><Title level={3}>{dbReport?.summary.totalClients ?? 0}</Title></Card></Col>
+            <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Total Project Value</Text><Title level={3}>{formatINR(dbReport?.summary.totalProjectValue ?? 0)}</Title></Card></Col>
+            <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Total Invoiced</Text><Title level={3}>{formatINR(dbReport?.summary.totalInvoiced ?? 0)}</Title></Card></Col>
+            <Col xs={24} sm={12} lg={6}><Card variant='borderless' className="reports-kpi-card"><Text type="secondary">Payments Recorded</Text><Title level={3} style={{ color: '#16a34a' }}>{formatINR(dbReport?.summary.totalPaid ?? 0)}</Title></Card></Col>
           </Row>
           <Card title="Client-wise Revenue & Project Summary" variant='borderless' className="reports-panel-card">
             <Table
-              rowKey="projectId"
-              dataSource={projects}
+              loading={hubLoading}
+              rowKey="clientId"
+              dataSource={(dbReport?.rows ?? []).filter((r) => {
+                const q = search.trim().toLowerCase();
+                if (!q) return true;
+                return r.clientName.toLowerCase().includes(q);
+              })}
               pagination={{ pageSize: 8 }}
               columns={[
-                { title: 'Project', dataIndex: 'projectName', key: 'projectName' },
                 { title: 'Client', dataIndex: 'clientName', key: 'clientName' },
-                { title: 'Value', dataIndex: 'projectValue', key: 'projectValue', render: (v: number) => formatINR(v) },
-                { title: 'Project Status', dataIndex: 'projectStatus', key: 'projectStatus', render: (s: string) => <Tag color="blue">{s}</Tag> },
-                { title: 'Payment Status', dataIndex: 'paymentStatus', key: 'paymentStatus', render: (s: string) => <Tag color={s === 'Paid' ? 'green' : 'orange'}>{s}</Tag> },
+                { title: 'Projects', dataIndex: 'projectsCount', key: 'projectsCount' },
+                { title: 'Project Value', dataIndex: 'projectValue', key: 'projectValue', render: (v: number) => formatINR(v) },
+                { title: 'Invoiced', dataIndex: 'invoicedAmount', key: 'invoicedAmount', render: (v: number) => formatINR(v) },
+                { title: 'Paid', dataIndex: 'paidAmount', key: 'paidAmount', render: (v: number) => <Text style={{ color: '#16a34a' }}>{formatINR(v)}</Text> },
+                { title: 'Pending', dataIndex: 'pendingAmount', key: 'pendingAmount', render: (v: number) => <Text style={{ color: v > 0 ? '#dc2626' : '#16a34a' }}>{formatINR(v)}</Text> },
               ]}
             />
           </Card>
@@ -668,8 +964,20 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
 
       <Modal
         open={modalOpen}
-        title={meta.addLabel}
-        onCancel={() => setModalOpen(false)}
+        title={
+          editingFollowUpId
+            ? 'Edit Follow-up'
+            : editingEnquiryId
+              ? 'Edit Enquiry'
+              : meta.addLabel
+        }
+        onCancel={() => {
+          setModalOpen(false);
+          setEditingFollowUpId(null);
+          setEditingEnquiryId(null);
+          setEditingEnquiryStatus(null);
+          form.resetFields();
+        }}
         onOk={() => {
           if (section === 'enquiries') void handleAddEnquiry();
           else if (section === 'followups') void handleAddFollowUp();
@@ -685,20 +993,69 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
               </Form.Item>
               <Form.Item name="title" label="Enquiry Title" rules={[{ required: true }]}><Input /></Form.Item>
               <Form.Item name="requirements" label="Requirements"><Input.TextArea rows={2} /></Form.Item>
-              <Form.Item name="expectedBudget" label="Expected Budget (INR)"><InputNumber style={{ width: '100%' }} min={0} /></Form.Item>
+              <Form.Item name="status" label="Status" initialValue="New">
+                <Select options={['New', 'In Progress', 'Follow-up', 'Converted', 'Lost'].map((s) => ({ value: s, label: s }))} />
+              </Form.Item>
             </>
           )}
           {section === 'followups' && (
             <>
-              <Form.Item name="clientId" label="Client" rules={[{ required: true }]}>
-                <Select options={clients.map((c) => ({ value: c.clientId, label: c.clientName }))} />
+              <Form.Item name="enquiryId" label="Enquiry" rules={[{ required: true, message: 'Please select an enquiry' }]}>
+                <Select
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="Select Enquiry (No - Client - Subject)"
+                  options={enquiries
+                    .filter((e) => editingFollowUpId || (e.status !== 'Converted' && e.status !== 'Lost'))
+                    .map((e) => ({
+                      value: e.id,
+                      label: `${e.id} - ${e.clientName} - ${e.title}`,
+                    }))}
+                  onChange={(val) => {
+                    const selected = enquiries.find((e) => e.id === val);
+                    if (selected) {
+                      const matchedClient = clients.find((c) => c.clientId === selected.clientId);
+                      form.setFieldsValue({
+                        clientId: selected.clientId,
+                        clientNameReadonly: selected.clientName,
+                        clientPhoneReadonly: matchedClient?.mobileNumber || '—',
+                      });
+                    }
+                  }}
+                />
               </Form.Item>
+              <Form.Item name="clientId" hidden><Input /></Form.Item>
+              <Row gutter={12}>
+                <Col span={12}>
+                  <Form.Item name="clientNameReadonly" label="Client Name">
+                    <Input readOnly disabled />
+                  </Form.Item>
+                </Col>
+                <Col span={12}>
+                  <Form.Item name="clientPhoneReadonly" label="Phone">
+                    <Input readOnly disabled />
+                  </Form.Item>
+                </Col>
+              </Row>
               <Form.Item name="mode" label="Mode" initialValue="Call" rules={[{ required: true }]}>
                 <Select options={['Call', 'WhatsApp', 'Meeting', 'Email'].map((m) => ({ value: m, label: m }))} />
               </Form.Item>
               <Form.Item name="asked" label="What Client Asked" rules={[{ required: true }]}><Input /></Form.Item>
               <Form.Item name="response" label="Our Response" rules={[{ required: true }]}><Input /></Form.Item>
-              <Form.Item name="nextFollowUpDate" label="Next Follow-up Date"><Input placeholder="YYYY-MM-DD" /></Form.Item>
+              <Form.Item name="enquiryStatus" label="Status" initialValue="Follow-up" rules={[{ required: true }]}>
+                <Select options={['New', 'In Progress', 'Follow-up', 'Converted', 'Lost'].map((s) => ({ value: s, label: s }))} />
+              </Form.Item>
+              <Form.Item noStyle shouldUpdate={(prev, cur) => prev.enquiryStatus !== cur.enquiryStatus}>
+                {({ getFieldValue }) => {
+                  const st = getFieldValue('enquiryStatus');
+                  if (st === 'Converted' || st === 'Lost') return null;
+                  return (
+                    <Form.Item name="nextFollowUpDate" label="Next Follow-up Date">
+                      <Input placeholder="YYYY-MM-DD" />
+                    </Form.Item>
+                  );
+                }}
+              </Form.Item>
               <Form.Item name="outcome" label="Outcome">
                 <Select
                   placeholder="Select outcome"

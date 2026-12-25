@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Card, Table, Button, Input, Select, Tag, Modal, Form, Space, Typography, Drawer, Tabs, Row, Col, Popconfirm, message, Radio, Divider } from 'antd';
-import { Plus, Search, Eye, Edit, Trash2, Users, Phone, Mail } from 'lucide-react';
+import {
+  clientRequirementService,
+  type ClientRequirementRecord,
+} from '../../services/clientRequirementService';
+import dayjs from 'dayjs';
+import { Alert, Card, Table, Button, Input, Select, Tag, Modal, Form, Space, Typography, Drawer, Tabs, Row, Col, Popconfirm, message, Radio, Divider, Dropdown } from 'antd';
+import { Plus, Search, Eye, Edit, Trash2, Users, Phone, Mail, MoreVertical } from 'lucide-react';
 import { clientStore, THEME, type ClientItem, type RequirementItem } from './clientStore';
 import { clientService, type BackendClient } from '../../services/clientService';
 import { employeeService } from '../../services/employeeService';
@@ -21,6 +26,9 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
   const [error, setError] = useState<string | null>(null);
   const [employees, setEmployees] = useState<Array<{ id: string; name: string }>>([]);
   const [requirements, setRequirements] = useState<RequirementItem[]>([]);
+  const [dbRequirements, setDbRequirements] = useState<ClientRequirementRecord[]>([]);
+  const [reqLoading, setReqLoading] = useState(false);
+  const [editingReqId, setEditingReqId] = useState<string | null>(null);
   const [projects, setProjects] = useState(() => clientStore.getProjects());
   const payments = clientStore.getPayments();
   const [reqModalOpen, setReqModalOpen] = useState(false);
@@ -30,7 +38,23 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingClient, setEditingClient] = useState<ClientItem | null>(null);
+  const [editingEnquiryId, setEditingEnquiryId] = useState<string | null>(null);
+  const [leadStatusClient, setLeadStatusClient] = useState<ClientItem | null>(null);
+  const [leadStatusValue, setLeadStatusValue] = useState<string>('Active');
   const [viewingClient, setViewingClient] = useState<ClientItem | null>(null);
+
+  useEffect(() => {
+    if (!viewingClient?.clientId) {
+      setDbRequirements([]);
+      return;
+    }
+    setReqLoading(true);
+    clientRequirementService
+      .getAll(viewingClient.clientId)
+      .then((list) => setDbRequirements(list))
+      .catch(() => message.error('Failed to load requirements'))
+      .finally(() => setReqLoading(false));
+  }, [viewingClient?.clientId]);
   const [clientEnquiries, setClientEnquiries] = useState<BackendEnquiry[]>([]);
   const [allEnquiries, setAllEnquiries] = useState<BackendEnquiry[]>([]);
   const [loadingClientEnquiries, setLoadingClientEnquiries] = useState(false);
@@ -97,7 +121,11 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
       requirements: enquiryValues.requirements,
       source: enquiryValues.source || 'Direct',
       assignedEmployeeId: enquiryValues.assignedEmployeeId || undefined,
-      followUpDate: enquiryValues.followUpDate || undefined,
+      followUpDate: (() => {
+        if (!enquiryValues.followUpDate) return undefined;
+        const d = dayjs(enquiryValues.followUpDate, ['YYYY-MM-DD', 'DD/MM/YYYY', 'MM/DD/YYYY']);
+        return d.isValid() ? d.format('YYYY-MM-DD') : undefined;
+      })(),
     });
   };
 
@@ -256,8 +284,33 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
 
   const openEditModal = (record: ClientItem) => {
     setEditingClient(record);
-    form.setFieldsValue(record);
+    const uuid = clientUuidMap[record.clientId] || record.clientId;
+    const latestEnq = allEnquiries.find((e) => e.clientId === uuid);
+    setEditingEnquiryId(latestEnq?.id || null);
+    form.setFieldsValue({
+      ...record,
+      enquirySubject: latestEnq?.subject || '',
+      enquirySource: latestEnq?.source || 'Direct',
+      enquiryAssignedEmployeeId: latestEnq?.assignedEmployeeId || undefined,
+      enquiryFollowUpDate: latestEnq?.followUpDate ? latestEnq.followUpDate.split('T')[0] : undefined,
+      enquiryRequirements: latestEnq?.requirements || '',
+    });
     setModalOpen(true);
+    void enquiryService.getAll({ limit: 100 }).then((res) => {
+      const items = res.items || [];
+      setAllEnquiries(items);
+      const freshEnq = items.find((e) => e.clientId === uuid);
+      if (freshEnq) {
+        setEditingEnquiryId(freshEnq.id);
+        form.setFieldsValue({
+          enquirySubject: freshEnq.subject || '',
+          enquirySource: freshEnq.source || 'Direct',
+          enquiryAssignedEmployeeId: freshEnq.assignedEmployeeId || undefined,
+          enquiryFollowUpDate: freshEnq.followUpDate ? freshEnq.followUpDate.split('T')[0] : undefined,
+          enquiryRequirements: freshEnq.requirements || '',
+        });
+      }
+    }).catch(() => {});
   };
 
   const handleSave = async (values: ClientItem & {
@@ -291,9 +344,36 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
         };
         const uuid = clientUuidMap[editingClient.clientId] || editingClient.clientId;
         await clientService.update(uuid, payload);
-        message.success('Client updated');
+        if (editingEnquiryId) {
+          await enquiryService.update(editingEnquiryId, {
+            subject: values.enquirySubject,
+            source: values.enquirySource,
+            requirements: values.enquiryRequirements,
+            assignedEmployeeId: values.enquiryAssignedEmployeeId || undefined,
+            followUpDate: values.enquiryFollowUpDate || undefined,
+          });
+        } else if (values.enquirySubject) {
+          await submitEnquiryForClient(
+            uuid,
+            {
+              name: values.clientName,
+              contactPerson: values.contactPerson,
+              email: values.email,
+              phone: values.mobileNumber,
+            },
+            {
+              subject: values.enquirySubject,
+              source: values.enquirySource,
+              requirements: values.enquiryRequirements,
+              assignedEmployeeId: values.enquiryAssignedEmployeeId,
+              followUpDate: values.enquiryFollowUpDate,
+            },
+          );
+        }
+        message.success('Client and Enquiry updated');
         setModalOpen(false);
         await loadClients();
+        void enquiryService.getAll({ limit: 100 }).then((r) => setAllEnquiries(r.items || [])).catch(() => {});
         return;
       }
 
@@ -327,9 +407,6 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
         return;
       }
 
-      // Scenario A: New Client + Enquiry with partial-success protection
-      let activeClient = pendingCreatedClient;
-      if (!activeClient) {
         const matchedEmp = employees.find(
           (e) => e.id === values.relationshipManager || e.name === values.relationshipManager,
         );
@@ -349,36 +426,12 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
           relationshipManagerId: matchedEmp?.id,
           status: values.clientStatus || 'Active',
         });
-        activeClient = {
-          id: created.id,
-          name: created.name,
-          contactPerson: created.contactPerson || values.contactPerson,
-          email: created.email || values.email,
-          phone: created.phone || values.mobileNumber,
-        };
-        savePendingClient(activeClient);
-      }
-
-      try {
-        await submitEnquiryForClient(activeClient.id, activeClient, {
-          subject: values.enquirySubject || '',
-          source: values.enquirySource,
-          requirements: values.enquiryRequirements,
-          assignedEmployeeId: values.enquiryAssignedEmployeeId,
-          followUpDate: values.enquiryFollowUpDate,
-        });
         savePendingClient(null);
-        message.success('Client and Enquiry registered successfully');
+        if (created) {
+          message.success('Client registered successfully');
+        }
         setModalOpen(false);
         await loadClients();
-      } catch (err) {
-        message.error(
-          err instanceof Error
-            ? `Client "${activeClient.name}" was created, but Enquiry failed: ${err.message}. Click Save again to retry Enquiry only.`
-            : `Client "${activeClient.name}" was created, but Enquiry failed. Click Save again to retry Enquiry only.`,
-        );
-        await loadClients();
-      }
     } catch (err) {
       message.error(err instanceof Error ? err.message : 'Failed to save client');
     } finally {
@@ -469,7 +522,7 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
         <Table
           dataSource={filtered}
           rowKey="clientId"
-          scroll={{ x: 1350 }}
+          scroll={{ x: 1850 }}
           pagination={{ pageSize: 10 }}
           columns={[
             {
@@ -482,13 +535,14 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
                 </span>
               ),
             },
-            { title: 'Client ID', dataIndex: 'clientId', key: 'clientId', render: (v: string) => <Text strong>{v}</Text> },
-            { title: 'Client Name', dataIndex: 'clientName', key: 'clientName', render: (v: string) => <Text strong style={{ color: '#1E1B4B' }}>{v}</Text> },
-            { title: 'Contact Person', dataIndex: 'contactPerson', key: 'contactPerson' },
+            { title: 'Client ID', dataIndex: 'clientId', key: 'clientId', width: 110, render: (v: string) => <Text strong>{v}</Text> },
+            { title: 'Client Name', dataIndex: 'clientName', key: 'clientName', width: 160, render: (v: string) => <Text strong style={{ color: '#1E1B4B' }}>{v}</Text> },
+            { title: 'Contact Person', dataIndex: 'contactPerson', key: 'contactPerson', width: 150 },
             {
               title: 'Phone',
               dataIndex: 'mobileNumber',
               key: 'mobileNumber',
+              width: 140,
               render: (v: string) => (
                 <Space size={6}><Phone size={13} color="#6D28D9" /><span>{v}</span></Space>
               ),
@@ -497,14 +551,20 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
               title: 'Email',
               dataIndex: 'email',
               key: 'email',
+              width: 230,
+              ellipsis: true,
               render: (v: string) => (
-                <Space size={6}><Mail size={13} color="#6D28D9" /><span>{v}</span></Space>
+                <Space size={6} style={{ maxWidth: '100%' }}>
+                  <Mail size={13} color="#6D28D9" style={{ flexShrink: 0 }} />
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'inline-block', maxWidth: 185 }}>{v}</span>
+                </Space>
               ),
             },
             {
               title: 'Projects',
               dataIndex: 'totalProjects',
               key: 'totalProjects',
+              width: 90,
               render: (v: number) => (
                 <span style={{ background: '#EDE9FE', color: '#6D28D9', padding: '2px 10px', borderRadius: 8, fontWeight: 600, fontSize: 12 }}>
                   {v}
@@ -537,14 +597,41 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
               title: 'Actions',
               key: 'actions',
               fixed: 'right',
+              width: 90,
               render: (_, record) => (
-                <Space>
-                  <Button type="text" size="small" icon={<Eye size={15} />} onClick={() => setViewingClient(record)} />
-                  <Button type="text" size="small" icon={<Edit size={15} />} onClick={() => openEditModal(record)} />
-                  <Popconfirm title="Delete this client?" onConfirm={() => handleDelete(record.clientId)}>
-                    <Button type="text" size="small" danger icon={<Trash2 size={15} />} />
-                  </Popconfirm>
-                </Space>
+                <Dropdown
+                  trigger={['click']}
+                  menu={{
+                    items: [
+                      {
+                        key: 'edit',
+                        label: 'Edit',
+                        onClick: () => openEditModal(record),
+                      },
+                      {
+                        key: 'view',
+                        label: 'View Details',
+                        onClick: () => setViewingClient(record),
+                      },
+                      { type: 'divider' },
+                      {
+                        key: 'delete',
+                        label: 'Delete',
+                        danger: true,
+                        onClick: () => {
+                          Modal.confirm({
+                            title: 'Delete this client?',
+                            okText: 'Delete',
+                            okButtonProps: { danger: true },
+                            onOk: () => handleDelete(record.clientId),
+                          });
+                        },
+                      },
+                    ],
+                  }}
+                >
+                  <Button type="text" size="small" icon={<MoreVertical size={16} />} />
+                </Dropdown>
               ),
             },
           ]}
@@ -552,12 +639,12 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
       </Card>
 
       <Modal
-        title={editingClient ? 'Edit Client' : 'Register Client & Enquiry'}
+        title={editingClient ? 'Edit Client' : 'Register Client'}
         open={modalOpen}
         confirmLoading={saving}
         onCancel={() => setModalOpen(false)}
         onOk={() => form.submit()}
-        okText={editingClient ? 'Update' : pendingCreatedClient ? 'Retry Enquiry' : 'Save'}
+        okText={editingClient ? 'Update' : 'Save'}
         width={760}
       >
         <Form form={form} layout="vertical" onFinish={handleSave}>
@@ -643,58 +730,6 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
             </Col>
           </Row>
           ) : null}
-
-          {!editingClient && (
-            <>
-              <Divider>Section B – Enquiry Information</Divider>
-              <Row gutter={12}>
-                <Col span={16}>
-                  <Form.Item name="enquirySubject" label="Enquiry Subject / Requirement Title" rules={[{ required: true }]}>
-                    <Input placeholder="e.g. ERP Implementation" />
-                  </Form.Item>
-                </Col>
-                <Col span={8}>
-                  <Form.Item name="enquirySource" label="Source" initialValue="Direct">
-                    <Select options={['Direct', 'Website', 'Referral', 'Email', 'Phone'].map((s) => ({ value: s, label: s }))} />
-                  </Form.Item>
-                </Col>
-                <Col span={12}>
-                  <Form.Item name="enquiryAssignedEmployeeId" label="Assigned Employee">
-                    <Select
-                      allowClear
-                      showSearch
-                      optionFilterProp="label"
-                      placeholder="Select employee"
-                      options={employees.map((e) => ({ value: e.id, label: e.name }))}
-                    />
-                  </Form.Item>
-                </Col>
-                <Col span={12}>
-                  <Form.Item name="enquiryFollowUpDate" label="Follow-up Date">
-                    <Input placeholder="YYYY-MM-DD" />
-                  </Form.Item>
-                </Col>
-                <Col span={12}>
-                  <Form.Item name="enquiryLeadStatus" label="Lead Status" initialValue="Open">
-                    <Select
-                      options={[
-                        { value: 'Open', label: 'Open' },
-                        { value: 'Hold', label: 'Hold' },
-                        { value: 'Converted', label: 'Converted' },
-                        { value: 'No Response', label: 'No Response' },
-                        { value: 'Cancelled', label: 'Cancelled' },
-                      ]}
-                    />
-                  </Form.Item>
-                </Col>
-                <Col span={24}>
-                  <Form.Item name="enquiryRequirements" label="Detailed Requirements">
-                    <Input.TextArea rows={2} />
-                  </Form.Item>
-                </Col>
-              </Row>
-            </>
-          )}
         </Form>
       </Modal>
 
@@ -711,7 +746,7 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
                 key: 'info',
                 label: 'Basic & Contact',
                 children: (
-                  <Space direction="vertical" style={{ width: '100%' }}>
+                  <Space orientation="vertical" style={{ width: '100%' }}>
                     <Text><strong>Client ID:</strong> {viewingClient.clientId}</Text>
                     <Text><strong>Contact Person:</strong> {viewingClient.contactPerson}</Text>
                     <Text><strong>Email:</strong> {viewingClient.email}</Text>
@@ -725,7 +760,7 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
                 key: 'enquiries',
                 label: `Enquiries (${clientEnquiries.length})`,
                 children: (
-                  <Space direction="vertical" style={{ width: '100%' }}>
+                  <Space orientation="vertical" style={{ width: '100%' }}>
                     <Button
                       type="primary"
                       size="small"
@@ -781,14 +816,14 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
                 key: 'requirements',
                 label: 'Requirements',
                 children: (
-                  <Space direction="vertical" style={{ width: '100%' }}>
+                  <Space orientation="vertical" style={{ width: '100%' }}>
                     <Button type="primary" size="small" icon={<Plus size={14} />} onClick={() => {
+                      setEditingReqId(null);
                       reqForm.resetFields();
                       reqForm.setFieldsValue({
-                        requirementId: `REQ-${String(requirements.length + 1).padStart(4, '0')}`,
                         clientId: viewingClient.clientId,
                         priority: 'Medium',
-                        status: 'Submitted',
+                        status: 'Open',
                       });
                       setReqModalOpen(true);
                     }}>
@@ -796,57 +831,72 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
                     </Button>
                     <Table
                       size="small"
-                      rowKey="requirementId"
-                      dataSource={requirements.filter((r) => r.clientId === viewingClient.clientId)}
+                      loading={reqLoading}
+                      rowKey="id"
+                      dataSource={dbRequirements}
                       columns={[
                         { title: 'Req ID', dataIndex: 'requirementId' },
                         { title: 'Title', dataIndex: 'title' },
-                        { title: 'Status', dataIndex: 'status', render: (s: string) => <Tag color={s === 'Client Approved' ? 'green' : 'blue'}>{s}</Tag> },
+                        { title: 'Priority', dataIndex: 'priority' },
+                        { title: 'Status', dataIndex: 'status', render: (s: string) => <Tag color={s === 'Approved' ? 'green' : 'blue'}>{s}</Tag> },
                         {
                           title: 'Action',
-                          render: (_, r: RequirementItem) =>
-                            r.status === 'Client Approved' ? (
+                          render: (_: any, r: ClientRequirementRecord) => (
+                            <Space size={4}>
                               <Button
                                 type="link"
                                 size="small"
                                 onClick={() => {
-                                  const newProj = {
-                                    projectId: `PRJ-${String(projects.length + 1).padStart(4, '0')}`,
-                                    projectName: r.title,
+                                  setEditingReqId(r.id);
+                                  reqForm.setFieldsValue({
+                                    requirementId: r.requirementId,
                                     clientId: r.clientId,
-                                    clientName: r.clientName,
+                                    title: r.title,
                                     description: r.description,
-                                    projectValue: 100000,
-                                    startDate: r.requestedDate || '2026-12-09',
-                                    endDate: r.expectedDeliveryDate || '2026-12-31',
                                     priority: r.priority,
-                                    projectStatus: 'Not Started' as const,
-                                    paymentStatus: 'Pending' as const,
-                                  };
-                                  const next = [newProj, ...projects];
-                                  setProjects(next);
-                                  clientStore.saveProjects(next);
-                                  message.success(`Converted ${r.requirementId} to Project ${newProj.projectId}`);
+                                    status: r.status,
+                                  });
+                                  setReqModalOpen(true);
                                 }}
                               >
-                                Convert to Project
+                                Edit
                               </Button>
-                            ) : (
-                              <Button
-                                type="link"
-                                size="small"
-                                onClick={() => {
-                                  const next = requirements.map((item) =>
-                                    item.requirementId === r.requirementId ? { ...item, status: 'Client Approved' as const } : item
-                                  );
-                                  setRequirements(next);
-                                  clientStore.saveRequirements(next);
-                                  message.success('Requirement approved');
+                              {r.status !== 'Approved' && (
+                                <Button
+                                  type="link"
+                                  size="small"
+                                  onClick={async () => {
+                                    try {
+                                      await clientRequirementService.update(r.id, { status: 'Approved' });
+                                      message.success('Requirement approved');
+                                      const list = await clientRequirementService.getAll(viewingClient.clientId);
+                                      setDbRequirements(list);
+                                    } catch {
+                                      message.error('Failed to approve requirement');
+                                    }
+                                  }}
+                                >
+                                  Approve
+                                </Button>
+                              )}
+                              <Popconfirm
+                                title="Delete this requirement?"
+                                onConfirm={async () => {
+                                  try {
+                                    await clientRequirementService.remove(r.id);
+                                    message.success('Requirement deleted');
+                                    const list = await clientRequirementService.getAll(viewingClient.clientId);
+                                    setDbRequirements(list);
+                                  } catch {
+                                    message.error('Failed to delete requirement');
+                                  }
                                 }}
+                                okText="Delete"
                               >
-                                Approve
-                              </Button>
-                            ),
+                                <Button type="link" size="small" danger>Delete</Button>
+                              </Popconfirm>
+                            </Space>
+                          ),
                         },
                       ]}
                     />
@@ -974,6 +1024,36 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
             <Input.TextArea rows={3} />
           </Form.Item>
         </Form>
+      </Modal>
+      <Modal
+        title={`Change Lead Status – ${leadStatusClient?.clientName || ''}`}
+        open={!!leadStatusClient}
+        onCancel={() => setLeadStatusClient(null)}
+        onOk={async () => {
+          if (!leadStatusClient) return;
+          try {
+            const uuid = clientUuidMap[leadStatusClient.clientId] || leadStatusClient.clientId;
+            await clientService.updateStatus(uuid, leadStatusValue);
+            message.success('Lead status updated');
+            setLeadStatusClient(null);
+            await loadClients();
+          } catch {
+            message.error('Failed to update lead status');
+          }
+        }}
+      >
+        <Select
+          style={{ width: '100%' }}
+          value={leadStatusValue}
+          onChange={setLeadStatusValue}
+          options={[
+            { value: 'Enquiry', label: 'Enquiry' },
+            { value: 'Converted', label: 'Converted' },
+            { value: 'Active', label: 'Active' },
+            { value: 'On Hold', label: 'On Hold' },
+            { value: 'Inactive', label: 'Inactive' },
+          ]}
+        />
       </Modal>
     </div>
   );
