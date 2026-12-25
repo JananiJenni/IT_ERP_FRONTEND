@@ -13,6 +13,7 @@ import {
   Select,
   Space,
   Table,
+  Upload,
   Tag,
   Typography,
   message,
@@ -181,26 +182,66 @@ export const EmployeeLeavePage: React.FC = () => {
   const [applyOpen, setApplyOpen] = useState(false);
   const [computedDays, setComputedDays] = useState(0);
   const [watchedType, setWatchedType] = useState<LeaveCategory>('Casual Leave (CL)');
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [backendBalances, setBackendBalances] = useState<any[] | null>(null);
+  const [publishedHolidays, setPublishedHolidays] = useState<any[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [rejectionModal, setRejectionModal] = useState<any | null>(null);
   const [form] = Form.useForm();
+  const watchedDuration = Form.useWatch('durationType', form);
+  const isHalfDay = watchedDuration === 'First Half' || watchedDuration === 'Second Half';
+
+  const mapBackendStatus = (s: string): LeaveStatus => {
+    const up = (s || '').toUpperCase();
+    if (up === 'APPROVED') return 'Approved';
+    if (up === 'REJECTED') return 'Rejected';
+    if (up === 'CANCELLED') return 'Cancelled';
+    return 'Pending';
+  };
+
+  const loadLeaveData = async () => {
+    try {
+      const [leavesRes, balRes, holRes] = await Promise.all([
+        apiClient.get('/employee/leaves'),
+        apiClient.get('/employee/leaves/balances'),
+        apiClient.get('/employee/holidays').catch(() => ({ data: [] })),
+      ]);
+      const rawLeaves = leavesRes?.data?.data || leavesRes?.data;
+      if (Array.isArray(rawLeaves)) {
+        const mapped: LeaveApplication[] = rawLeaves.map((r: any) => ({
+          id: r.id,
+          appliedDate: r.createdAt ? dayjs(r.createdAt).format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'),
+          leaveType: r.leaveType,
+          fromDate: r.startDate ? dayjs(r.startDate).format('YYYY-MM-DD') : '',
+          toDate: r.endDate ? dayjs(r.endDate).format('YYYY-MM-DD') : '',
+          days: Number(r.days || 0),
+          durationType: r.durationType || 'Full Day',
+          reason: r.reason || '',
+          documentRef: r.documentName || undefined,
+          emergencyContact: r.emergencyContact || undefined,
+          status: mapBackendStatus(r.status),
+          rejectionReason: r.rejectReason || undefined,
+          approvedBy: r.approvedByName || '--',
+          hrComments: r.reviewedAt ? dayjs(r.reviewedAt).format('YYYY-MM-DD') : '--',
+        }));
+        setLeaves(mapped);
+        setApiConnected(true);
+      }
+      const rawBal = balRes?.data?.data || balRes?.data;
+      if (Array.isArray(rawBal)) {
+        setBackendBalances(rawBal);
+      }
+      const rawHol = holRes?.data?.data || holRes?.data;
+      if (Array.isArray(rawHol)) {
+        setPublishedHolidays(rawHol);
+      }
+    } catch {
+      // Keep existing state if offline
+    }
+  };
 
   useEffect(() => {
-    if (!import.meta.env.VITE_API_URL) return;
-    let mounted = true;
-    apiClient
-      .get('/employee/leaves')
-      .then((res) => {
-        const data = res?.data?.data || res?.data;
-        if (mounted && Array.isArray(data)) {
-          setLeaves(data as LeaveApplication[]);
-          setApiConnected(true);
-        }
-      })
-      .catch(() => {
-        // Frontend-only fallback
-      });
-    return () => {
-      mounted = false;
-    };
+    void loadLeaveData();
   }, []);
 
   const persist = (next: LeaveApplication[]) => {
@@ -210,6 +251,19 @@ export const EmployeeLeavePage: React.FC = () => {
 
   const policyBalances = useMemo(() => {
     return LEAVE_POLICIES.map((pol) => {
+      const serverBal = backendBalances?.find((b: any) => b.type === pol.type);
+      if (serverBal) {
+        return {
+          ...pol,
+          entitlement: Number(serverBal.annualQuota ?? pol.entitlement),
+          accrued: 0,
+          carryForward: 0,
+          totalEligible: Number(serverBal.annualQuota ?? 0),
+          approvedUsed: Number(serverBal.used ?? 0),
+          pendingDays: Number(serverBal.pending ?? 0),
+          remaining: Number(serverBal.remaining ?? 0),
+        };
+      }
       const approvedUsed = leaves
         .filter((l) => l.leaveType === pol.type && l.status === 'Approved')
         .reduce((s, l) => s + l.days, 0);
@@ -217,7 +271,7 @@ export const EmployeeLeavePage: React.FC = () => {
         .filter((l) => l.leaveType === pol.type && l.status === 'Pending')
         .reduce((s, l) => s + l.days, 0);
       const totalEligible = pol.entitlement + pol.accrued + pol.carryForward;
-      const remaining = pol.isPaid ? Math.max(0, totalEligible - approvedUsed) : 0;
+      const remaining = pol.isPaid ? Math.max(0, totalEligible - approvedUsed - pendingDays) : 0;
       return {
         ...pol,
         totalEligible,
@@ -226,7 +280,7 @@ export const EmployeeLeavePage: React.FC = () => {
         remaining,
       };
     });
-  }, [leaves]);
+  }, [leaves, backendBalances]);
 
   const summary = useMemo(() => {
     const paidPolicies = policyBalances.filter((p) => p.isPaid);
@@ -268,31 +322,33 @@ export const EmployeeLeavePage: React.FC = () => {
       message.error(`Insufficient ${vals.leaveType} balance. Remaining: ${bal.remaining} day(s).`);
       return;
     }
-    const newLeave: LeaveApplication = {
-      id: `LV-${Math.floor(200 + Math.random() * 700)}`,
-      appliedDate: dayjs().format('YYYY-MM-DD'),
-      leaveType: vals.leaveType,
-      fromDate: dayjs(vals.fromDate).format('YYYY-MM-DD'),
-      toDate: dayjs(vals.toDate).format('YYYY-MM-DD'),
-      days: computedDays,
-      durationType: vals.durationType,
-      reason: vals.reason,
-      documentRef: vals.documentRef,
-      emergencyContact: vals.emergencyContact,
-      status: 'Pending',
-    };
-    if (import.meta.env.VITE_API_URL) {
-      try {
-        await apiClient.post('/employee/leaves/apply', newLeave);
-      } catch {
-        // Frontend-only fallback
-      }
+    setSubmitting(true);
+    try {
+      const fd = new FormData();
+      fd.append('leaveType', vals.leaveType);
+      fd.append('durationType', vals.durationType || 'Full Day');
+      fd.append('startDate', dayjs(vals.fromDate).format('YYYY-MM-DD'));
+      fd.append('endDate', dayjs(vals.toDate).format('YYYY-MM-DD'));
+      fd.append('days', String(computedDays));
+      fd.append('reason', vals.reason);
+      if (vals.emergencyContact) fd.append('emergencyContact', vals.emergencyContact);
+      const uploadFile = vals.documentRef?.[0]?.originFileObj || selectedFile;
+      if (uploadFile) fd.append('document', uploadFile);
+
+      await apiClient.post('/employee/leaves/apply', fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      await loadLeaveData();
+      setApplyOpen(false);
+      setComputedDays(0);
+      setSelectedFile(null);
+      form.resetFields();
+      message.success(`Leave request for ${computedDays} day(s) submitted`);
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || err?.message || 'Failed to submit leave request');
+    } finally {
+      setSubmitting(false);
     }
-    persist([newLeave, ...leaves]);
-    setApplyOpen(false);
-    setComputedDays(0);
-    form.resetFields();
-    message.success(`Leave request for ${computedDays} day(s) submitted`);
   };
 
   const handleCancelLeave = (rec: LeaveApplication) => {
@@ -315,7 +371,20 @@ export const EmployeeLeavePage: React.FC = () => {
 
   const columns: ColumnsType<LeaveApplication> = [
     { title: 'Applied On', dataIndex: 'appliedDate', key: 'appliedDate', width: 120, render: (d: string) => <span style={{ whiteSpace: 'nowrap' }}>{d}</span> },
-    { title: 'Leave Type', dataIndex: 'leaveType', key: 'leaveType', width: 170, render: (t: string) => <Tag color="blue" style={{ whiteSpace: 'nowrap' }}>{t}</Tag> },
+    {
+      title: 'Leave Type',
+      dataIndex: 'leaveType',
+      key: 'leaveType',
+      width: 220,
+      render: (t: string) => (
+        <Tag
+          color={t.includes('(Company Holiday)') ? 'purple' : 'blue'}
+          style={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'inline-block', verticalAlign: 'middle' }}
+        >
+          {t}
+        </Tag>
+      ),
+    },
     { title: 'From', dataIndex: 'fromDate', key: 'fromDate', width: 115, render: (d: string) => <span style={{ whiteSpace: 'nowrap' }}>{d}</span> },
     { title: 'To', dataIndex: 'toDate', key: 'toDate', width: 115, render: (d: string) => <span style={{ whiteSpace: 'nowrap' }}>{d}</span> },
     { title: 'Days', dataIndex: 'days', key: 'days', width: 75 },
@@ -325,10 +394,18 @@ export const EmployeeLeavePage: React.FC = () => {
       title: 'Status',
       dataIndex: 'status',
       key: 'status',
-      width: 110,
-      render: (s: LeaveStatus) => {
+      width: 160,
+      render: (s: LeaveStatus, r: LeaveApplication) => {
         const color = s === 'Approved' ? 'green' : s === 'Rejected' ? 'red' : s === 'Pending' ? 'orange' : 'default';
-        return <Tag color={color}>{s}</Tag>;
+        return (
+          <Tag
+            color={color}
+            style={s === 'Rejected' ? { cursor: 'pointer' } : undefined}
+            onClick={s === 'Rejected' ? () => setRejectionModal(r) : undefined}
+          >
+            {s}
+          </Tag>
+        );
       },
     },
     {
@@ -357,23 +434,35 @@ export const EmployeeLeavePage: React.FC = () => {
         </Space>
       </div>
 
-      {applyOpen && (
-        <Card
-          title="Apply for Leave"
-          variant="borderless"
-          className="reports-panel-card"
-          extra={<Button size="small" onClick={() => setApplyOpen(false)}>Close</Button>}
-        >
+      <Modal
+        title="Apply for Leave"
+        open={applyOpen}
+        onCancel={() => setApplyOpen(false)}
+        footer={null}
+        width={720}
+        transitionName=""
+        maskTransitionName=""
+      >
           <Form
             form={form}
             layout="vertical"
             initialValues={{ leaveType: 'Casual Leave (CL)', durationType: 'Full Day' }}
-            onValuesChange={(_, allValues) => {
+            onValuesChange={(changedValues, allValues) => {
               if (allValues.leaveType) setWatchedType(allValues.leaveType);
+              let nextToDate = allValues.toDate;
+              if (
+                (changedValues.durationType || changedValues.fromDate) &&
+                allValues.durationType &&
+                allValues.durationType !== 'Full Day' &&
+                allValues.fromDate
+              ) {
+                nextToDate = allValues.fromDate;
+                form.setFieldValue('toDate', allValues.fromDate);
+              }
               setComputedDays(
                 calculateWorkingLeaveDays(
                   allValues.fromDate ? dayjs(allValues.fromDate) : null,
-                  allValues.toDate ? dayjs(allValues.toDate) : null,
+                  nextToDate ? dayjs(nextToDate) : null,
                   allValues.durationType || 'Full Day',
                 ),
               );
@@ -397,13 +486,29 @@ export const EmployeeLeavePage: React.FC = () => {
                 </Form.Item>
               </Col>
               <Col xs={24} md={6}>
-                <Form.Item name="fromDate" label="From Date" rules={[{ required: true }]}>
-                  <Input type="date" />
+                <Form.Item name="fromDate" label="From Date" rules={[{ required: true, message: 'From Date is required' }]}>
+                  <DatePicker format="YYYY-MM-DD" style={{ width: '100%' }} />
                 </Form.Item>
               </Col>
               <Col xs={24} md={6}>
-                <Form.Item name="toDate" label="To Date" rules={[{ required: true }]}>
-                  <Input type="date" />
+                <Form.Item
+                  name="toDate"
+                  label="To Date"
+                  dependencies={['fromDate']}
+                  rules={[
+                    { required: true, message: 'To Date is required' },
+                    ({ getFieldValue }) => ({
+                      validator(_, value) {
+                        const from = getFieldValue('fromDate');
+                        if (!from || !value || !dayjs(value).isBefore(dayjs(from), 'day')) {
+                          return Promise.resolve();
+                        }
+                        return Promise.reject(new Error('To Date cannot be before From Date'));
+                      },
+                    }),
+                  ]}
+                >
+                  <DatePicker format="YYYY-MM-DD" style={{ width: '100%' }} disabled={isHalfDay} />
                 </Form.Item>
               </Col>
             </Row>
@@ -424,8 +529,36 @@ export const EmployeeLeavePage: React.FC = () => {
             </Form.Item>
             <Row gutter={12}>
               <Col xs={24} md={12}>
-                <Form.Item name="documentRef" label="Supporting Document / Medical Cert">
-                  <Input placeholder="e.g. Medical_Cert.pdf" />
+                <Form.Item
+                  name="documentRef"
+                  label="Supporting Document / Medical Cert"
+                  valuePropName="fileList"
+                  getValueFromEvent={(e) => (Array.isArray(e) ? e : e?.fileList || [])}
+                  extra="PDF, JPG, PNG, DOC, DOCX (max 10MB)"
+                >
+                  <Upload
+                    accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+                    maxCount={1}
+                    beforeUpload={(file) => {
+                      const ext = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
+                      const allowed = ['.pdf', '.jpg', '.jpeg', '.png', '.doc', '.docx'];
+                      if (!allowed.includes(ext)) {
+                        message.error('Invalid file type. Allowed: PDF, JPG, PNG, DOC, DOCX');
+                        return Upload.LIST_IGNORE;
+                      }
+                      if (file.size > 10 * 1024 * 1024) {
+                        message.error('File size must be 10MB or less');
+                        return Upload.LIST_IGNORE;
+                      }
+                      return false;
+                    }}
+                    onChange={(info) => {
+                      const file = info.fileList[0]?.originFileObj as File | undefined;
+                      setSelectedFile(file || null);
+                    }}
+                  >
+                    <Button>Upload Document</Button>
+                  </Upload>
                 </Form.Item>
               </Col>
               <Col xs={24} md={12}>
@@ -436,11 +569,10 @@ export const EmployeeLeavePage: React.FC = () => {
             </Row>
             <Space>
               <Button onClick={() => setApplyOpen(false)}>Cancel</Button>
-              <Button type="primary" onClick={() => void handleApplyLeave()}>Submit Leave Request</Button>
+              <Button type="primary" loading={submitting} onClick={() => void handleApplyLeave()}>Submit Leave Request</Button>
             </Space>
           </Form>
-        </Card>
-      )}
+      </Modal>
 
       <Row gutter={[14, 14]}>
         <Col xs={24} sm={12} lg={6}>
@@ -569,9 +701,93 @@ export const EmployeeLeavePage: React.FC = () => {
         </Space>
       </div>
 
-      <Card title="Leave Application History" variant="borderless" className="reports-panel-card">
-        <Table rowKey="id" columns={columns} dataSource={filteredLeaves} pagination={{ pageSize: 8 }} scroll={{ x: 1250 }} />
+      <Card title="Company Holidays" variant="borderless" className="reports-panel-card">
+        <Table
+          size="small"
+          rowKey="id"
+          pagination={false}
+          dataSource={publishedHolidays}
+          locale={{ emptyText: 'No published company holidays' }}
+          columns={[
+            { title: 'Holiday Name', dataIndex: 'name', render: (n: string) => <strong>{n}</strong> },
+            {
+              title: 'Date(s)',
+              dataIndex: 'date',
+              render: (d: string, r: any) => {
+                const start = dayjs(d).format('YYYY-MM-DD');
+                const end = r.endDate ? dayjs(r.endDate).format('YYYY-MM-DD') : start;
+                return start === end ? start : `${start} to ${end}`;
+              },
+            },
+            {
+              title: 'Days',
+              key: 'days',
+              render: (_: any, r: any) => {
+                const start = dayjs(r.date).format('YYYY-MM-DD');
+                const end = r.endDate ? dayjs(r.endDate).format('YYYY-MM-DD') : start;
+                const days = dayjs(end).diff(dayjs(start), 'day') + 1;
+                return <Tag color="blue">{days} day{days === 1 ? '' : 's'}</Tag>;
+              },
+            },
+            { title: 'Description', dataIndex: 'description', render: (d: string) => d || '--' },
+            { title: 'Tag', key: 'tag', render: () => <Tag color="purple">Company Holiday</Tag> },
+          ]}
+        />
       </Card>
+
+      <Card title="Leave Application History" variant="borderless" className="reports-panel-card">
+        <Table
+          rowKey="id"
+          columns={columns}
+          dataSource={[
+            ...filteredLeaves,
+            ...publishedHolidays.map((h: any) => {
+              const start = dayjs(h.date).format('YYYY-MM-DD');
+              const end = h.endDate ? dayjs(h.endDate).format('YYYY-MM-DD') : start;
+              const days = dayjs(end).diff(dayjs(start), 'day') + 1;
+              return {
+                id: `holiday-${h.id}`,
+                appliedDate: h.publishedAt ? dayjs(h.publishedAt).format('YYYY-MM-DD') : start,
+                leaveType: `${h.name} (Company Holiday)` as any,
+                fromDate: start,
+                toDate: end,
+                days,
+                durationType: 'Full Day' as const,
+                reason: h.description || 'Company Holiday',
+                status: 'Assigned' as any,
+              };
+            }),
+          ]}
+          pagination={{ pageSize: 8 }}
+          scroll={{ x: 1250 }}
+        />
+      </Card>
+
+      <Modal
+        title="Rejection Details"
+        open={!!rejectionModal}
+        onCancel={() => setRejectionModal(null)}
+        footer={[
+          <Button key="close" onClick={() => setRejectionModal(null)}>
+            Close
+          </Button>,
+        ]}
+      >
+        {rejectionModal && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div><strong>Employee:</strong> {user?.name || 'Employee'}</div>
+            <div><strong>Leave Type:</strong> {rejectionModal.leaveType}</div>
+            <div><strong>Dates:</strong> {rejectionModal.fromDate} to {rejectionModal.toDate}</div>
+            <div><strong>Days:</strong> {rejectionModal.days}</div>
+            <div><strong>Leave Reason:</strong> {rejectionModal.reason || '--'}</div>
+            <div style={{ color: '#cf1322' }}>
+              <strong>Rejection Reason:</strong> {rejectionModal.rejectionReason || 'Not given'}
+            </div>
+            <div><strong>Rejected By:</strong> {rejectionModal.approvedBy || '--'}</div>
+            <div><strong>Rejected Date:</strong> {rejectionModal.hrComments || '--'}</div>
+          </div>
+        )}
+      </Modal>
 
     </div>
   );

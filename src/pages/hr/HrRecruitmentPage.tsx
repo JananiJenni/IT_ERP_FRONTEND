@@ -1,22 +1,27 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  App,
   Row,
   Col,
   Table,
   Button,
   Tag,
   Input,
+  InputNumber,
   Select,
   Modal,
   Form,
   Space,
   Tooltip,
   Badge,
-  message,
   Card,
   Progress,
   Tabs,
+  Drawer,
+  Dropdown,
+  Timeline,
 } from 'antd';
+import apiClient from '../../services/apiClient';
 import type { ColumnsType } from 'antd/es/table';
 import {
   UserCheck,
@@ -31,9 +36,37 @@ import {
   Send,
   Calendar,
   Building,
+  MoreVertical,
 } from 'lucide-react';
 import { SalesModuleHeader } from '../sales/SalesPages';
 import { SalesKpiCardsRow } from '../../components/dashboard/SalesKpiCardsRow';
+
+const IT_DEPARTMENTS = [
+  'Software Development',
+  'Frontend Development',
+  'Backend Development',
+  'Full Stack Development',
+  'Mobile App Development',
+  'Cloud & DevOps',
+  'Platform Engineering',
+  'Site Reliability Engineering (SRE)',
+  'Quality Assurance & Testing',
+  'UI/UX Design',
+  'Data Engineering',
+  'Data Science & Analytics',
+  'AI & Machine Learning',
+  'Cybersecurity',
+  'Database Administration',
+  'Network & Infrastructure',
+  'System Administration',
+  'IT Support & Helpdesk',
+  'Solution Architecture',
+  'ERP & CRM Solutions',
+  'Product Management',
+  'Project Management (PMO)',
+  'Business Analysis',
+  'Technical Writing',
+];
 
 const BRAND_PURPLE = '#1d4ed8';
 
@@ -46,7 +79,7 @@ interface CandidateRecord {
   phone: string;
   email: string;
   stage: 'Applied' | 'Screening' | 'Technical Round' | 'HR Interview' | 'Offer Released' | 'Onboarded';
-  rating: number;
+  rating: number | null;
   expectedCtc: string;
 }
 
@@ -102,17 +135,68 @@ const INITIAL_CANDIDATES: CandidateRecord[] = [
 ];
 
 export const HrRecruitmentPage: React.FC = () => {
-  const [candidates, setCandidates] = useState<CandidateRecord[]>(INITIAL_CANDIDATES);
+  const { message } = App.useApp();
+  const [candidates, setCandidates] = useState<CandidateRecord[]>([]);
+  const [departments, setDepartments] = useState<{ value: string; label: string }[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [search, setSearch] = useState('');
   const [stageFilter, setStageFilter] = useState('ALL');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [editingCandidate, setEditingCandidate] = useState<CandidateRecord | null>(null);
+  const [dossierCandidate, setDossierCandidate] = useState<CandidateRecord | null>(null);
   const [form] = Form.useForm();
+
+  const loadCandidates = async () => {
+    setLoading(true);
+    try {
+      const res = await apiClient.get('/recruitment/candidates');
+      const raw = res?.data?.data || res?.data || [];
+      if (Array.isArray(raw)) {
+        setCandidates(
+          raw.map((c: any) => ({
+            id: c.id,
+            name: c.name,
+            position: c.position,
+            department: c.department,
+            experience: `${c.experience} Years`,
+            phone: c.phone,
+            email: c.email,
+            stage: c.stage,
+            rating: c.rating ?? null,
+            expectedCtc: `₹${Number(c.expectedCtc || 0).toLocaleString('en-IN')} P.A.`,
+          })),
+        );
+      }
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Failed to load candidates');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadDepartments = async () => {
+    try {
+      const res = await apiClient.get('/employees/departments');
+      const raw = res?.data?.data || res?.data || [];
+      if (Array.isArray(raw) && raw.length > 0) {
+        setDepartments(raw.map((d: any) => ({ value: d.name, label: d.name })));
+      }
+    } catch {
+      // Fallback handled in Select
+    }
+  };
+
+  useEffect(() => {
+    void loadCandidates();
+    void loadDepartments();
+  }, []);
 
   const metrics = {
     totalOpenings: 8,
     activeCandidates: candidates.length,
     offersReleased: candidates.filter((c) => c.stage === 'Offer Released').length,
-    onboardedThisMonth: candidates.filter((c) => c.stage === 'Onboarded').length + 3,
+    onboardedThisMonth: candidates.filter((c) => c.stage === 'Onboarded').length,
   };
 
   const filtered = candidates.filter((c) => {
@@ -124,23 +208,66 @@ export const HrRecruitmentPage: React.FC = () => {
     return matchSearch && matchStage;
   });
 
-  const handleCreateCandidate = (values: any) => {
-    const newCand: CandidateRecord = {
-      id: `cand-${Date.now()}`,
-      name: values.name,
-      position: values.position,
-      department: values.department,
-      experience: values.experience,
-      phone: values.phone,
-      email: values.email,
-      stage: 'Screening',
-      rating: 80,
-      expectedCtc: values.expectedCtc,
-    };
-    setCandidates([newCand, ...candidates]);
-    message.success(`Candidate ${newCand.name} enrolled into talent pipeline!`);
-    setIsAddModalOpen(false);
-    form.resetFields();
+  const handleCreateCandidate = async (values: any) => {
+    setSubmitting(true);
+    try {
+      const payload = {
+        name: values.name,
+        position: values.position,
+        department: values.department,
+        experience: Number(values.experience),
+        expectedCtc: Number(values.expectedCtc),
+        phone: values.phone,
+        email: values.email,
+        ...(values.rating !== undefined && values.rating !== null ? { rating: Number(values.rating) } : {}),
+        ...(values.stage ? { stage: values.stage } : {}),
+      };
+      if (editingCandidate) {
+        await apiClient.patch(`/recruitment/candidates/${editingCandidate.id}`, payload);
+        message.success(`Candidate ${values.name} updated!`);
+      } else {
+        await apiClient.post('/recruitment/candidates', payload);
+        message.success(`Candidate ${values.name} enrolled into talent pipeline!`);
+      }
+      setIsAddModalOpen(false);
+      setEditingCandidate(null);
+      form.resetFields();
+      await loadCandidates();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Failed to save candidate');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleStageChange = async (id: string, stage: string) => {
+    try {
+      await apiClient.patch(`/recruitment/candidates/${id}`, { stage });
+      message.success(`Stage updated to ${stage}`);
+      await loadCandidates();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Failed to update stage');
+    }
+  };
+
+  const handleOnboard = async (r: CandidateRecord) => {
+    try {
+      await apiClient.post(`/recruitment/candidates/${r.id}/onboard`);
+      message.success(`${r.name} onboarded as an active employee!`);
+      await loadCandidates();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Failed to onboard candidate');
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    try {
+      await apiClient.delete(`/recruitment/candidates/${id}`);
+      message.success('Candidate removed');
+      await loadCandidates();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Failed to delete candidate');
+    }
   };
 
   const columns: ColumnsType<CandidateRecord> = [
@@ -186,12 +313,15 @@ export const HrRecruitmentPage: React.FC = () => {
       dataIndex: 'rating',
       key: 'rating',
       width: 160,
-      render: (score: number) => (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <Progress percent={score} size="small" style={{ width: 80 }} />
-          <span style={{ fontWeight: 700, fontSize: 11 }}>{score}%</span>
-        </div>
-      ),
+      render: (score: number | null) =>
+        score === null || score === undefined ? (
+          <Tag color="default">Not rated</Tag>
+        ) : (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <Progress percent={score} size="small" style={{ width: 80 }} />
+            <span style={{ fontWeight: 700, fontSize: 11 }}>{score}%</span>
+          </div>
+        ),
     },
     {
       title: 'Hiring Stage',
@@ -208,18 +338,58 @@ export const HrRecruitmentPage: React.FC = () => {
       title: 'Actions',
       key: 'actions',
       align: 'right',
-      width: 150,
-      fixed: 'right',
+      width: 180,
       render: (_, r) => (
-        <Space size="small">
+        <Space size={6}>
           <Button
             size="small"
-            type="primary"
-            style={{ backgroundColor: BRAND_PURPLE, borderColor: BRAND_PURPLE, fontWeight: 700 }}
-            onClick={() => message.success(`Opening hiring dossier for ${r.name}`)}
+            icon={<Eye size={13} />}
+            onClick={() => setDossierCandidate(r)}
           >
             Review Dossier
           </Button>
+          <Dropdown
+            trigger={['click']}
+            menu={{
+              items: [
+                {
+                  key: 'edit',
+                  label: 'Edit',
+                  onClick: () => {
+                    setEditingCandidate(r);
+                    form.setFieldsValue({
+                      name: r.name,
+                      email: r.email,
+                      phone: r.phone.replace(/\D/g, '').slice(-10),
+                      position: r.position,
+                      department: r.department,
+                      experience: parseFloat(r.experience) || 0,
+                      expectedCtc: Number(r.expectedCtc.replace(/[^\d.]/g, '')) || 0,
+                      rating: r.rating ?? undefined,
+                      stage: r.stage,
+                    });
+                    setIsAddModalOpen(true);
+                  },
+                },
+                {
+                  key: 'delete',
+                  label: 'Delete',
+                  danger: true,
+                  onClick: () => {
+                    Modal.confirm({
+                      title: `Delete ${r.name}?`,
+                      content: 'This will permanently remove the candidate from the pipeline.',
+                      okText: 'Delete',
+                      okButtonProps: { danger: true },
+                      onOk: () => handleDelete(r.id),
+                    });
+                  },
+                },
+              ],
+            }}
+          >
+            <Button size="small" type="text" icon={<MoreVertical size={15} />} />
+          </Dropdown>
         </Space>
       ),
     },
@@ -302,14 +472,57 @@ export const HrRecruitmentPage: React.FC = () => {
       </div>
 
       {/* 4. Add Candidate Modal */}
+      {/* Review Dossier Drawer */}
+      <Drawer
+        title={dossierCandidate ? `${dossierCandidate.name} — Candidate Dossier` : 'Candidate Dossier'}
+        open={!!dossierCandidate}
+        onClose={() => setDossierCandidate(null)}
+        size={560}
+      >
+        {dossierCandidate && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <Card size="small" variant="borderless" style={{ background: '#F8FAFC', borderRadius: 12 }}>
+              <Row gutter={[12, 10]}>
+                <Col span={12}><strong>Email:</strong> {dossierCandidate.email}</Col>
+                <Col span={12}><strong>Mobile:</strong> {dossierCandidate.phone}</Col>
+                <Col span={12}><strong>Position:</strong> {dossierCandidate.position}</Col>
+                <Col span={12}><strong>Department:</strong> {dossierCandidate.department}</Col>
+                <Col span={12}><strong>Experience:</strong> {dossierCandidate.experience}</Col>
+                <Col span={12}><strong>Expected CTC:</strong> {dossierCandidate.expectedCtc}</Col>
+                <Col span={12}>
+                  <strong>Rating:</strong>{' '}
+                  {dossierCandidate.rating !== null ? `${dossierCandidate.rating}%` : 'Not rated'}
+                </Col>
+                <Col span={12}>
+                  <strong>Stage:</strong> <Tag color="blue">{dossierCandidate.stage}</Tag>
+                </Col>
+              </Row>
+            </Card>
+            <div>
+              <div style={{ fontWeight: 700, marginBottom: 10 }}>Hiring Stage Timeline</div>
+              <Timeline
+                items={['Applied', 'Screening', 'Interview', 'Offered', 'Hired'].map((st) => ({
+                  color: dossierCandidate.stage === st ? 'blue' : 'gray',
+                  children: (
+                    <span style={{ fontWeight: dossierCandidate.stage === st ? 700 : 400 }}>
+                      {st}
+                    </span>
+                  ),
+                }))}
+              />
+            </div>
+          </div>
+        )}
+      </Drawer>
+
       <Modal
-        title="Enroll New Candidate into Pipeline"
+        title={editingCandidate ? 'Edit Candidate' : 'Enroll New Candidate into Pipeline'}
         open={isAddModalOpen}
         onCancel={() => setIsAddModalOpen(false)}
         footer={null}
         width={560}
       >
-        <Form form={form} layout="vertical" onFinish={handleCreateCandidate}>
+        <Form form={form} layout="vertical" onFinish={handleCreateCandidate} scrollToFirstError>
           <Form.Item label="Candidate Full Name" name="name" rules={[{ required: true }]}>
             <Input placeholder="e.g. Ramesh Kumar" />
           </Form.Item>
@@ -321,15 +534,14 @@ export const HrRecruitmentPage: React.FC = () => {
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item label="Department" name="department" rules={[{ required: true }]}>
+              <Form.Item label="Department" name="department" rules={[{ required: true, message: 'Department is required' }]}>
                 <Select
-                  options={[
-                    { value: 'Manufacturing & Production', label: 'Manufacturing & Production' },
-                    { value: 'R&D and Engineering', label: 'R&D and Engineering' },
-                    { value: 'Operations & Maintenance', label: 'Operations & Maintenance' },
-                    { value: 'IT & Infrastructure', label: 'IT & Infrastructure' },
-                    { value: 'Administration & Facility', label: 'Administration & Facility' },
-                  ]}
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="Search or select department"
+                  options={Array.from(
+                    new Set([...IT_DEPARTMENTS, ...departments.map((d) => d.value)]),
+                  ).map((d) => ({ value: d, label: d }))}
                 />
               </Form.Item>
             </Col>
@@ -337,34 +549,56 @@ export const HrRecruitmentPage: React.FC = () => {
 
           <Row gutter={12}>
             <Col span={12}>
-              <Form.Item label="Experience" name="experience" rules={[{ required: true }]}>
-                <Input placeholder="e.g. 5 Years" />
+              <Form.Item label="Experience (Years)" name="experience" rules={[{ required: true, message: 'Experience is required' }]}>
+                <InputNumber min={0} step={0.5} style={{ width: '100%' }} placeholder="e.g. 5" />
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item label="Expected CTC (₹)" name="expectedCtc" rules={[{ required: true }]}>
-                <Input placeholder="e.g. ₹9,00,000 P.A." />
+              <Form.Item label="Expected CTC (₹)" name="expectedCtc" rules={[{ required: true, message: 'Expected CTC is required' }]}>
+                <InputNumber min={0} step={50000} style={{ width: '100%' }} placeholder="e.g. 900000" />
               </Form.Item>
             </Col>
           </Row>
 
           <Row gutter={12}>
-            <Col span={12}>
-              <Form.Item label="Contact Mobile" name="phone" rules={[{ required: true }]}>
-                <Input placeholder="+91 98765 43210" />
+            <Col xs={24} sm={12}>
+              <Form.Item label="Contact Mobile" name="phone" rules={[{ required: true, pattern: /^\d{10}$/, message: 'Enter 10-digit mobile number' }]}>
+                <Input placeholder="9876543210" maxLength={10} />
               </Form.Item>
             </Col>
-            <Col span={12}>
-              <Form.Item label="Email Address" name="email" rules={[{ required: true }]}>
+            <Col xs={24} sm={12}>
+              <Form.Item label="Email Address" name="email" rules={[{ required: true, type: 'email', message: 'Valid email is required' }]}>
                 <Input placeholder="candidate@email.com" />
               </Form.Item>
             </Col>
           </Row>
 
+          <Row gutter={12}>
+            <Col xs={24} sm={12}>
+              <Form.Item label="Interview Rating (%)" name="rating">
+                <InputNumber min={0} max={100} style={{ width: '100%' }} placeholder="0 - 100" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={12}>
+              <Form.Item label="Hiring Stage" name="stage" initialValue="Applied">
+                <Select
+                  options={[
+                    { value: 'Applied', label: 'Applied' },
+                    { value: 'Screening', label: 'Screening' },
+                    { value: 'Interview', label: 'Interview' },
+                    { value: 'Offered', label: 'Offered' },
+                    { value: 'Hired', label: 'Hired' },
+                    { value: 'Rejected', label: 'Rejected' },
+                  ]}
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 10 }}>
-            <Button onClick={() => setIsAddModalOpen(false)}>Cancel</Button>
-            <Button type="primary" htmlType="submit" style={{ backgroundColor: BRAND_PURPLE, borderColor: BRAND_PURPLE, fontWeight: 700 }}>
-              Add to Pipeline
+            <Button onClick={() => { setIsAddModalOpen(false); setEditingCandidate(null); }}>Cancel</Button>
+            <Button type="primary" htmlType="submit" loading={submitting} style={{ backgroundColor: BRAND_PURPLE, borderColor: BRAND_PURPLE, fontWeight: 700 }}>
+              {editingCandidate ? 'Save Changes' : 'Add to Pipeline'}
             </Button>
           </div>
         </Form>

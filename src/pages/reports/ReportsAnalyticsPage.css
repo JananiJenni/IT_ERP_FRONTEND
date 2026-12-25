@@ -32,7 +32,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   padding: 26px 30px;
   border-radius: 22px;
   color: #fff;
@@ -41,6 +41,11 @@
     radial-gradient(380px 200px at 5% 130%, rgba(124, 77, 255, 0.35), transparent 70%),
     linear-gradient(135deg, #0b1b3f 0%, #12296b 100%);
   box-shadow: var(--rep-shadow-lg);
+}
+
+.reports-hero > div:first-child {
+  flex: 1 1 0%;
+  min-width: 0;
 }
 
 .reports-hero__eyebrow {
@@ -69,6 +74,19 @@
   position: relative;
   z-index: 5;
   pointer-events: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .reports-hero {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .reports-hero > div:first-child {
+    flex: none;
+    width: 100%;
+  }
 }
 
 .reports-hero__actions .ant-btn {
