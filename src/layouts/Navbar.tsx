@@ -197,6 +197,7 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
                   })
                 : '',
               type: n.type || 'info',
+              link: n.link || null,
               read: Boolean(n.isRead),
             })),
           );
@@ -328,7 +329,10 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
                 setNotifications((prev) =>
                   prev.map((n) => (n.id === item.id ? { ...n, read: true } : n))
                 );
-                if (item.type === 'LEAVE_REQUEST') {
+                apiClient.patch(`/notifications/${item.id}/read`).catch(() => {});
+                if (item.link) {
+                  navigate(item.link);
+                } else if (item.type === 'LEAVE_REQUEST') {
                   navigate('/app/hr/leaves');
                 } else if (
                   item.type === 'LEAVE_APPROVED' ||
