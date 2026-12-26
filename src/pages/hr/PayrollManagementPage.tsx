@@ -6,7 +6,6 @@ import {
   Dropdown,
   Table,
   Button,
-  Card,
   Col,
   Empty,
   Form,
@@ -17,12 +16,14 @@ import {
   Select,
   Space,
   Statistic,
+  Tag,
+  Tabs,
+  Typography,
   message,
   Tooltip,
   Divider,
   Drawer,
   Descriptions,
-  InputNumber,
   Alert,
   DatePicker,
 } from 'antd';
@@ -82,6 +83,11 @@ export interface PayrollItem {
 
 const MANAGE_ROLES = new Set(['SUPER_ADMIN', 'ADMIN', 'HR_MANAGER', 'FINANCE']);
 
+type PayslipSummary = any;
+type PayslipRecord = any;
+const AVAILABLE_EMPLOYEES: any[] = [];
+const payslipService: any = {};
+
 const EMPTY_SUMMARY: PayslipSummary = {
   totalCount: 0,
   paidCount: 0,
@@ -126,59 +132,64 @@ export const PayrollManagementPage: React.FC = () => {
       const raw = res?.data?.data || res?.data || [];
       if (Array.isArray(raw)) {
         setPayrollList(
-          raw.map((r: any) => ({
-            key: r.id,
-            id: r.id,
-            empId: r.empId || r.employeeCode || r.employeeId,
-            name: r.name || r.employeeName || 'Employee',
-            department: r.department || '--',
-            designation: r.designation || '',
-            employmentType: r.employmentType ?? null,
-            joiningDate: r.joiningDate ?? null,
-            bankName: r.bankName ?? null,
-            maskedAccountNumber: r.maskedAccountNumber ?? null,
-            ifscCode: r.ifscCode ?? null,
-            masterBasicSalary: r.masterBasicSalary ?? null,
-            masterHra: r.masterHra ?? null,
-            annualCtc: r.annualCtc ?? null,
-            presentDays: r.presentDays,
-            absentDays: r.absentDays,
-            halfDays: r.halfDays,
-            leaveDays: r.leaveDays,
-            month: r.month,
-            totalDays: r.totalDays ?? r.workingDays,
-            workingDays: r.workingDays ?? r.totalDays,
-            paidDays: r.paidDays,
-            lopDays: r.lopDays,
-            otHours: r.otHours,
-            basicSalary: Number(r.basicSalary || 0),
-            da: Number(r.da || 0),
-            hra: Number(r.hra || 0),
-            specialAllowance: Number(r.specialAllowance ?? r.allowances ?? 0),
-            allowances: Number(r.allowances || 0),
-            otherAllowances: Number(r.otherAllowances || 0),
-            overtimePay: Number(r.overtimePay || r.otPay || 0),
-            otPay: Number(r.otPay || r.overtimePay || 0),
-            overtime: Number(r.overtimePay || r.otPay || 0),
-            bonus: Number(r.bonus || 0),
-            arrears: Number(r.arrears || 0),
-            grossSalary: Number(r.grossSalary || 0),
-            pfDeduction: Number(r.pfDeduction || 0),
-            esiDeduction: Number(r.esiDeduction || 0),
-            tdsDeduction: Number(r.tdsDeduction || 0),
-            taxDeduction: Number(r.tdsDeduction || 0),
-            advanceDeduction: Number(r.advanceDeduction || 0),
-            lopDeduction: Number(r.lopDeduction || 0),
-            otherDeductions: Number(r.otherDeductions || 0),
-            totalDeductions: Number(r.totalDeductions || 0),
-            netPayable: Number(r.netPayable || 0),
-            status: r.status || 'Pending Approval',
-            entryType: r.entryType || 'Manual Entry',
-            entrySource: r.entrySource || 'Manual Entry',
-            enteredBy: r.enteredBy || '',
-            approvedBy: r.approvedBy || '',
-            reason: r.reason || '',
-          })),
+          raw.map((r: any) => {
+            const isUnprocessed = r.status === 'Not Processed';
+            return {
+              key: r.id,
+              id: r.id,
+              empId: r.empId || r.employeeCode || r.employeeId,
+              name: r.name || r.employeeName || 'Employee',
+              department: r.department || '--',
+              designation: r.designation || '',
+              employmentType: r.employmentType ?? null,
+              joiningDate: r.joiningDate ?? null,
+              accountHolderName: r.accountHolderName ?? null,
+              bankName: r.bankName ?? null,
+              maskedAccountNumber: r.maskedAccountNumber ?? null,
+              ifscCode: r.ifscCode ?? null,
+              paymentMode: r.paymentMode ?? null,
+              masterBasicSalary: r.masterBasicSalary ?? null,
+              masterHra: r.masterHra ?? null,
+              annualCtc: r.annualCtc ?? null,
+              presentDays: r.presentDays,
+              absentDays: r.absentDays,
+              halfDays: r.halfDays,
+              leaveDays: r.leaveDays,
+              month: r.month,
+              totalDays: isUnprocessed ? null : (r.totalDays ?? r.workingDays),
+              workingDays: isUnprocessed ? null : (r.workingDays ?? r.totalDays),
+              paidDays: isUnprocessed ? null : r.paidDays,
+              lopDays: isUnprocessed ? null : r.lopDays,
+              otHours: isUnprocessed ? null : r.otHours,
+              basicSalary: isUnprocessed ? null : Number(r.basicSalary ?? 0),
+              da: isUnprocessed ? null : Number(r.da ?? 0),
+              hra: isUnprocessed ? null : Number(r.hra ?? 0),
+              specialAllowance: isUnprocessed ? null : Number(r.specialAllowance ?? r.allowances ?? 0),
+              allowances: isUnprocessed ? null : Number(r.allowances ?? 0),
+              otherAllowances: isUnprocessed ? null : Number(r.otherAllowances ?? 0),
+              overtimePay: isUnprocessed ? null : Number(r.overtimePay ?? r.otPay ?? 0),
+              otPay: isUnprocessed ? null : Number(r.otPay ?? r.overtimePay ?? 0),
+              overtime: isUnprocessed ? null : Number(r.overtimePay ?? r.otPay ?? 0),
+              bonus: isUnprocessed ? null : Number(r.bonus ?? 0),
+              arrears: isUnprocessed ? null : Number(r.arrears ?? 0),
+              grossSalary: isUnprocessed ? null : Number(r.grossSalary ?? 0),
+              pfDeduction: isUnprocessed ? null : Number(r.pfDeduction ?? 0),
+              esiDeduction: isUnprocessed ? null : Number(r.esiDeduction ?? 0),
+              tdsDeduction: isUnprocessed ? null : Number(r.tdsDeduction ?? 0),
+              taxDeduction: isUnprocessed ? null : Number(r.tdsDeduction ?? 0),
+              advanceDeduction: isUnprocessed ? null : Number(r.advanceDeduction ?? 0),
+              lopDeduction: isUnprocessed ? null : Number(r.lopDeduction ?? 0),
+              otherDeductions: isUnprocessed ? null : Number(r.otherDeductions ?? 0),
+              totalDeductions: isUnprocessed ? null : Number(r.totalDeductions ?? 0),
+              netPayable: isUnprocessed ? null : Number(r.netPayable ?? 0),
+              status: r.status || 'Pending Approval',
+              entryType: r.entryType || 'Manual Entry',
+              entrySource: r.entrySource || 'Manual Entry',
+              enteredBy: r.enteredBy || '',
+              approvedBy: r.approvedBy || '',
+              reason: r.reason || '',
+            };
+          }) as any,
         );
       }
     } catch (err: any) {
@@ -221,17 +232,8 @@ export const PayrollManagementPage: React.FC = () => {
     }
   };
 
-  useEffect(() => {
-    if (editing) {
-      editForm.setFieldsValue({
-        manualAllowance: editing.manualAllowance,
-        ptDeduction: editing.ptDeduction,
-        tdsDeduction: editing.tdsDeduction,
-        otherDeductions: editing.otherDeductions,
-        status: editing.status,
-        remarks: editing.remarks,
-      });
-    }
+  const handleConfirmRejectSalary = () => {
+    if (!rejectTarget) return;
     message.warning(`Rejected salary structure for ${rejectTarget.employeeName}`);
     setRejectTarget(null);
     setRejectReason('');
@@ -243,6 +245,14 @@ export const PayrollManagementPage: React.FC = () => {
   // Manual Salary Entry Modal & Form State
   const [isManualModalOpen, setIsManualModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<PayrollItem | null>(null);
+  const [editing, setEditing] = useState<any>(null);
+  const [saving, setSaving] = useState(false);
+  const [editForm] = Form.useForm();
+  const canManage = true;
+  const handleOpenManualEntry = (r?: any) => {
+    setEditingRecord(r || null);
+    setIsManualModalOpen(true);
+  };
   const [manualForm] = Form.useForm();
   const [calcValues, setCalcValues] = useState({
     grossSalary: 0,
@@ -505,7 +515,10 @@ export const PayrollManagementPage: React.FC = () => {
     return payrollList.reduce((acc, curr) => acc + (curr.pfDeduction + curr.taxDeduction + (curr.esiDeduction || 0)), 0);
   }, [payrollList]);
 
-  const formatInr = (val: any) => `₹${Number(val ?? 0).toLocaleString('en-IN')}`;
+  const formatInr = (val: any) => {
+    if (val === null || val === undefined || val === '' || Number.isNaN(Number(val))) return '-';
+    return `₹${Number(val).toLocaleString('en-IN')}`;
+  };
 
   const renderStatusTag = (st: string) => {
     const s = (st || '').toUpperCase();
@@ -544,7 +557,6 @@ export const PayrollManagementPage: React.FC = () => {
       dataIndex: 'name',
       key: 'name',
       width: 180,
-      fixed: 'left' as const,
       render: (n: string) => <span style={{ fontWeight: 700, color: '#0F172A', fontSize: 13.5 }}>{n || '-'}</span>,
     },
     {
@@ -568,13 +580,13 @@ export const PayrollManagementPage: React.FC = () => {
       width: 135,
       render: (v: string | null) => v || '-',
     },
-    { title: 'Basic', dataIndex: 'basicSalary', align: 'right', render: (v: number) => formatINR(v) },
-    { title: 'HRA', dataIndex: 'hra', align: 'right', render: (v: number) => formatINR(v) },
-    { title: 'Manual Allow.', dataIndex: 'manualAllowance', align: 'right', render: (v: number) => formatINR(v) },
-    { title: 'PF', dataIndex: 'pfDeduction', align: 'right', render: (v: number) => formatINR(v) },
-    { title: 'ESI', dataIndex: 'esiDeduction', align: 'right', render: (v: number) => formatINR(v) },
-    { title: 'PT', dataIndex: 'ptDeduction', align: 'right', render: (v: number) => formatINR(v) },
-    { title: 'TDS', dataIndex: 'tdsDeduction', align: 'right', render: (v: number) => formatINR(v) },
+    { title: 'Basic', dataIndex: 'basicSalary', align: 'right' as const, render: (v: number) => formatINR(v) },
+    { title: 'HRA', dataIndex: 'hra', align: 'right' as const, render: (v: number) => formatINR(v) },
+    { title: 'Manual Allow.', dataIndex: 'manualAllowance', align: 'right' as const, render: (v: number) => formatINR(v) },
+    { title: 'PF', dataIndex: 'pfDeduction', align: 'right' as const, render: (v: number) => formatINR(v) },
+    { title: 'ESI', dataIndex: 'esiDeduction', align: 'right' as const, render: (v: number) => formatINR(v) },
+    { title: 'PT', dataIndex: 'ptDeduction', align: 'right' as const, render: (v: number) => formatINR(v) },
+    { title: 'TDS', dataIndex: 'tdsDeduction', align: 'right' as const, render: (v: number) => formatINR(v) },
     {
       title: 'Joining Date',
       dataIndex: 'joiningDate',
@@ -585,6 +597,20 @@ export const PayrollManagementPage: React.FC = () => {
     {
       title: 'Bank Details',
       children: [
+        {
+          title: 'Account Holder',
+          dataIndex: 'accountHolderName',
+          key: 'accountHolderName',
+          width: 150,
+          render: (v: string | null) => v || '-',
+        },
+        {
+          title: 'Payment Mode',
+          dataIndex: 'paymentMode',
+          key: 'paymentMode',
+          width: 130,
+          render: (v: string | null) => v || '-',
+        },
         {
           title: 'Bank Name',
           dataIndex: 'bankName',
@@ -611,22 +637,6 @@ export const PayrollManagementPage: React.FC = () => {
     {
       title: 'Salary Structure',
       children: [
-        {
-          title: 'Master Basic',
-          dataIndex: 'masterBasicSalary',
-          key: 'masterBasicSalary',
-          width: 125,
-          align: 'right' as const,
-          render: (v: any) => (v !== undefined && v !== null ? formatInr(v) : '-'),
-        },
-        {
-          title: 'Master HRA',
-          dataIndex: 'masterHra',
-          key: 'masterHra',
-          width: 120,
-          align: 'right' as const,
-          render: (v: any) => (v !== undefined && v !== null ? formatInr(v) : '-'),
-        },
         {
           title: 'Annual CTC',
           dataIndex: 'annualCtc',
@@ -709,22 +719,6 @@ export const PayrollManagementPage: React.FC = () => {
       render: (v: any) => (v !== undefined && v !== null ? v : '—'),
     },
     {
-      title: 'Basic',
-      dataIndex: 'basicSalary',
-      key: 'basicSalary',
-      width: 120,
-      align: 'right' as const,
-      render: (v: any) => formatInr(v),
-    },
-    {
-      title: 'HRA',
-      dataIndex: 'hra',
-      key: 'hra',
-      width: 110,
-      align: 'right' as const,
-      render: (v: any) => formatInr(v),
-    },
-    {
       title: 'OT Pay',
       dataIndex: 'otPay',
       key: 'otPay',
@@ -758,29 +752,6 @@ export const PayrollManagementPage: React.FC = () => {
           {formatInr(r.grossSalary ?? (r.basicSalary + r.hra + r.allowances))}
         </span>
       ),
-    },
-    {
-      title: 'PF',
-      dataIndex: 'pfDeduction',
-      key: 'pfDeduction',
-      width: 110,
-      align: 'right' as const,
-      render: (v: any) => formatInr(v),
-    },
-    {
-      title: 'ESI',
-      dataIndex: 'esiDeduction',
-      key: 'esiDeduction',
-      width: 110,
-      align: 'right' as const,
-      render: (v: any) => formatInr(v),
-    },
-    {
-      title: 'TDS',
-      key: 'tds',
-      width: 110,
-      align: 'right' as const,
-      render: (_: any, r: any) => formatInr(r.taxDeduction ?? r.tds),
     },
     {
       title: 'Other Ded.',
@@ -838,7 +809,12 @@ export const PayrollManagementPage: React.FC = () => {
       key: 'action',
       width: 230,
       align: 'center' as const,
-      render: (_: any, r: PayrollItem) => (
+      render: (_: any, r: PayrollItem) =>
+        String(r.status) === 'Not Processed' ? (
+          <Button size="small" type="primary" onClick={() => handleOpenManualEntry(r)}>
+            Add Payroll
+          </Button>
+        ) : (
         <Space size={4}>
           <Button
             size="small"
@@ -1363,18 +1339,21 @@ export const PayrollManagementPage: React.FC = () => {
               <Alert
                 type="error"
                 showIcon
-                message="Could not load payroll records"
+                title="Could not load payroll records"
                 description={payrollError}
                 style={{ marginBottom: 12 }}
               />
             )}
             <Table
+              className="deep-purple-table"
+              size="middle"
+              bordered
               loading={loadingPayroll}
               locale={{ emptyText: payrollError ? 'Failed to load payroll records' : 'No payroll records found for this month' }}
               dataSource={entryFilter === 'all' ? payrollList : payrollList.filter((p) => p.entryType === entryFilter)}
               columns={columns}
               pagination={{ pageSize: 8, showSizeChanger: true }}
-              scroll={{ x: 1100 }}
+              scroll={{ x: 'max-content' }}
             />
           </div>
         ) : activeTab === 'components' ? (
