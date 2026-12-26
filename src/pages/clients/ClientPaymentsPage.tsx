@@ -39,15 +39,17 @@ import { THEME } from './clientStore';
 type ClientOption = { id: string; name: string };
 
 const { Title, Text } = Typography;
+const CANCEL_ROLES = new Set(['ADMIN', 'SUPER_ADMIN', 'ACCOUNTANT', 'FINANCE']);
 
 export const ClientPaymentsPage: React.FC = () => {
   const { message } = App.useApp();
   const { user } = useAuth();
-  const isProjectManager =
-    String(user?.role || '')
-      .trim()
-      .toUpperCase()
-      .replace(/\s+/g, '_') === 'PROJECT_MANAGER';
+  const normalizedRole = String(user?.role || '')
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, '_');
+  const isProjectManager = normalizedRole === 'PROJECT_MANAGER';
+  const canCancel = CANCEL_ROLES.has(normalizedRole);
   const [clients, setClients] = useState<ClientOption[]>([]);
   const [projects, setProjects] = useState<BackendProject[]>([]);
   const [invoices, setInvoices] = useState<ClientInvoiceRecord[]>([]);
@@ -394,7 +396,7 @@ export const ClientPaymentsPage: React.FC = () => {
                   <Button size="small" type="primary" icon={<Download size={13} />} onClick={() => setReceiptPayment(r)}>
                     Receipt
                   </Button>
-                  {r.status !== 'Cancelled' && (
+                  {canCancel && r.status !== 'Cancelled' && (
                     <Popconfirm
                       title="Cancel this payment?"
                       description="The payment will be marked as Cancelled and excluded from totals."

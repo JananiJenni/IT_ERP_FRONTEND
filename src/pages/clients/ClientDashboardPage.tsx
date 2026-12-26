@@ -127,13 +127,17 @@ export const ClientDashboardPage: React.FC = () => {
 
   const pendingProjects = useMemo(
     () =>
-      (summary?.pendingBalances ?? []).slice(0, 3).map((b) => ({
-        projectId: b.projectId,
-        projectName: b.projectName,
-        clientName: b.clientName,
-        paid: b.paidAmount,
-        balance: b.outstandingAmount,
-      })),
+      (summary?.pendingBalances ?? [])
+        .filter((b) => Number(b.outstandingAmount ?? 0) > 0)
+        .sort((a, b) => Number(b.outstandingAmount) - Number(a.outstandingAmount))
+        .slice(0, 3)
+        .map((b) => ({
+          projectId: b.projectId,
+          projectName: b.projectName,
+          clientName: b.clientName,
+          paid: Number(b.paidAmount ?? 0),
+          balance: Number(b.outstandingAmount ?? 0),
+        })),
     [summary],
   );
 
@@ -433,7 +437,11 @@ export const ClientDashboardPage: React.FC = () => {
         <Col xs={24} lg={7}>
           <Card variant="borderless" style={{ ...cardShell, height: '100%' }} styles={{ body: { padding: '16px 18px' } }}>
             <Title level={5} style={{ margin: '0 0 12px', fontWeight: 700, color: '#0F172A' }}>Pending Balances</Title>
-            {pendingProjects.length === 0 ? (
+            {loading ? (
+              <Skeleton active paragraph={{ rows: 3 }} />
+            ) : error ? (
+              <Alert type="error" showIcon title={error} />
+            ) : summary && pendingProjects.length === 0 ? (
               <Empty description="All payments settled" />
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
