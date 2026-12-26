@@ -774,6 +774,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
             <Table
               rowKey="id"
               dataSource={followUps.filter((f) => {
+                if (!f.nextFollowUpDate) return false;
                 const st = (f as any).enquiryStatus;
                 if (statusFilter !== 'all' && st !== statusFilter) return false;
                 if (search) {
@@ -788,13 +789,13 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
               })}
               pagination={{ pageSize: 8 }}
               columns={[
-                { title: 'Enquiry No', dataIndex: 'enquiryCode', key: 'enquiryCode', width: 110 },
-                { title: 'Client', dataIndex: 'clientName', key: 'clientName' },
-                { title: 'Date', dataIndex: 'date', key: 'date' },
-                { title: 'Mode', dataIndex: 'mode', key: 'mode', render: (m: string) => <Tag color="blue">{m}</Tag> },
-                { title: 'Client Asked', dataIndex: 'asked', key: 'asked' },
-                { title: 'Our Response', dataIndex: 'response', key: 'response' },
-                { title: 'Next Follow-up', dataIndex: 'nextFollowUpDate', key: 'nextFollowUpDate' },
+                { title: 'Enquiry No', dataIndex: 'enquiryCode', key: 'enquiryCode', width: 110, render: (v: string) => v || '-' },
+                { title: 'Client', dataIndex: 'clientName', key: 'clientName', render: (v: string) => v || '-' },
+                { title: 'Date', dataIndex: 'date', key: 'date', render: (v: string) => v || '-' },
+                { title: 'Mode', dataIndex: 'mode', key: 'mode', render: (m: string) => <Tag color="blue">{m || '-'}</Tag> },
+                { title: 'Client Asked', dataIndex: 'asked', key: 'asked', render: (v: string) => v || '-' },
+                { title: 'Our Response', dataIndex: 'response', key: 'response', render: (v: string) => v || '-' },
+                { title: 'Next Follow-up', dataIndex: 'nextFollowUpDate', key: 'nextFollowUpDate', render: (v: string) => v || '-' },
                 { title: 'Status', dataIndex: 'enquiryStatus', key: 'enquiryStatus', render: (s: string) => <Tag color={s === 'Converted' ? 'green' : s === 'Lost' ? 'red' : s === 'In Progress' ? 'gold' : s === 'Follow-up' ? 'blue' : 'default'}>{s}</Tag> },
                 {
                   title: 'Actions',
@@ -1006,7 +1007,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
                   optionFilterProp="label"
                   placeholder="Select Enquiry (No - Client - Subject)"
                   options={enquiries
-                    .filter((e) => editingFollowUpId || (e.status !== 'Converted' && e.status !== 'Lost'))
+                    .filter((e) => Boolean(e.nextFollowUpDate) && (editingFollowUpId || (e.status !== 'Converted' && e.status !== 'Lost')))
                     .map((e) => ({
                       value: e.id,
                       label: `${e.id} - ${e.clientName} - ${e.title}`,

@@ -4,7 +4,7 @@ import {
   type ClientRequirementRecord,
 } from '../../services/clientRequirementService';
 import dayjs from 'dayjs';
-import { Alert, Card, Table, Button, Input, Select, Tag, Modal, Form, Space, Typography, Drawer, Tabs, Row, Col, Popconfirm, message, Radio, Divider, Dropdown } from 'antd';
+import { Alert, App as AntdApp, Card, Table, Button, Input, Select, Tag, Modal, Form, Space, Typography, Drawer, Tabs, Row, Col, Popconfirm, Radio, Divider, Dropdown } from 'antd';
 import { Plus, Search, Eye, Edit, Trash2, Users, Phone, Mail, MoreVertical } from 'lucide-react';
 import { clientStore, THEME, type ClientItem, type RequirementItem } from './clientStore';
 import { clientService, type BackendClient } from '../../services/clientService';
@@ -15,6 +15,7 @@ import { ClientLifecycleHubPage } from './ClientLifecycleHubPage';
 const { Title, Text } = Typography;
 
 export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' }> = ({ defaultTab = 'clients' }) => {
+  const { message } = AntdApp.useApp();
   const [activeTab, setActiveTab] = useState<'clients' | 'enquiries'>(defaultTab);
   useEffect(() => {
     setActiveTab(defaultTab);
@@ -741,7 +742,7 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
         title={viewingClient ? `Client Profile – ${viewingClient.clientName}` : 'Client Profile'}
         open={!!viewingClient}
         onClose={() => setViewingClient(null)}
-        width={600}
+        size={600}
       >
         {viewingClient && (
           <Tabs
