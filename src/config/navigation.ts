@@ -292,7 +292,9 @@ export function getFilteredNavigation(userRole?: string, userPermissions?: strin
   }
 
   if (roleNorm === 'finance') {
-    return SIDEBAR_NAVIGATION_CONFIG.filter((sec) => sec.key === 'finance');
+    return SIDEBAR_NAVIGATION_CONFIG.filter(
+      (sec) => sec.key === 'finance' || sec.key === 'asset-management',
+    );
   }
 
   if (roleNorm === 'project manager') {

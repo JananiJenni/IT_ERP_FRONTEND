@@ -24,6 +24,7 @@ import {
 import type { ColumnsType } from 'antd/es/table';
 import { Archive, Download, Edit3, Eye, FileText, Plus, Search } from 'lucide-react';
 import dayjs, { type Dayjs } from 'dayjs';
+import { useAuth } from '../../context/AuthContext';
 import {
   assetService,
   type AssetItemRecord,
@@ -124,6 +125,15 @@ const ATTENTION_STATUSES = new Set(['Under Repair', 'Renewal Due', 'Expired', 'P
 
 export const AssetManagementPage: React.FC<{ section: AssetSectionKey }> = ({ section }) => {
   const { message } = App.useApp();
+  const { user } = useAuth();
+  const normalizedRole = String(user?.role || '')
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, '_');
+  const canWriteSection =
+    section === 'asset-maintenance'
+      ? ['SUPER_ADMIN', 'ADMIN', 'FINANCE'].includes(normalizedRole)
+      : ['SUPER_ADMIN', 'ADMIN'].includes(normalizedRole);
   const cfg = SECTION_META[section];
 
   const [items, setItems] = useState<AssetItemRecord[]>([]);
@@ -374,16 +384,34 @@ export const AssetManagementPage: React.FC<{ section: AssetSectionKey }> = ({ se
 
   const columns: ColumnsType<AssetItemRecord> = [
     { title: 'ID', dataIndex: 'code', key: 'code', width: 105 },
-    { title: 'Title', dataIndex: 'title', key: 'title' },
+    {
+      title: 'Title',
+      dataIndex: 'title',
+      key: 'title',
+      sorter: (a, b) => a.title.localeCompare(b.title),
+    },
     { title: cfg.partyLabel, dataIndex: 'party', key: 'party' },
     { title: cfg.categoryLabel, dataIndex: 'category', key: 'category', render: (c: string) => <Tag color="blue">{c}</Tag> },
     { title: 'Owner', dataIndex: 'owner', key: 'owner' },
-    { title: cfg.dueLabel, dataIndex: 'dueDate', key: 'dueDate', render: (v: string) => v || '—' },
+    {
+      title: cfg.dueLabel,
+      dataIndex: 'dueDate',
+      key: 'dueDate',
+      sorter: (a, b, sortOrder) => {
+        if (!a.dueDate && !b.dueDate) return 0;
+        const sign = sortOrder === 'descend' ? -1 : 1;
+        if (!a.dueDate) return 1 * sign;
+        if (!b.dueDate) return -1 * sign;
+        return a.dueDate.localeCompare(b.dueDate);
+      },
+      render: (v: string) => v || '—',
+    },
     {
       title: cfg.amountLabel,
       dataIndex: 'amountOrHours',
       key: 'amountOrHours',
       align: 'right',
+      sorter: (a, b) => a.amountOrHours - b.amountOrHours,
       render: (val: number) => formatINR(val),
     },
     {
@@ -403,8 +431,10 @@ export const AssetManagementPage: React.FC<{ section: AssetSectionKey }> = ({ se
       render: (_, rec) => (
         <Space size={4}>
           <Button type="text" size="small" icon={<Eye size={14} />} onClick={() => setViewing(rec)} />
-          <Button type="text" size="small" icon={<Edit3 size={14} />} onClick={() => openEdit(rec)} />
-          {(section === 'hardware-assets' || section === 'software-licenses') && rec.status !== 'Retired' && (() => {
+          {canWriteSection && (
+            <Button type="text" size="small" icon={<Edit3 size={14} />} onClick={() => openEdit(rec)} />
+          )}
+          {canWriteSection && (section === 'hardware-assets' || section === 'software-licenses') && rec.status !== 'Retired' && (() => {
             const isAssignedHardware =
               section === 'hardware-assets' &&
               (Boolean(rec.assignedEmployeeId) || rec.status === 'Assigned');
@@ -454,7 +484,9 @@ export const AssetManagementPage: React.FC<{ section: AssetSectionKey }> = ({ se
         </div>
         <Space wrap className="reports-hero__actions">
           <Button icon={<Download size={15} />} onClick={exportCsv}>Export CSV</Button>
-          <Button type="primary" icon={<Plus size={15} />} onClick={openCreate}>{cfg.addLabel}</Button>
+          {canWriteSection && (
+            <Button type="primary" icon={<Plus size={15} />} onClick={openCreate}>{cfg.addLabel}</Button>
+          )}
         </Space>
       </div>
 

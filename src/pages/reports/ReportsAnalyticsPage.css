@@ -165,11 +165,16 @@
   color: var(--rep-ink) !important;
 }
 
-.reports-module .ant-tabs-tab-active {
+.reports-module .ant-tabs-tab.ant-tabs-tab-active,
+.reports-module .ant-tabs-tab.ant-tabs-tab-active:hover,
+.reports-module .ant-tabs-tab.ant-tabs-tab-active:focus {
   background: var(--rep-ink) !important;
+  color: #fff !important;
 }
 
-.reports-module .ant-tabs-tab-active .ant-tabs-tab-btn {
+.reports-module .ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn,
+.reports-module .ant-tabs-tab.ant-tabs-tab-active:hover .ant-tabs-tab-btn,
+.reports-module .ant-tabs-tab.ant-tabs-tab-active:focus .ant-tabs-tab-btn {
   color: #fff !important;
 }
 

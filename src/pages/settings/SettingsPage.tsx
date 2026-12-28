@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Alert,
   App,
   Button,
   Card,
@@ -162,6 +163,7 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
   const [paymentLoading, setPaymentLoading] = useState(false);
   const [paymentSaving, setPaymentSaving] = useState(false);
   const [hasSavedPayment, setHasSavedPayment] = useState(false);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
   const [notifLoading, setNotifLoading] = useState(false);
   const [notifSaving, setNotifSaving] = useState(false);
 
@@ -222,11 +224,12 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
     if (section !== 'payments') return;
     let active = true;
     setPaymentLoading(true);
+    setPaymentError(null);
     paymentSettingsService
       .get()
       .then((data) => {
         if (!active) return;
-        setHasSavedPayment(Boolean(data.id));
+        setHasSavedPayment(Boolean(data.id && data.accountNumber));
         paymentForm.setFieldsValue({
           bankName: data.bankName || '',
           accountName: data.accountName || '',
@@ -236,9 +239,15 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
           paymentTermsDays: data.paymentTermsDays ?? 30,
         });
       })
-      .catch((err: unknown) => {
+      .catch((err: any) => {
         if (!active) return;
-        message.error((err as { message?: string })?.message || 'Failed to load payment settings');
+        const msg =
+          err?.response?.data?.message ||
+          err?.message ||
+          'Failed to load payment settings';
+        const text = Array.isArray(msg) ? msg.join(', ') : String(msg);
+        setPaymentError(text);
+        message.error(text);
       })
       .finally(() => {
         if (active) setPaymentLoading(false);
@@ -246,7 +255,7 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
     return () => {
       active = false;
     };
-  }, [section, paymentForm]);
+  }, [section, paymentForm, message]);
 
   useEffect(() => {
     if (section !== 'tax') return;
@@ -776,12 +785,21 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
 
       {section === 'payments' && (
         <Card variant='borderless' className="reports-panel-card" title="Corporate Bank & Payment Settings">
+          {paymentError && (
+            <Alert
+              type="error"
+              showIcon
+              title={paymentError}
+              style={{ marginBottom: 16 }}
+            />
+          )}
           <Spin spinning={paymentLoading}>
             <Form
               form={paymentForm}
               layout="vertical"
               onFinish={async (vals: PaymentSettingsData) => {
                 setPaymentSaving(true);
+                setPaymentError(null);
                 try {
                   const saved = await paymentSettingsService.upsert({
                     bankName: vals.bankName,
@@ -791,11 +809,17 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
                     upiId: vals.upiId || '',
                     paymentTermsDays: Number(vals.paymentTermsDays ?? 30),
                   });
-                  setHasSavedPayment(true);
+                  setHasSavedPayment(Boolean(saved.id && saved.accountNumber));
                   paymentForm.setFieldsValue(saved);
                   message.success('Payment settings saved');
-                } catch (err: unknown) {
-                  message.error((err as { message?: string })?.message || 'Failed to save payment settings');
+                } catch (err: any) {
+                  const msg =
+                    err?.response?.data?.message ||
+                    err?.message ||
+                    'Failed to save payment settings';
+                  const text = Array.isArray(msg) ? msg.join(', ') : String(msg);
+                  setPaymentError(text);
+                  message.error(text);
                 } finally {
                   setPaymentSaving(false);
                 }

@@ -9,7 +9,6 @@ import {
   Descriptions,
   Form,
   Input,
-  List,
   Modal,
   Progress,
   Row,
@@ -317,19 +316,28 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
             </Col>
             <Col xs={24} lg={10}>
               <Card title="Upcoming Meetings & Announcements" variant='borderless' className="reports-panel-card">
-                <List
-                  size="small"
-                  dataSource={[
+                <div>
+                  {[
                     { title: 'Sprint 14 Code Review · 11:00 AM Today', tag: 'Meeting' },
                     { title: 'Q4 Engineering Town Hall · 18 Dec 2026', tag: 'Announcement' },
                     { title: 'Annual Security Awareness Renewal · 19 Dec', tag: 'Compliance' },
-                  ]}
-                  renderItem={(item) => (
-                    <List.Item extra={<Tag color="blue">{item.tag}</Tag>}>
+                  ].map((item, idx, arr) => (
+                    <div
+                      key={item.title}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '8px 0',
+                        borderBottom: idx < arr.length - 1 ? '1px solid #f0f0f0' : 'none',
+                        gap: 8,
+                      }}
+                    >
                       <Text strong style={{ fontSize: 13 }}>{item.title}</Text>
-                    </List.Item>
-                  )}
-                />
+                      <Tag color="blue">{item.tag}</Tag>
+                    </div>
+                  ))}
+                </div>
               </Card>
             </Col>
           </Row>
@@ -471,20 +479,38 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
             </Button>
           }
         >
-          <List
-            dataSource={notifications}
-            renderItem={(n) => (
-              <List.Item
-                extra={<Text type="secondary">{n.time}</Text>}
+          <div>
+            {notifications.map((n, idx) => (
+              <div
+                key={n.id}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                  padding: '12px 0',
+                  borderBottom: idx < notifications.length - 1 ? '1px solid #f0f0f0' : 'none',
+                  gap: 12,
+                }}
               >
-                <List.Item.Meta
-                  avatar={<Badge dot={!n.read}><Bell size={18} color="#2f5bea" /></Badge>}
-                  title={<Text strong={!n.read}>{n.title}</Text>}
-                  description={n.detail}
-                />
-              </List.Item>
-            )}
-          />
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+                  <Badge dot={!n.read}>
+                    <Bell size={18} color="#2f5bea" />
+                  </Badge>
+                  <div>
+                    <div>
+                      <Text strong={!n.read}>{n.title}</Text>
+                    </div>
+                    <Text type="secondary" style={{ fontSize: 13 }}>
+                      {n.detail}
+                    </Text>
+                  </div>
+                </div>
+                <Text type="secondary" style={{ whiteSpace: 'nowrap' }}>
+                  {n.time}
+                </Text>
+              </div>
+            ))}
+          </div>
         </Card>
       )}
 
