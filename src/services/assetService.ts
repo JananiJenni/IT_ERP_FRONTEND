@@ -10,9 +10,12 @@ export interface AssetItemRecord {
   id: string;
   code: string;
   title: string;
+  assetTitle?: string;
   serialNumber?: string;
   party: string;
   category: string;
+  assetCategory?: string;
+  assetKind?: 'Hardware' | 'Software';
   owner: string;
   assignedEmployeeId?: string | null;
   assetId?: string;
@@ -21,6 +24,7 @@ export interface AssetItemRecord {
   seatCount?: number;
   date: string;
   dueDate: string;
+  warrantyEndDate?: string | null;
   returnedDate?: string | null;
   amountOrHours: number;
   status: string;

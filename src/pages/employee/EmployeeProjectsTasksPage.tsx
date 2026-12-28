@@ -1,21 +1,26 @@
 import React, { useEffect, useState } from 'react';
-import { Card, Select, Table, Tag, Typography, message } from 'antd';
+import { Alert, Button, Card, Select, Table, Tag, Typography } from 'antd';
 import dayjs from 'dayjs';
 import { taskService, type BackendTask } from '../../services/taskService';
+import { useAppNotification } from '../../context/NotificationContext';
 
 const { Title, Text } = Typography;
 
 export const EmployeeProjectsTasksPage: React.FC = () => {
+  const notify = useAppNotification();
   const [tasks, setTasks] = useState<BackendTask[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const loadMyTasks = async () => {
     setLoading(true);
+    setError(null);
     try {
       const data = await taskService.getMyTasks();
       setTasks(data);
-    } catch {
-      message.error('Failed to load your assigned tasks');
+    } catch (err: any) {
+      setTasks([]);
+      setError(err?.message || 'Failed to load your assigned tasks');
     } finally {
       setLoading(false);
     }
@@ -33,13 +38,26 @@ export const EmployeeProjectsTasksPage: React.FC = () => {
       </div>
 
       <Card style={{ borderRadius: 14 }}>
-        <Table
-          loading={loading}
-          dataSource={tasks}
-          rowKey="id"
-          pagination={{ pageSize: 10 }}
-          locale={{ emptyText: 'No tasks assigned to you yet' }}
-          columns={[
+        {error ? (
+          <Alert
+            type="error"
+            showIcon
+            message="Unable to load your assigned tasks"
+            description={error}
+            action={
+              <Button size="small" onClick={() => void loadMyTasks()}>
+                Retry
+              </Button>
+            }
+          />
+        ) : (
+          <Table
+            loading={loading}
+            dataSource={tasks}
+            rowKey="id"
+            pagination={{ pageSize: 10 }}
+            locale={{ emptyText: 'No tasks assigned to you yet' }}
+            columns={[
             { title: 'Task Name', dataIndex: 'title', render: (v: string) => <Text strong>{v}</Text> },
             { title: 'Project', render: (_: unknown, r) => r.project?.name || '—' },
             { title: 'Description', dataIndex: 'description', render: (v: string | null) => v || '—' },
@@ -68,10 +86,10 @@ export const EmployeeProjectsTasksPage: React.FC = () => {
                   onChange={async (val) => {
                     try {
                       await taskService.updateMyTaskStatus(r.id, val);
-                      message.success('Task status updated');
+                      notify.success('Task status updated');
                       await loadMyTasks();
-                    } catch {
-                      message.error('Failed to update task status');
+                    } catch (err: any) {
+                      notify.error(err?.message || 'Failed to update task status');
                     }
                   }}
                   options={['To Do', 'In Progress', 'Review', 'Done'].map((st) => ({ value: st, label: st }))}
@@ -79,7 +97,8 @@ export const EmployeeProjectsTasksPage: React.FC = () => {
               ),
             },
           ]}
-        />
+          />
+        )}
       </Card>
     </div>
   );

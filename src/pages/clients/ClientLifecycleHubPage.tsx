@@ -204,7 +204,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
   };
   const notify = useAppNotification();
   const [clients, setClients] = useState<ClientItem[]>([]);
-  const [projects, setProjects] = useState<ProjectItem[]>(() => clientStore.getProjects());
+  const [projects] = useState<ProjectItem[]>(() => clientStore.getProjects());
   const [payments] = useState(() => clientStore.getPayments());
   const [enquiries, setEnquiries] = useState<CrmEnquiry[]>([]);
   const [enquiryUuidMap, setEnquiryUuidMap] = useState<Record<string, string>>({});
@@ -622,17 +622,6 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
           <div className="reports-hero__subtitle">{meta.subtitle}</div>
         </div>
         <Space className="reports-hero__actions">
-          <Button
-            onClick={() => {
-              clientStore.resetDemoData();
-              setProjects(clientStore.getProjects());
-              setFollowUps(clientStore.getEnquiries());
-              void loadEnquiries();
-              message.success('Demo data reset to seeded dataset');
-            }}
-          >
-            Reset Demo Data
-          </Button>
           {section === 'reports' && (
             <>
               <Button icon={<Download size={15} />} onClick={() => exportCsv('client-lifecycle-report.csv', projects as unknown as Record<string, unknown>[])}>

@@ -94,10 +94,11 @@ export const userService = {
     return (res.data?.data ?? res.data) as BackendUserItem;
   },
 
-  resetPassword: async (id: string, newPassword: string): Promise<void> => {
-    const res = await apiClient.patch(`/users/${id}/reset-password`, { newPassword });
+  resetPassword: async (id: string): Promise<{ message: string }> => {
+    const res = await apiClient.patch(`/users/${id}/reset-password`);
     if (!res || res.status === undefined) {
       throw new Error('Unable to reach server. Please ensure the backend is running.');
     }
+    return (res.data?.data ?? res.data) as { message: string };
   },
 };

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
+  App as AntdApp,
   Button,
   Card,
   DatePicker,
@@ -18,7 +19,6 @@ import {
   Tooltip,
   Typography,
   Upload,
-  message,
 } from 'antd';
 import dayjs from 'dayjs';
 import { Edit, Eye, Upload as UploadIcon } from 'lucide-react';
@@ -38,17 +38,19 @@ type ProjectWithMembers = BackendProject & {
 };
 
 export const ProjectCreationAutomationPage: React.FC = () => {
+  const { message } = AntdApp.useApp();
   const screens = Grid.useBreakpoint();
   const isMdOrUp = !!screens.md;
   const [projects, setProjects] = useState<ProjectWithMembers[]>([]);
   const [tasks, setTasks] = useState<BackendTask[]>([]);
   const [employees, setEmployees] = useState<Array<{ id: string; userId?: string | null; name: string }>>([]);
-  const [projectManagers, setProjectManagers] = useState<Array<{ id: string; userId?: string | null; name: string; role?: string }>>([]);
+  const [projectManagers, setProjectManagers] = useState<Array<{ id: string; name: string }>>([]);
   const [teamLeaders, setTeamLeaders] = useState<Array<{ id: string; userId?: string | null; name: string; role?: string }>>([]);
   const [loadingManagers, setLoadingManagers] = useState(false);
   const [loadingTeamLeaders, setLoadingTeamLeaders] = useState(false);
   const [managerError, setManagerError] = useState<string | null>(null);
   const [teamLeaderError, setTeamLeaderError] = useState<string | null>(null);
+  const [deptError, setDeptError] = useState<string | null>(null);
   const [departments, setDepartments] = useState<Array<{ id: string; name: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -64,22 +66,31 @@ export const ProjectCreationAutomationPage: React.FC = () => {
     setLoadingTeamLeaders(true);
     setManagerError(null);
     setTeamLeaderError(null);
+    setDeptError(null);
+    const extractErr = (err: unknown, fallback: string) => {
+      const e = err as { response?: { data?: { message?: string | string[] } }; message?: string };
+      const apiMsg = e?.response?.data?.message;
+      if (Array.isArray(apiMsg)) return apiMsg.join(', ');
+      if (typeof apiMsg === 'string' && apiMsg.trim()) return apiMsg;
+      return e?.message || fallback;
+    };
     try {
       const [projRes, taskRes, empRes, deptRes, pmRes, tlRes] = await Promise.all([
         projectService.getAll({ limit: 100 }),
         taskService.getAll(),
         employeeService.getAll({ limit: 100, status: 'Active' }),
-        employeeService.getDepartments(),
-        employeeService
-          .getAll({ limit: 100, status: 'Active', role: 'PROJECT_MANAGER', throwOnError: true })
-          .catch(() => {
-            setManagerError('Failed to load project managers');
-            return { items: [], total: 0 };
-          }),
+        employeeService.getDepartments().catch((err: unknown) => {
+          setDeptError(extractErr(err, 'Failed to load teams'));
+          return [];
+        }),
+        projectService.getManagers().catch((err: unknown) => {
+          setManagerError(extractErr(err, 'Failed to load project managers'));
+          return [];
+        }),
         employeeService
           .getAll({ limit: 100, status: 'Active', role: 'TEAM_LEAD', throwOnError: true })
-          .catch(() => {
-            setTeamLeaderError('Failed to load team leaders');
+          .catch((err: unknown) => {
+            setTeamLeaderError(extractErr(err, 'Failed to load team leaders'));
             return { items: [], total: 0 };
           }),
       ]);
@@ -93,7 +104,7 @@ export const ProjectCreationAutomationPage: React.FC = () => {
         name: `${e.firstName} ${e.lastName}`.trim() || e.employeeCode || 'Employee',
       });
       setEmployees((empRes.items || []).map(mapEmp));
-      setProjectManagers((pmRes.items || []).map(mapEmp));
+      setProjectManagers(Array.isArray(pmRes) ? pmRes : []);
       setTeamLeaders((tlRes.items || []).map(mapEmp));
     } catch {
       message.error('Failed to load projects');
@@ -117,8 +128,8 @@ export const ProjectCreationAutomationPage: React.FC = () => {
       name: record.name,
       projectType: record.projectType || undefined,
       category: record.category || undefined,
-      projectValue: record.projectValue ? Number(record.projectValue) : 0,
-      advanceAmount: record.advanceAmount ? Number(record.advanceAmount) : 0,
+      projectValue: record.projectValue !== null && record.projectValue !== undefined ? Number(record.projectValue) : undefined,
+      advanceAmount: record.advanceAmount !== null && record.advanceAmount !== undefined ? Number(record.advanceAmount) : undefined,
       priority: record.priority || 'Medium',
       status: record.status || 'Active',
       paymentStatus: record.paymentStatus || 'Pending',
@@ -191,8 +202,8 @@ export const ProjectCreationAutomationPage: React.FC = () => {
         name: values.name,
         projectType: values.projectType,
         category: values.category,
-        projectValue: values.projectValue !== undefined ? Number(values.projectValue) : undefined,
-        advanceAmount: values.advanceAmount !== undefined ? Number(values.advanceAmount) : undefined,
+        projectValue: values.projectValue !== undefined && values.projectValue !== null ? Number(values.projectValue) : undefined,
+        advanceAmount: values.advanceAmount !== undefined && values.advanceAmount !== null ? Number(values.advanceAmount) : undefined,
         priority: values.priority,
         status: values.status,
         paymentStatus: values.paymentStatus,
@@ -203,7 +214,13 @@ export const ProjectCreationAutomationPage: React.FC = () => {
         description: values.description,
         techStack: values.techStack || [],
         requiredSkills: values.requiredSkills || [],
-        deliverables,
+        deliverables: Array.from(
+          new Set(
+            [...deliverables, deliverableInput]
+              .map((d) => d.trim())
+              .filter(Boolean),
+          ),
+        ),
         memberIds: nextIds,
         managerId: values.managerId || null,
         teamLeaderId: values.teamLeaderId || null,
@@ -317,10 +334,8 @@ export const ProjectCreationAutomationPage: React.FC = () => {
                     String(option?.label ?? '').toLowerCase().includes(input.trim().toLowerCase())
                   }
                   placeholder="Select project manager"
-                  notFoundContent={managerError || 'No active Project Manager employees found'}
-                  options={projectManagers
-                    .filter((e) => Boolean(e.userId))
-                    .map((e) => ({ value: e.userId!, label: e.name }))}
+                  notFoundContent={managerError || 'No active Project Manager users found'}
+                  options={projectManagers.map((m) => ({ value: m.id, label: m.name }))}
                 />
               </Form.Item>
               <Form.Item
@@ -342,12 +357,18 @@ export const ProjectCreationAutomationPage: React.FC = () => {
                   options={teamLeaders.map((e) => ({ value: e.id, label: e.name }))}
                 />
               </Form.Item>
-              <Form.Item name="assignedTeam" label="Assign Team">
+              <Form.Item
+                name="assignedTeam"
+                label="Assign Team"
+                validateStatus={deptError ? 'error' : undefined}
+                help={deptError || undefined}
+              >
                 <Select
                   allowClear
                   showSearch
                   optionFilterProp="label"
                   placeholder="Select team / department"
+                  notFoundContent={deptError || 'No active teams found'}
                   options={departments.map((d) => ({ value: d.name, label: d.name }))}
                 />
               </Form.Item>
@@ -495,19 +516,22 @@ export const ProjectCreationAutomationPage: React.FC = () => {
                   onPressEnter={(e) => {
                     e.preventDefault();
                     const trimmed = deliverableInput.trim();
-                    if (trimmed && !deliverables.includes(trimmed)) {
-                      setDeliverables([...deliverables, trimmed]);
+                    if (trimmed) {
+                      setDeliverables((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]));
                       setDeliverableInput('');
                     }
                   }}
                   placeholder="Add deliverable..."
                 />
                 <Button
+                  htmlType="button"
                   onClick={() => {
                     const trimmed = deliverableInput.trim();
-                    if (trimmed && !deliverables.includes(trimmed)) {
-                      setDeliverables([...deliverables, trimmed]);
+                    if (trimmed) {
+                      setDeliverables((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]));
                       setDeliverableInput('');
+                    } else {
+                      setDeliverables((prev) => [...prev, '']);
                     }
                   }}
                 >
@@ -515,15 +539,26 @@ export const ProjectCreationAutomationPage: React.FC = () => {
                 </Button>
               </div>
               {deliverables.length > 0 && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  {deliverables.map((item) => (
-                    <Tag
-                      key={item}
-                      closable
-                      onClose={() => setDeliverables((prev) => prev.filter((d) => d !== item))}
-                    >
-                      {item}
-                    </Tag>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxWidth: 520 }}>
+                  {deliverables.map((item, idx) => (
+                    <div key={idx} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <Input
+                        value={item}
+                        placeholder={`Deliverable ${idx + 1}`}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setDeliverables((prev) => prev.map((d, i) => (i === idx ? val : d)));
+                        }}
+                      />
+                      <Button
+                        htmlType="button"
+                        size="small"
+                        danger
+                        onClick={() => setDeliverables((prev) => prev.filter((_, i) => i !== idx))}
+                      >
+                        Remove
+                      </Button>
+                    </div>
                   ))}
                 </div>
               )}

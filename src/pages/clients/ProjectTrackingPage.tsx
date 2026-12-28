@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { App, Card, Table, Tag, Typography, Progress, Row, Col, Tabs, Button, Modal, Form, Input, DatePicker, Select } from 'antd';
+import { App, AutoComplete, Card, Table, Tag, Typography, Progress, Row, Col, Tabs, Button, Modal, Form, Input, DatePicker, Select } from 'antd';
 import { Plus } from 'lucide-react';
 import dayjs from 'dayjs';
 import { THEME } from './clientStore';
@@ -350,8 +350,11 @@ export const ProjectTrackingPage: React.FC = () => {
                   status: vals.status,
                   dueDate: vals.dueDate ? vals.dueDate.format('YYYY-MM-DD') : undefined,
                 });
-                message.success('Task updated');
-                if (saved.emailWarning) message.warning(saved.emailWarning);
+                if (saved.emailWarning) {
+                  message.warning(saved.emailWarning);
+                } else {
+                  message.success('Task updated');
+                }
               } else {
                 const saved = await taskService.create({
                   projectId: vals.projectId,
@@ -362,8 +365,11 @@ export const ProjectTrackingPage: React.FC = () => {
                   status: vals.status || 'To Do',
                   dueDate: vals.dueDate ? vals.dueDate.format('YYYY-MM-DD') : undefined,
                 });
-                message.success('Task added');
-                if (saved.emailWarning) message.warning(saved.emailWarning);
+                if (saved.emailWarning) {
+                  message.warning(saved.emailWarning);
+                } else {
+                  message.success('Task added');
+                }
               }
               setTaskModal(false);
               await loadData();
@@ -380,17 +386,71 @@ export const ProjectTrackingPage: React.FC = () => {
           <Form.Item name="projectId" label="Project" rules={[{ required: true }]}>
             <Select
               disabled={!!editingTask}
+              onChange={() => {
+                taskForm.setFieldsValue({
+                  milestoneId: undefined,
+                  title: undefined,
+                  assignedEmployeeId: undefined,
+                });
+              }}
               options={projects.map((p) => ({ value: p.id, label: `${p.code || ''} ${p.name}`.trim() }))}
             />
           </Form.Item>
-          <Form.Item name="milestoneId" label="Milestone">
-            <Select
-              allowClear
-              options={milestones.map((m) => ({ value: m.id, label: m.name }))}
-            />
+          <Form.Item noStyle shouldUpdate={(p, c) => p.projectId !== c.projectId}>
+            {({ getFieldValue }) => {
+              const pid = getFieldValue('projectId');
+              const projectMilestones = pid
+                ? milestones.filter((m) => m.projectId === pid)
+                : [];
+              return (
+                <Form.Item name="milestoneId" label="Milestone">
+                  <Select
+                    allowClear
+                    showSearch
+                    optionFilterProp="label"
+                    disabled={!pid}
+                    placeholder={pid ? 'Select milestone' : 'Select project first'}
+                    onChange={() => {
+                      taskForm.setFieldsValue({ title: undefined });
+                    }}
+                    options={projectMilestones.map((m) => ({ value: m.id, label: m.name }))}
+                  />
+                </Form.Item>
+              );
+            }}
           </Form.Item>
-          <Form.Item name="title" label="Task Title" rules={[{ required: true }]}>
-            <Input />
+          <Form.Item
+            noStyle
+            shouldUpdate={(p, c) => p.projectId !== c.projectId || p.milestoneId !== c.milestoneId}
+          >
+            {({ getFieldValue }) => {
+              const pid = getFieldValue('projectId');
+              const mid = getFieldValue('milestoneId');
+              const milestoneTasks = mid
+                ? tasks.filter((t) => (!pid || t.projectId === pid) && t.milestoneId === mid)
+                : [];
+              const taskOptions = Array.from(
+                new Set(milestoneTasks.map((t) => t.title).filter(Boolean)),
+              ).map((title) => ({ value: title, label: title }));
+              return (
+                <Form.Item name="title" label="Task Title" rules={[{ required: true }]}>
+                  <AutoComplete
+                    allowClear
+                    options={taskOptions}
+                    filterOption={(inputValue, option) =>
+                      String(option?.value ?? '')
+                        .toLowerCase()
+                        .includes(inputValue.trim().toLowerCase())
+                    }
+                    placeholder={
+                      mid && taskOptions.length > 0
+                        ? 'Select existing task or type a new task'
+                        : 'Enter task title'
+                    }
+                  />
+                </Form.Item>
+              );
+            }}
           </Form.Item>
           <Form.Item noStyle shouldUpdate={(p, c) => p.projectId !== c.projectId}>
             {({ getFieldValue }) => {

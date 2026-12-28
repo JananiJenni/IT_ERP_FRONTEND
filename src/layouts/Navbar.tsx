@@ -47,7 +47,7 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) => {
-  const { user, selectedCompany, companies, selectCompany, updateCompanyPackage, logout, isSuperAdmin, allowedModules } = useAuth() as any;
+  const { user, selectedCompany, companies, selectCompany, updateCompanyPackage, logout, isSuperAdmin, allowedModules, rolePermissions } = useAuth() as any;
   const navigate = useNavigate();
   const [searchText, setSearchText] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -75,8 +75,8 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
   }, []);
 
   const searchableItems = useMemo<SearchableNavItem[]>(() => {
-    return getAuthorizedSearchItems(user?.role, allowedModules);
-  }, [user?.role, allowedModules, navVersion]);
+    return getAuthorizedSearchItems(user?.role, allowedModules, rolePermissions);
+  }, [user?.role, allowedModules, rolePermissions, navVersion]);
 
   const searchResults = useMemo(() => {
     const q = searchText.trim().toLowerCase();

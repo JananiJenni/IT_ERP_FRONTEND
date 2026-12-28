@@ -130,7 +130,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { logout, user, selectedCompany, allowedModules } = useAuth() as any;
+  const { logout, user, selectedCompany, allowedModules, rolePermissions } = useAuth() as any;
   const [navVersion, setNavVersion] = React.useState(0);
   React.useEffect(() => { const fn = () => setNavVersion((v) => v + 1); window.addEventListener('erp-role-changed', fn); return () => window.removeEventListener('erp-role-changed', fn); }, []);
 
@@ -150,8 +150,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }, []);
 
   const menuGroups = React.useMemo(() => {
-    return getAuthorizedNavigation(user?.role, allowedModules);
-  }, [packageType, user?.role, navVersion, allowedModules]);
+    return getAuthorizedNavigation(user?.role, allowedModules, rolePermissions);
+  }, [packageType, user?.role, navVersion, allowedModules, rolePermissions]);
   const pkgMeta = ERP_PACKAGES[packageType] || ERP_PACKAGES.COMPLETE;
 
   const buildAntMenuItem = (item: any): any => {
