@@ -29,7 +29,6 @@ import {
 } from '../../services/accountsReceivableService';
 import { clientInvoiceService } from '../../services/clientInvoiceService';
 import { clientService } from '../../services/clientService';
-import { paymentSettingsService } from '../../services/paymentSettingsService';
 import { projectService, type BackendProject } from '../../services/projectService';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -126,6 +125,7 @@ export const AccountsReceivablePage: React.FC = () => {
   const [creating, setCreating] = useState(false);
   const [dueDateManual, setDueDateManual] = useState(false);
   const [defaultTermsDays, setDefaultTermsDays] = useState(30);
+  const [defaultGstRate, setDefaultGstRate] = useState<number>(0);
   const [clients, setClients] = useState<Array<{ id: string; name: string }>>([]);
   const [projects, setProjects] = useState<BackendProject[]>([]);
   const [activeInvoiceProjectIds, setActiveInvoiceProjectIds] = useState<Set<string>>(
@@ -135,6 +135,29 @@ export const AccountsReceivablePage: React.FC = () => {
   const selectedClientId = Form.useWatch('clientId', createForm);
   const selectedProjectId = Form.useWatch('projectId', createForm);
   const watchedIssueDate = Form.useWatch('issueDate', createForm);
+  const watchedCreateSubtotal = Form.useWatch('subtotal', createForm);
+  const watchedCreateGstRate = Form.useWatch('gstRate', createForm);
+
+  const computedCreateTaxAmount = useMemo(() => {
+    const sub = Number(watchedCreateSubtotal ?? 0);
+    const rate = Number(watchedCreateGstRate ?? 0);
+    if (!Number.isFinite(sub) || !Number.isFinite(rate) || sub <= 0 || rate <= 0) {
+      return 0;
+    }
+    return Number(((sub * rate) / 100).toFixed(2));
+  }, [watchedCreateSubtotal, watchedCreateGstRate]);
+
+  const computedCreateTotalAmount = useMemo(() => {
+    const sub = Number(watchedCreateSubtotal ?? 0);
+    if (!Number.isFinite(sub) || sub <= 0) return computedCreateTaxAmount;
+    return Number((sub + computedCreateTaxAmount).toFixed(2));
+  }, [watchedCreateSubtotal, computedCreateTaxAmount]);
+
+  useEffect(() => {
+    if (createOpen) {
+      createForm.setFieldValue('taxAmount', computedCreateTaxAmount);
+    }
+  }, [createOpen, computedCreateTaxAmount, createForm]);
 
   const buildQueryParams = useCallback(
     (includePagination = true) => ({
@@ -169,14 +192,20 @@ export const AccountsReceivablePage: React.FC = () => {
 
   const loadCreateLookups = async () => {
     try {
-      const [clientRes, projectRes, invoiceList, paySettings] = await Promise.all([
+      const [clientRes, projectRes, invoiceList, invoiceDefaults] = await Promise.all([
         clientService.getAll({ limit: 100 }),
         projectService.getAll({ limit: 100 }),
         clientInvoiceService.getAll(),
-        paymentSettingsService.get().catch(() => null),
+        clientInvoiceService.getDefaults().catch(() => null),
       ]);
-      const fallbackDays = paySettings?.paymentTermsDays ?? 30;
+      const fallbackDays = invoiceDefaults?.paymentTermsDays ?? 30;
       setDefaultTermsDays(fallbackDays);
+      if (typeof invoiceDefaults?.defaultGstRate === 'number') {
+        setDefaultGstRate(invoiceDefaults.defaultGstRate);
+        if (!createForm.isFieldTouched('gstRate')) {
+          createForm.setFieldValue('gstRate', invoiceDefaults.defaultGstRate);
+        }
+      }
       setClients(
         (clientRes?.items || []).map((c) => ({ id: c.id, name: c.name })),
       );
@@ -208,6 +237,7 @@ export const AccountsReceivablePage: React.FC = () => {
       createForm.setFieldsValue({
         issueDate: todayIst,
         dueDate: todayIst.add(defaultTermsDays, 'day'),
+        gstRate: defaultGstRate,
         taxAmount: 0,
       });
     }
@@ -249,9 +279,10 @@ export const AccountsReceivablePage: React.FC = () => {
 
   const handleCreateInvoice = async () => {
     const vals = await createForm.validateFields();
-    const subtotal = Number(vals.subtotal ?? 0);
-    const taxAmount = Number(vals.taxAmount ?? 0);
-    const totalAmount = subtotal + taxAmount;
+    const subtotal = Number(Number(vals.subtotal ?? 0).toFixed(2));
+    const gstRate = Number(vals.gstRate ?? 0);
+    const taxAmount = Number(((subtotal * gstRate) / 100).toFixed(2));
+    const totalAmount = Number((subtotal + taxAmount).toFixed(2));
     const projectValue = Number(selectedProject?.projectValue ?? 0);
 
     if (projectValue > 0 && totalAmount > projectValue) {
@@ -274,6 +305,7 @@ export const AccountsReceivablePage: React.FC = () => {
             issueDate: vals.issueDate.format('YYYY-MM-DD'),
             dueDate: vals.dueDate.format('YYYY-MM-DD'),
             subtotal,
+            gstRate,
             taxAmount,
             collectionOwner: vals.collectionOwner?.trim() || undefined,
             followUpNotes: vals.followUpNotes?.trim() || undefined,
@@ -749,7 +781,7 @@ export const AccountsReceivablePage: React.FC = () => {
             </Col>
           </Row>
           <Row gutter={12}>
-            <Col span={12}>
+            <Col span={8}>
               <Form.Item
                 name="subtotal"
                 label="Subtotal (INR)"
@@ -758,12 +790,27 @@ export const AccountsReceivablePage: React.FC = () => {
                 <InputNumber style={{ width: '100%' }} min={1} />
               </Form.Item>
             </Col>
-            <Col span={12}>
+            <Col span={8}>
+              <Form.Item
+                name="gstRate"
+                label="GST (%)"
+                rules={[{ required: true, message: 'GST % is required' }]}
+              >
+                <InputNumber style={{ width: '100%' }} min={0} max={40} precision={2} />
+              </Form.Item>
+            </Col>
+            <Col span={8}>
               <Form.Item name="taxAmount" label="Tax Amount (INR)">
-                <InputNumber style={{ width: '100%' }} min={0} />
+                <InputNumber style={{ width: '100%' }} min={0} readOnly disabled />
               </Form.Item>
             </Col>
           </Row>
+          <div style={{ marginBottom: 12, textAlign: 'right' }}>
+            <Text type="secondary">Total Amount (incl. GST): </Text>
+            <Text strong style={{ fontSize: 15 }}>
+              {formatINR(computedCreateTotalAmount)}
+            </Text>
+          </div>
           <Form.Item name="collectionOwner" label="Owner">
             <Input placeholder="Optional collection owner" />
           </Form.Item>

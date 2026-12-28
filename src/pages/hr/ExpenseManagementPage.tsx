@@ -183,20 +183,29 @@ export const ExpenseManagementPage: React.FC = () => {
     }
   };
 
+  const isTravelClaim = (e: ExpenseClaimRecord) => {
+    const cat = String(e.category || '').trim().toLowerCase();
+    return cat === 'travel' || cat === 'travel allowance' || cat === 'lodging';
+  };
+
+  const isFuelClaim = (e: ExpenseClaimRecord) => {
+    const cat = String(e.category || '').trim().toLowerCase();
+    return cat === 'fuel & conveyance' || cat === 'fuel' || cat === 'fleet';
+  };
+
+  const isReimbursedClaim = (e: ExpenseClaimRecord) =>
+    e.rawStatus === 'REIMBURSED' || e.status === 'Reimbursed';
+
+  const travelClaims = useMemo(() => expenses.filter(isTravelClaim), [expenses]);
+  const fuelClaims = useMemo(() => expenses.filter(isFuelClaim), [expenses]);
+  const settledClaims = useMemo(() => expenses.filter(isReimbursedClaim), [expenses]);
+
   const filteredExpenses = useMemo(() => {
-    if (activeTab === 'travel') {
-      return expenses.filter(
-        (e) => e.category === 'Travel Allowance' || e.category === 'Lodging',
-      );
-    }
-    if (activeTab === 'fuel') {
-      return expenses.filter((e) => e.category === 'Fuel & Conveyance');
-    }
-    if (activeTab === 'settled') {
-      return expenses.filter((e) => e.status === 'Reimbursed');
-    }
+    if (activeTab === 'travel') return travelClaims;
+    if (activeTab === 'fuel') return fuelClaims;
+    if (activeTab === 'settled') return settledClaims;
     return expenses;
-  }, [expenses, activeTab]);
+  }, [expenses, activeTab, travelClaims, fuelClaims, settledClaims]);
 
   const handleExport = () => {
     const headers = [
@@ -434,9 +443,9 @@ export const ExpenseManagementPage: React.FC = () => {
           onChange={setActiveTab}
           items={[
             { key: 'all', label: `All Claims (${expenses.length})` },
-            { key: 'travel', label: 'Travel & Conveyance' },
-            { key: 'fuel', label: 'Fuel & Fleet Vouchers' },
-            { key: 'settled', label: 'Reimbursed Ledger' },
+            { key: 'travel', label: `Travel & Conveyance (${travelClaims.length})` },
+            { key: 'fuel', label: `Fuel & Fleet Vouchers (${fuelClaims.length})` },
+            { key: 'settled', label: `Reimbursed Ledger (${settledClaims.length})` },
           ]}
         />
 
