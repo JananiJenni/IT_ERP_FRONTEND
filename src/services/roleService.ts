@@ -1,5 +1,4 @@
 import apiClient from './apiClient';
-import { safeStorage } from '../utils/safeStorage';
 
 export type PermissionAction = 'view' | 'create' | 'edit' | 'delete' | 'approve' | 'export';
 
@@ -38,7 +37,7 @@ export const ERP_PERMISSION_MODULES: Array<{ moduleKey: string; moduleName: stri
   { moduleKey: 'recruitment', moduleName: 'Recruitment & Onboarding', sidebarKeys: ['hr-recruitment'] },
   { moduleKey: 'expenses', moduleName: 'Expense Claims & Advances', sidebarKeys: ['hr-expenses'] },
   { moduleKey: 'performance', moduleName: 'Performance & KPI', sidebarKeys: ['hr-performance'] },
-  { moduleKey: 'client-management', moduleName: 'Client Management', sidebarKeys: ['client-dashboard', 'client-contracts', 'client-communication', 'client-documents'] },
+  { moduleKey: 'client-management', moduleName: 'Client Management', sidebarKeys: ['client-dashboard', 'client-followups', 'client-contracts', 'client-communication', 'client-documents'] },
   { moduleKey: 'clients-master', moduleName: 'Clients Master', sidebarKeys: ['clients-master'] },
   { moduleKey: 'client-projects', moduleName: 'Client Projects', sidebarKeys: ['client-projects'] },
   { moduleKey: 'project-management', moduleName: 'Project Management', sidebarKeys: ['project-dashboard', 'project-tracking', 'project-milestones', 'timesheets', 'project-documents'] },
@@ -96,8 +95,6 @@ const toRolePayload = (role: {
   })),
 });
 
-const ROLES_STORAGE_KEY = 'tech_erp_roles_rbac_v1';
-
 export const roleService = {
   async listRoles(): Promise<{ roles: RoleRecord[]; source: 'api' | 'local' }> {
     const res = await apiClient.get('/roles');
@@ -106,12 +103,11 @@ export const roleService = {
     }
     const raw = res.data?.data ?? res.data;
     const apiRoles = (Array.isArray(raw) ? raw : []).map(enrichRole);
-    safeStorage.setItem(ROLES_STORAGE_KEY, apiRoles);
     return { roles: apiRoles, source: 'api' };
   },
 
-  async saveRoles(roles: RoleRecord[]): Promise<void> {
-    safeStorage.setItem(ROLES_STORAGE_KEY, roles);
+  async saveRoles(_roles: RoleRecord[]): Promise<void> {
+    // Roles & permissions are persisted in PostgreSQL via the /roles API.
   },
 
   async createRole(role: Omit<RoleRecord, 'id' | 'updatedAt'>): Promise<{ role: RoleRecord; source: 'api' | 'local' }> {
@@ -120,8 +116,6 @@ export const roleService = {
       throw new Error('Unable to reach server. Please ensure the backend is running.');
     }
     const created = enrichRole((res.data?.data ?? res.data) as RoleRecord);
-    const current = safeStorage.getItem<RoleRecord[]>(ROLES_STORAGE_KEY, []);
-    safeStorage.setItem(ROLES_STORAGE_KEY, [created, ...current]);
     return { role: created, source: 'api' };
   },
 
@@ -131,11 +125,6 @@ export const roleService = {
       throw new Error('Unable to reach server. Please ensure the backend is running.');
     }
     const saved = enrichRole((res.data?.data ?? res.data) as RoleRecord);
-    const current = safeStorage.getItem<RoleRecord[]>(ROLES_STORAGE_KEY, []);
-    safeStorage.setItem(
-      ROLES_STORAGE_KEY,
-      current.map((r) => (r.id === saved.id ? saved : r)),
-    );
     return { role: saved, source: 'api' };
   },
 
@@ -144,26 +133,6 @@ export const roleService = {
     if (!res || res.status === undefined) {
       throw new Error('Unable to reach server. Please ensure the backend is running.');
     }
-    const current = safeStorage.getItem<RoleRecord[]>(ROLES_STORAGE_KEY, []);
-    safeStorage.setItem(
-      ROLES_STORAGE_KEY,
-      current.filter((r) => r.id !== roleId),
-    );
     return 'api';
-  },
-
-  getAllowedSidebarKeysForRole(roleName?: string): string[] | null {
-    if (!roleName) return null;
-    const roles = safeStorage.getItem<RoleRecord[]>(ROLES_STORAGE_KEY, []);
-    if (!roles.length) return null;
-    const match = roles.find((r) => r.name.trim().toLowerCase() === roleName.trim().toLowerCase() && r.status === 'Active');
-    if (!match || match.isSuperAdmin) return null;
-    const keys = new Set<string>();
-    match.permissions.forEach((p) => {
-      if (p.view) {
-        p.sidebarKeys.forEach((k) => keys.add(k));
-      }
-    });
-    return Array.from(keys);
   },
 };

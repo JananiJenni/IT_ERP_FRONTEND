@@ -349,11 +349,19 @@ const ItTaskManagementSection: React.FC<{
         remarks: values.remarks || undefined,
       };
       if (editingTask) {
-        await taskService.update(editingTask.id, payload);
-        message.success('Task updated');
+        const saved = await taskService.update(editingTask.id, payload);
+        if (saved.emailWarning) {
+          message.warning(saved.emailWarning);
+        } else {
+          message.success('Task updated');
+        }
       } else {
-        await taskService.create(payload);
-        message.success('Task created and assigned');
+        const saved = await taskService.create(payload);
+        if (saved.emailWarning) {
+          message.warning(saved.emailWarning);
+        } else {
+          message.success('Task created and assigned');
+        }
       }
       setIsModalOpen(false);
       await onReload?.();

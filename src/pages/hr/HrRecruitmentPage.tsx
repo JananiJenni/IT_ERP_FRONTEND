@@ -503,7 +503,7 @@ export const HrRecruitmentPage: React.FC = () => {
               <Timeline
                 items={['Applied', 'Screening', 'Interview', 'Offered', 'Hired'].map((st) => ({
                   color: dossierCandidate.stage === st ? 'blue' : 'gray',
-                  children: (
+                  content: (
                     <span style={{ fontWeight: dossierCandidate.stage === st ? 700 : 400 }}>
                       {st}
                     </span>

@@ -1,12 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { assetService } from '../../services/assetService';
 import {
+  Alert,
   Avatar,
   Badge,
   Button,
   Card,
   Col,
   Descriptions,
+  Empty,
   Form,
   Input,
   Modal,
@@ -133,34 +135,49 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
 
   const [assignedAssets, setAssignedAssets] = useState<
     Array<{
+      key: string;
       id: string;
       name: string;
       serial: string;
       category: string;
+      assetKind: 'Hardware' | 'Software';
       assignedOn: string;
       warranty: string;
       status: string;
     }>
   >([]);
+  const [assetsLoading, setAssetsLoading] = useState(true);
+  const [assetsError, setAssetsError] = useState<string | null>(null);
+
+  const loadAssignedAssets = useCallback(async () => {
+    setAssetsLoading(true);
+    setAssetsError(null);
+    try {
+      const list = await assetService.getMyAssignments();
+      setAssignedAssets(
+        (list || []).map((a) => ({
+          key: a.id,
+          id: a.assetCode || a.code,
+          name: a.assetTitle || a.title,
+          serial: a.serialNumber || a.assetCode || '—',
+          category: a.assetCategory || a.assetKind || a.category || '—',
+          assetKind: a.assetKind || 'Hardware',
+          assignedOn: a.date || '—',
+          warranty: a.warrantyEndDate || a.dueDate || '—',
+          status: a.status || 'Active',
+        })),
+      );
+    } catch (err: any) {
+      setAssignedAssets([]);
+      setAssetsError(err?.message || 'Failed to load assigned assets');
+    } finally {
+      setAssetsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    assetService
-      .getMyAssignments()
-      .then((list) => {
-        setAssignedAssets(
-          (list || []).map((a) => ({
-            id: a.code,
-            name: a.title,
-            serial: a.serialNumber || a.assetCode || '—',
-            category: 'Hardware Asset',
-            assignedOn: a.date,
-            warranty: a.dueDate || '—',
-            status: a.status,
-          })),
-        );
-      })
-      .catch(() => setAssignedAssets([]));
-  }, []);
+    void loadAssignedAssets();
+  }, [loadAssignedAssets]);
 
   const myDocs = useMemo(
     () => [
@@ -418,20 +435,57 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
 
       {section === 'assets' && (
         <Card variant='borderless' className="reports-panel-card" title="My Assigned Hardware & Software">
-          <Table
-            rowKey="id"
-            dataSource={assignedAssets}
-            pagination={false}
-            columns={[
-              { title: 'Asset ID', dataIndex: 'id', key: 'id' },
-              { title: 'Asset Name', dataIndex: 'name', key: 'name' },
-              { title: 'Serial / Key', dataIndex: 'serial', key: 'serial' },
-              { title: 'Category', dataIndex: 'category', key: 'category', render: (c: string) => <Tag color="blue">{c}</Tag> },
-              { title: 'Assigned Date', dataIndex: 'assignedOn', key: 'assignedOn' },
-              { title: 'Warranty / Renewal', dataIndex: 'warranty', key: 'warranty' },
-              { title: 'Status', dataIndex: 'status', key: 'status', render: (s: string) => <Tag color="green">{s}</Tag> },
-            ]}
-          />
+          {assetsError ? (
+            <Alert
+              type="error"
+              showIcon
+              message="Unable to load assigned assets"
+              description={assetsError}
+              action={
+                <Button size="small" onClick={() => void loadAssignedAssets()}>
+                  Retry
+                </Button>
+              }
+            />
+          ) : (
+            <Table
+              rowKey="key"
+              loading={assetsLoading}
+              dataSource={assignedAssets}
+              pagination={false}
+              locale={{
+                emptyText: <Empty description="No hardware or software assets assigned to you" />,
+              }}
+              columns={[
+                { title: 'Asset ID', dataIndex: 'id', key: 'id' },
+                { title: 'Asset Name', dataIndex: 'name', key: 'name' },
+                { title: 'Serial / Key', dataIndex: 'serial', key: 'serial' },
+                {
+                  title: 'Category',
+                  dataIndex: 'category',
+                  key: 'category',
+                  render: (c: string, record) => (
+                    <Space size={4}>
+                      <Tag color={record.assetKind === 'Software' ? 'purple' : 'blue'}>{record.assetKind}</Tag>
+                      <span>{c}</span>
+                    </Space>
+                  ),
+                },
+                { title: 'Assigned Date', dataIndex: 'assignedOn', key: 'assignedOn' },
+                { title: 'Warranty / Renewal', dataIndex: 'warranty', key: 'warranty' },
+                {
+                  title: 'Status',
+                  dataIndex: 'status',
+                  key: 'status',
+                  render: (s: string) => (
+                    <Tag color={s === 'Active' ? 'green' : s === 'Returned' || s === 'Retired' ? 'default' : 'orange'}>
+                      {s}
+                    </Tag>
+                  ),
+                },
+              ]}
+            />
+          )}
         </Card>
       )}
 

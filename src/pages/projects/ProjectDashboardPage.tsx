@@ -304,7 +304,7 @@ export const ProjectDashboardPage: React.FC = () => {
               ) : (
                 <Timeline
                   items={activities.map((a) => ({
-                    children: (
+                    content: (
                       <div>
                         <Text strong>{a.who}: </Text>
                         <Text>{a.what}</Text>

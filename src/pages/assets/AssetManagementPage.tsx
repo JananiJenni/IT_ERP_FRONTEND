@@ -255,14 +255,18 @@ export const AssetManagementPage: React.FC<{ section: AssetSectionKey }> = ({ se
       if (section === 'hardware-assets') {
         const payload = {
           title: vals.title,
-          serialNumber: vals.serialNumber?.trim() || undefined,
+          serialNumber: editing
+            ? (vals.serialNumber?.trim() ?? '')
+            : (vals.serialNumber?.trim() || undefined),
           location: vals.party,
           assetType: vals.category,
           purchaseDate: vals.date.format('YYYY-MM-DD'),
-          warrantyEndDate: vals.dueDate ? vals.dueDate.format('YYYY-MM-DD') : undefined,
+          warrantyEndDate: vals.dueDate
+            ? vals.dueDate.format('YYYY-MM-DD')
+            : (editing ? null : undefined),
           assetValue: Number(vals.amountOrHours ?? 0),
           status: vals.status,
-          notes: vals.notes,
+          notes: editing ? (vals.notes ?? '') : (vals.notes || undefined),
         };
         if (editing) savedRecord = await assetService.update(section, editing.id, payload);
         else savedRecord = await assetService.create(section, payload);

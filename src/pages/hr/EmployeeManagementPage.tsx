@@ -1564,25 +1564,13 @@ export const EmployeeManagementPage: React.FC = () => {
           layout="vertical"
           onFinish={async (values) => {
             try {
-              const token = localStorage.getItem('erp_token') || localStorage.getItem('token') || '';
-              const res = await fetch('http://localhost:5000/api/v1/employees/departments', {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  ...(token ? { Authorization: `Bearer ${token}` } : {}),
-                },
-                body: JSON.stringify(values),
-              });
-              if (!res.ok) {
-                const err = await res.json().catch(() => ({}));
-                message.error(err.message || 'Failed to create department');
-                return;
-              }
+              await apiClient.post('/employees/departments', values);
               message.success(`Department "${values.name}" created!`);
               setIsAddDeptModalOpen(false);
               deptForm.resetFields();
-            } catch {
-              message.error('Network error while creating department');
+            } catch (err: any) {
+              const errMsg = err?.response?.data?.message || err?.message || 'Failed to create department';
+              message.error(Array.isArray(errMsg) ? errMsg.join(', ') : errMsg);
             }
           }}
         >

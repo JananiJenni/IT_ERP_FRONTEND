@@ -5,6 +5,7 @@ import { MainLayout } from '../layouts/MainLayout';
 import { useAuth } from '../context/AuthContext';
 import { canAccessRoute, isEmployeeLevel } from '../config/navigation';
 import { LoginPage } from '../pages/auth/LoginPage';
+const ResetPasswordPage = lazyNamed(() => import('../pages/auth/ResetPasswordPage'), 'ResetPasswordPage');
 
 function lazyNamed<T extends Record<string, React.ComponentType<any>>, K extends keyof T>(
   loader: () => Promise<T>,
@@ -125,9 +126,9 @@ const RoutePermissionGuard: React.FC<{
   routePath: string;
   children: React.ReactNode;
 }> = ({ routePath, children }) => {
-  const { user, allowedModules } = useAuth() as any;
+  const { user, allowedModules, rolePermissions } = useAuth() as any;
   const navigate = useNavigate();
-  const allowed = canAccessRoute(routePath, user?.role, allowedModules);
+  const allowed = canAccessRoute(routePath, user?.role, allowedModules, rolePermissions);
   if (!allowed) {
     return (
       <Result
@@ -160,6 +161,7 @@ export const AppRoutes: React.FC = () => {
     >
       <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/super-admin/dashboard" element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
         <Route index element={<OverallDashboardPage />} />
       </Route>
@@ -286,14 +288,70 @@ export const AppRoutes: React.FC = () => {
           <Route path="support" element={<EmployeePortalPage section="support" />} />
         </Route>
         <Route path="settings">
-          <Route index element={<SettingsPage section="company" />} />
-          <Route path="branches" element={<SettingsPage section="branches" />} />
-          <Route path="users" element={<SettingsPage section="users" />} />
-          <Route path="roles" element={<RolesPermissionsPage />} />
-          <Route path="tax" element={<SettingsPage section="tax" />} />
-          <Route path="payments" element={<SettingsPage section="payments" />} />
-          <Route path="notifications" element={<SettingsPage section="notifications" />} />
-          <Route path="audit-logs" element={<SettingsPage section="audit-logs" />} />
+          <Route
+            index
+            element={
+              <RoutePermissionGuard routePath="/app/settings">
+                <SettingsPage section="company" />
+              </RoutePermissionGuard>
+            }
+          />
+          <Route
+            path="branches"
+            element={
+              <RoutePermissionGuard routePath="/app/settings/branches">
+                <SettingsPage section="branches" />
+              </RoutePermissionGuard>
+            }
+          />
+          <Route
+            path="users"
+            element={
+              <RoutePermissionGuard routePath="/app/settings/users">
+                <SettingsPage section="users" />
+              </RoutePermissionGuard>
+            }
+          />
+          <Route
+            path="roles"
+            element={
+              <RoutePermissionGuard routePath="/app/settings/roles">
+                <RolesPermissionsPage />
+              </RoutePermissionGuard>
+            }
+          />
+          <Route
+            path="tax"
+            element={
+              <RoutePermissionGuard routePath="/app/settings/tax">
+                <SettingsPage section="tax" />
+              </RoutePermissionGuard>
+            }
+          />
+          <Route
+            path="payments"
+            element={
+              <RoutePermissionGuard routePath="/app/settings/payments">
+                <SettingsPage section="payments" />
+              </RoutePermissionGuard>
+            }
+          />
+          <Route
+            path="notifications"
+            element={
+              <RoutePermissionGuard routePath="/app/settings/notifications">
+                <SettingsPage section="notifications" />
+              </RoutePermissionGuard>
+            }
+          />
+          <Route
+            path="audit-logs"
+            element={
+              <RoutePermissionGuard routePath="/app/settings/audit-logs">
+                <SettingsPage section="audit-logs" />
+              </RoutePermissionGuard>
+            }
+          />
         </Route>
         <Route path="*" element={<Navigate to="/app/hr/employees" replace />} />
       </Route>
