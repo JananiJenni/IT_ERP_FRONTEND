@@ -475,11 +475,11 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
               width: 44,
               height: 44,
               borderRadius: 12,
-              background: 'linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%)',
+              background: 'linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              boxShadow: '0 4px 12px rgba(109, 40, 217, 0.25)',
+              boxShadow: '0 4px 12px rgba(37, 99, 235, 0.25)',
             }}
           >
             <Users size={22} color="#FFFFFF" />
@@ -495,12 +495,12 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
           icon={<Plus size={16} />}
           onClick={openCreateModal}
           style={{
-            background: 'linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%)',
+            background: 'linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%)',
             border: 'none',
             borderRadius: 10,
             height: 40,
             fontWeight: 600,
-            boxShadow: '0 4px 12px rgba(109, 40, 217, 0.25)',
+            boxShadow: '0 4px 12px rgba(37, 99, 235, 0.25)',
           }}
         >
           Add Client
