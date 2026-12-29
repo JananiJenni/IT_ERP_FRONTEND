@@ -130,7 +130,6 @@ export const SIDEBAR_NAVIGATION_CONFIG: NavSectionConfig[] = [
       { key: 'hr-leaves', label: 'Leave Management', route: '/app/hr/leaves', icon: Calendar, permissionKey: 'hr.attendance' },
       { key: 'hr-payroll', label: 'Payroll Management', route: '/app/hr/payroll', icon: CreditCard, permissionKey: 'hr.payroll' },
       { key: 'hr-recruitment', label: 'Recruitment & Onboarding', route: '/app/hr/recruitment', icon: Briefcase, permissionKey: 'hr.recruitment' },
-      { key: 'hr-expenses', label: 'Expense Claims & Advances', route: '/app/hr/expenses', icon: Receipt, permissionKey: 'hr.expenses' },
       { key: 'hr-performance', label: 'Performance & KPI', route: '/app/hr/performance', icon: Target, permissionKey: 'hr.performance' },
       { key: 'hr-exit-management', label: 'Employee Exit Management', route: '/app/hr/exit-management', icon: LogOut, permissionKey: 'hr.employees' },
     ],
@@ -251,11 +250,9 @@ export const EMPLOYEE_SIDEBAR_NAVIGATION: NavSectionConfig[] = [
   { key: 'emp-dashboard', label: 'Employee Dashboard', icon: LayoutDashboard, iconName: 'LayoutDashboard', route: '/app/employee/dashboard', permissionKey: 'hr.view' },
   { key: 'emp-attendance', label: 'My Attendance & Shifts', icon: CheckCircle, iconName: 'CheckCircle', route: '/app/hr/attendance', permissionKey: 'hr.attendance' },
   { key: 'emp-leaves', label: 'My Leave', icon: Calendar, iconName: 'Calendar', route: '/app/hr/leaves', permissionKey: 'hr.attendance' },
-  { key: 'emp-salary-finance', label: 'My Salary & Finance', icon: CreditCard, iconName: 'CreditCard', route: '/app/employee/salary-finance', permissionKey: 'hr.view' },
   { key: 'emp-projects-tasks', label: 'My Projects & Tasks', icon: Briefcase, iconName: 'Briefcase', route: '/app/employee/projects-tasks', permissionKey: 'hr.employees' },
   { key: 'emp-assets', label: 'My Assigned Assets', icon: Cpu, iconName: 'Cpu', route: '/app/employee/assets', permissionKey: 'hr.view' },
   { key: 'emp-notifications', label: 'My Notifications', icon: Bell, iconName: 'Bell', route: '/app/employee/notifications', permissionKey: 'hr.view' },
-  { key: 'emp-support', label: 'Help & Support', icon: HelpCircle, iconName: 'HelpCircle', route: '/app/employee/support', permissionKey: 'hr.view' },
 ];
 
 export function isEmployeeLevel(role?: string | null): boolean {
@@ -306,8 +303,8 @@ export function getFilteredNavigation(
   }
 
   const ROLE_ALLOWED_KEYS: Record<string, string[]> = {
-    'hr': ['hr-dashboard', 'hr-employees', 'hr-attendance', 'hr-leaves', 'hr-payroll', 'hr-recruitment', 'hr-expenses', 'hr-performance', 'hr-exit-management'],
-    'hr manager': ['hr-dashboard', 'hr-employees', 'hr-attendance', 'hr-leaves', 'hr-payroll', 'hr-recruitment', 'hr-expenses', 'hr-performance', 'hr-exit-management'],
+    'hr': ['hr-dashboard', 'hr-employees', 'hr-attendance', 'hr-leaves', 'hr-payroll', 'hr-recruitment', 'hr-exit-management'],
+    'hr manager': ['hr-dashboard', 'hr-employees', 'hr-attendance', 'hr-leaves', 'hr-payroll', 'hr-recruitment', 'hr-exit-management'],
     'hr executive': ['hr-dashboard', 'hr-employees', 'hr-attendance', 'hr-leaves', 'hr-recruitment'],
     'project manager': ['clients-master', 'client-projects', 'project-tracking', 'hr-tasks', 'project-milestones', 'resource-allocation', 'client-payments'],
     'project team member': ['hr-tasks', 'project-milestones'],

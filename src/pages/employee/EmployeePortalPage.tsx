@@ -40,6 +40,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { apiClient } from '../../services/apiClient';
 import { safeStorage } from '../../utils/safeStorage';
 import '../reports/ReportsAnalyticsPage.css';
 
@@ -109,13 +110,40 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
   );
   const [ticketModalOpen, setTicketModalOpen] = useState(false);
 
-  const [notifications, setNotifications] = useState<EmployeeNotification[]>(() =>
-    safeStorage.getItem('emp_portal_notifs_v1', [
-      { id: 'N-1', title: 'Sprint 14 Code Review Scheduled', detail: 'Today at 11:00 AM with Arun Kumar', time: '1h ago', read: false },
-      { id: 'N-2', title: 'November Payslip Available', detail: 'Net Pay ₹84,500 credited on 30 Nov 2026', time: '2d ago', read: false },
-      { id: 'N-3', title: 'Casual Leave Approved', detail: 'Approved by Priya Nair for 18 Dec 2026', time: '4d ago', read: true },
-    ]),
-  );
+  const [notifications, setNotifications] = useState<EmployeeNotification[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    const loadNotifs = async () => {
+      try {
+        const res = await apiClient.get('/notifications');
+        const list = Array.isArray(res?.data?.items)
+          ? res.data.items
+          : Array.isArray(res?.data)
+            ? res.data
+            : [];
+        if (active) {
+          setNotifications(
+            list.map((n: any) => ({
+              id: String(n.id),
+              title: n.title || n.type || 'Notification',
+              detail: n.message || n.body || n.description || '',
+              time: n.createdAt
+                ? new Date(n.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+                : n.time || '',
+              read: Boolean(n.isRead ?? n.read),
+            })),
+          );
+        }
+      } catch {
+        // Keep current list on transient error
+      }
+    };
+    void loadNotifs();
+    return () => {
+      active = false;
+    };
+  }, [section]);
 
   const assignedProjects = useMemo(
     () => [
