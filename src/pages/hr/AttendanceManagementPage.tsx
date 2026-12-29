@@ -4069,8 +4069,8 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                 const match = records.find(
                   (rec) => rec.empId === selectedPermModal.empId || (selectedPermModal.empEmail && rec.email === selectedPermModal.empEmail),
                 );
-                const dept = selectedPermModal.department || match?.department || '—';
-                const role = selectedPermModal.role || match?.designation || (match as any)?.role || '—';
+                const dept = selectedPermModal.department || (match as any)?.department || '—';
+                const role = selectedPermModal.role || (match as any)?.designation || (match as any)?.role || '—';
                 return `${dept} / ${role}`;
               })()}
             </div>

@@ -77,6 +77,25 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
   const { user } = useAuth();
   const navigate = useNavigate();
   const [profileForm] = Form.useForm();
+
+  useEffect(() => {
+    if (section !== 'profile') return;
+    let active = true;
+    apiClient
+      .get('/employees/my-profile')
+      .then((res: any) => {
+        if (!active) return;
+        profileForm.setFieldsValue(res.data);
+        setProfile(res.data);
+      })
+      .catch((err: any) => {
+        if (!active) return;
+        message.error(err?.response?.data?.message || err?.message || 'Employee profile not found');
+      });
+    return () => {
+      active = false;
+    };
+  }, [section]);
   const [ticketForm] = Form.useForm();
 
   const [punchedInAt, setPunchedInAt] = useState<string | null>(() =>
@@ -394,12 +413,18 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
           <Form
             form={profileForm}
             layout="vertical"
-            initialValues={profile}
-            onFinish={(vals) => {
-              const updated = { ...profile, ...vals };
-              setProfile(updated);
-              safeStorage.setItem('emp_portal_profile_v1', updated);
-              message.success('Profile updated');
+            onFinish={async (vals) => {
+              try {
+                const res = await apiClient.patch('/employees/my-profile', {
+                  phone: vals.phone,
+                  address: vals.address,
+                });
+                profileForm.setFieldsValue(res.data);
+                setProfile(res.data);
+                message.success('Profile updated');
+              } catch (err: any) {
+                message.error(err?.response?.data?.message || err?.message || 'Failed to update profile');
+              }
             }}
           >
             <Row gutter={16}>
@@ -408,10 +433,19 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
               <Col xs={24} md={8}><Form.Item name="email" label="Work Email"><Input disabled /></Form.Item></Col>
               <Col xs={24} md={8}><Form.Item name="department" label="Department"><Input disabled /></Form.Item></Col>
               <Col xs={24} md={8}><Form.Item name="designation" label="Designation"><Input disabled /></Form.Item></Col>
-              <Col xs={24} md={8}><Form.Item name="manager" label="Reporting Manager"><Input disabled /></Form.Item></Col>
-              <Col xs={24} md={12}><Form.Item name="phone" label="Mobile Number" rules={[{ required: true }]}><Input /></Form.Item></Col>
-              <Col xs={24} md={12}><Form.Item name="emergencyContact" label="Emergency Contact" rules={[{ required: true }]}><Input /></Form.Item></Col>
-              <Col xs={24}><Form.Item name="skills" label="Technical Skills"><Input /></Form.Item></Col>
+              <Col xs={24} md={12}>
+                <Form.Item
+                  name="phone"
+                  label="Mobile Number"
+                  rules={[
+                    { required: true, message: 'Mobile number is required' },
+                    { pattern: /^\+?[0-9\s-]{8,15}$/, message: 'Enter a valid mobile number' },
+                  ]}
+                >
+                  <Input />
+                </Form.Item>
+              </Col>
+              <Col xs={24}><Form.Item name="skills" label="Technical Skills"><Input disabled /></Form.Item></Col>
               <Col xs={24}><Form.Item name="address" label="Current Address"><Input.TextArea rows={2} /></Form.Item></Col>
             </Row>
             <Button type="primary" htmlType="submit" icon={<Save size={15} />}>Update Permitted Fields</Button>

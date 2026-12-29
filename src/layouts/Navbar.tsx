@@ -467,20 +467,29 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
     {
       key: 'profile',
       icon: <UserOutlined />,
-      label: isEmployeeLevel(user?.role) ? 'My Profile' : 'Admin Profile',
+      label:
+        isEmployeeLevel(user?.role) ||
+        ['hr', 'hr manager', 'hr_manager'].includes(String(user?.role || '').trim().toLowerCase())
+          ? 'My Profile'
+          : 'Admin Profile',
       onClick: () =>
         navigate(
-          isEmployeeLevel(user?.role)
+          isEmployeeLevel(user?.role) ||
+            ['hr', 'hr manager', 'hr_manager'].includes(String(user?.role || '').trim().toLowerCase())
             ? '/app/employee/profile'
             : '/app/profile',
         ),
     },
-    {
-      key: 'settings',
-      icon: <SettingOutlined />,
-      label: 'Company Settings',
-      onClick: () => navigate('/app/settings'),
-    },
+    ...(!['hr', 'hr manager', 'hr_manager'].includes(String(user?.role || '').trim().toLowerCase())
+      ? [
+          {
+            key: 'settings',
+            icon: <SettingOutlined />,
+            label: 'Company Settings',
+            onClick: () => navigate('/app/settings'),
+          },
+        ]
+      : []),
     ...(isSuperAdmin
       ? [
         {

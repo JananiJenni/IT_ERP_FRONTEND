@@ -32,6 +32,7 @@ const EmployeePayslipsPage = lazyNamed(() => import('../pages/hr/EmployeePayslip
 const PayslipManagementPage = lazyNamed(() => import('../pages/hr/PayslipManagementPage'), 'PayslipManagementPage');
 const PfManagementPage = lazyNamed(() => import('../pages/hr/PfManagementPage'), 'PfManagementPage');
 const HrDashboardPage = lazyNamed(() => import('../pages/hr/HrDashboardPage'), 'HrDashboardPage');
+const HrNotificationsPage = lazyNamed(() => import('../pages/hr/HrNotificationsPage'), 'HrNotificationsPage');
 
 // Client Management Pages
 const ClientDashboardPage = lazyNamed(() => import('../pages/clients/ClientDashboardPage'), 'ClientDashboardPage');
@@ -189,6 +190,7 @@ export const AppRoutes: React.FC = () => {
           <Route path="exit-management" element={<EmployeeExitManagementPage />} />
           <Route path="tasks" element={<TaskRouteView />} />
           <Route path="leaves" element={<LeaveRouteView />} />
+          <Route path="notifications" element={<HrNotificationsPage />} />
           <Route path="departments" element={<DepartmentsPage />} />
           <Route path="designations" element={<DesignationsPage />} />
           <Route path="exit" element={<ExitManagementPage />} />
