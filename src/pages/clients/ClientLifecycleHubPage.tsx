@@ -168,6 +168,9 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
   const [editingEnquiryId, setEditingEnquiryId] = useState<string | null>(null);
   const [editingEnquiryStatus, setEditingEnquiryStatus] = useState<string | null>(null);
   const [editingFollowUpId, setEditingFollowUpId] = useState<string | null>(null);
+  const [cancelFollowUpId, setCancelFollowUpId] = useState<string | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelSaving, setCancelSaving] = useState(false);
   const [dbReport, setDbReport] = useState<ClientReportResponse | null>(null);
   const [hubLoading, setHubLoading] = useState(false);
 
@@ -312,6 +315,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
       requirementsSummary: f.notes || '',
       nextFollowUpDate: f.followUpDate ? f.followUpDate.split('T')[0] : '',
       outcome: (f as { outcome?: string | null }).outcome || '',
+      cancelReason: (f as { cancelReason?: string | null }).cancelReason || '',
       assignedTo: f.assignedEmployee
         ? `${f.assignedEmployee.firstName} ${f.assignedEmployee.lastName}`.trim()
         : 'Unassigned',
@@ -785,7 +789,21 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
                 { title: 'Client Asked', dataIndex: 'asked', key: 'asked', render: (v: string) => v || '-' },
                 { title: 'Our Response', dataIndex: 'response', key: 'response', render: (v: string) => v || '-' },
                 { title: 'Next Follow-up', dataIndex: 'nextFollowUpDate', key: 'nextFollowUpDate', render: (v: string) => v || '-' },
-                { title: 'Status', dataIndex: 'enquiryStatus', key: 'enquiryStatus', render: (s: string) => <Tag color={s === 'Converted' ? 'green' : s === 'Lost' ? 'red' : s === 'In Progress' ? 'gold' : s === 'Follow-up' ? 'blue' : 'default'}>{s}</Tag> },
+                {
+                  title: 'Status',
+                  dataIndex: 'enquiryStatus',
+                  key: 'enquiryStatus',
+                  render: (s: string, rec: any) => (
+                    <div>
+                      <Tag color={s === 'Converted' ? 'green' : s === 'Lost' ? 'red' : s === 'In Progress' ? 'gold' : s === 'Follow-up' ? 'blue' : 'default'}>{s}</Tag>
+                      {rec.cancelReason ? (
+                        <div style={{ fontSize: 12, color: '#cf1322', marginTop: 4 }}>
+                          Cancel Reason: {rec.cancelReason}
+                        </div>
+                      ) : null}
+                    </div>
+                  ),
+                },
                 {
                   title: 'Actions',
                   key: 'actions',
@@ -835,15 +853,10 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
                             key: 'cancel',
                             label: 'Cancel Follow-up',
                             danger: true,
-                            onClick: async () => {
-                              try {
-                                const uuid = followUpUuidMap[rec.id] || rec.id;
-                                await followUpService.cancel(uuid);
-                                notify.success('Follow-up cancelled');
-                                await loadFollowUps();
-                              } catch {
-                                notify.error('Failed to cancel follow-up');
-                              }
+                            onClick: () => {
+                              const uuid = followUpUuidMap[rec.id] || rec.id;
+                              setCancelFollowUpId(uuid);
+                              setCancelReason('');
                             },
                           },
                         ],
@@ -1007,8 +1020,8 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
                       const matchedClient = clients.find((c) => c.clientId === selected.clientId);
                       form.setFieldsValue({
                         clientId: selected.clientId,
-                        clientNameReadonly: selected.clientName,
-                        clientPhoneReadonly: matchedClient?.mobileNumber || '—',
+                        clientNameReadonly: selected.clientName || '',
+                        clientPhoneReadonly: matchedClient?.mobileNumber || '',
                       });
                     }
                   }}
@@ -1017,13 +1030,21 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
               <Form.Item name="clientId" hidden><Input /></Form.Item>
               <Row gutter={12}>
                 <Col span={12}>
-                  <Form.Item name="clientNameReadonly" label="Client Name">
-                    <Input readOnly disabled />
+                  <Form.Item
+                    name="clientNameReadonly"
+                    label="Client Name"
+                    rules={[{ required: true, message: 'Client Name is required' }]}
+                  >
+                    <Input />
                   </Form.Item>
                 </Col>
                 <Col span={12}>
-                  <Form.Item name="clientPhoneReadonly" label="Phone">
-                    <Input readOnly disabled />
+                  <Form.Item
+                    name="clientPhoneReadonly"
+                    label="Phone"
+                    rules={[{ required: true, message: 'Phone is required' }]}
+                  >
+                    <Input />
                   </Form.Item>
                 </Col>
               </Row>
@@ -1038,28 +1059,57 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
               <Form.Item noStyle shouldUpdate={(prev, cur) => prev.enquiryStatus !== cur.enquiryStatus}>
                 {({ getFieldValue }) => {
                   const st = getFieldValue('enquiryStatus');
-                  if (st === 'Converted' || st === 'Lost') return null;
+                  const isClosed = st === 'Converted' || st === 'Lost';
+                  if (isClosed) {
+                    return (
+                      <Form.Item
+                        name="outcome"
+                        label="Outcome"
+                        rules={[{ required: true, message: 'Outcome is required when closing' }]}
+                      >
+                        <Select
+                          placeholder="Select outcome"
+                          options={[
+                            'Interested',
+                            'Discussion Ongoing',
+                            'Waiting for Approval',
+                            'Price Negotiation',
+                            'Approved',
+                            'Follow-up Required',
+                            'Not Interested',
+                            'Converted to Project',
+                          ].map((o) => ({ value: o, label: o }))}
+                        />
+                      </Form.Item>
+                    );
+                  }
                   return (
-                    <Form.Item name="nextFollowUpDate" label="Next Follow-up Date">
+                    <Form.Item
+                      name="nextFollowUpDate"
+                      label="Next Follow-up Date"
+                      rules={[
+                        {
+                          required: st === 'Follow-up',
+                          message: 'Next Follow-up Date is required',
+                        },
+                        {
+                          validator: async (_, value) => {
+                            if (!value) return;
+                            const parsed = dayjs(value, 'YYYY-MM-DD', true);
+                            if (!parsed.isValid()) {
+                              throw new Error('Use YYYY-MM-DD format');
+                            }
+                            if (!editingFollowUpId && parsed.isBefore(dayjs().startOf('day'))) {
+                              throw new Error('Date must be today or later');
+                            }
+                          },
+                        },
+                      ]}
+                    >
                       <Input placeholder="YYYY-MM-DD" />
                     </Form.Item>
                   );
                 }}
-              </Form.Item>
-              <Form.Item name="outcome" label="Outcome">
-                <Select
-                  placeholder="Select outcome"
-                  options={[
-                    'Interested',
-                    'Discussion Ongoing',
-                    'Waiting for Approval',
-                    'Price Negotiation',
-                    'Approved',
-                    'Follow-up Required',
-                    'Not Interested',
-                    'Converted to Project',
-                  ].map((o) => ({ value: o, label: o }))}
-                />
               </Form.Item>
             </>
           )}
@@ -1093,6 +1143,49 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
           </Descriptions>
         )}
       </Drawer>
+      <Modal
+        title="Cancel Follow-up"
+        open={Boolean(cancelFollowUpId)}
+        onCancel={() => {
+          if (!cancelSaving) {
+            setCancelFollowUpId(null);
+            setCancelReason('');
+          }
+        }}
+        okText="Confirm Cancel"
+        cancelText="Back"
+        confirmLoading={cancelSaving}
+        okButtonProps={{
+          danger: true,
+          disabled: cancelSaving || !cancelReason.trim(),
+        }}
+        cancelButtonProps={{ disabled: cancelSaving }}
+        onOk={async () => {
+          if (!cancelFollowUpId || !cancelReason.trim()) return;
+          setCancelSaving(true);
+          try {
+            await followUpService.cancel(cancelFollowUpId, cancelReason.trim());
+            notify.success('Follow-up cancelled');
+            setCancelFollowUpId(null);
+            setCancelReason('');
+            await loadFollowUps();
+          } catch {
+            notify.error('Failed to cancel follow-up');
+          } finally {
+            setCancelSaving(false);
+          }
+        }}
+      >
+        <div style={{ marginBottom: 8, fontWeight: 500 }}>
+          Reason <span style={{ color: '#ff4d4f' }}>*</span>
+        </div>
+        <Input.TextArea
+          rows={3}
+          placeholder="Enter cancel reason..."
+          value={cancelReason}
+          onChange={(e) => setCancelReason(e.target.value)}
+        />
+      </Modal>
     </div>
   );
 };

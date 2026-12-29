@@ -555,6 +555,7 @@ export function getAuthorizedNavigation(
     hr: ['hr', 'employees', 'attendance', 'leave', 'payroll'],
     customers: ['customers'],
     reports: ['reports'],
+    settings: ['settings'],
   };
 
   const isItemAllowed = (item: { route?: string; path?: string }): boolean => {
@@ -567,7 +568,12 @@ export function getAuthorizedNavigation(
     return required.some((m) => allowedModules.includes(m));
   };
 
-  return groups
+  const groupsWithSettings =
+    allowedModules.includes('settings') && !groups.some((g) => g.key === 'settings')
+      ? [...groups, ...SIDEBAR_NAVIGATION_CONFIG.filter((sec) => sec.key === 'settings')]
+      : groups;
+
+  return groupsWithSettings
     .map((g) => {
       if (!g.children) return g;
       const filteredChildren = g.children.filter(isItemAllowed);

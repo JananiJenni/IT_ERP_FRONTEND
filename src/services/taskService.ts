@@ -6,6 +6,7 @@ export interface BackendTask {
   projectId: string;
   milestoneId?: string | null;
   assignedEmployeeId?: string | null;
+  assignedByName?: string | null;
   title: string;
   description?: string | null;
   status: 'To Do' | 'In Progress' | 'Review' | 'Done';

@@ -22,6 +22,7 @@ import { CheckCircle2, Plus, Upload as UploadIcon } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { projectAutomationStore } from './projectAutomationStore';
 import { safeStorage } from '../../utils/safeStorage';
+import { taskService } from '../../services/taskService';
 import '../reports/ReportsAnalyticsPage.css';
 
 const { Title, Text } = Typography;
@@ -97,34 +98,27 @@ export const CreateTaskPage: React.FC = () => {
     }
 
     const assignees: string[] = Array.isArray(vals.assignees) ? vals.assignees : [vals.assignees];
-    const newTasks = assignees.map((emp, idx) => ({
-      id: idx === 0 ? taskId : `${taskId}-${idx + 1}`,
-      name: vals.title,
-      description: vals.description || '',
-      projectId: selectedProject?.id || '',
-      projectName: selectedProject?.name || '',
-      moduleName: vals.moduleName || 'Core Delivery',
-      taskType: vals.taskType || 'Feature',
-      assignee: emp,
-      priority: vals.priority || 'Medium',
-      startDate: vals.startDate ? vals.startDate.format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'),
-      dueDate: vals.dueDate ? vals.dueDate.format('YYYY-MM-DD') : dayjs().add(5, 'day').format('YYYY-MM-DD'),
-      estimatedHours: vals.estimatedHours || 8,
-      dependencies: vals.dependencies || '',
-      status: vals.status === 'Pending' ? 'To Do' : vals.status,
-      remarks: vals.remarks || '',
-      attachments,
-      activityLog: [{ who: 'Admin', what: `Task assigned to ${emp}`, when: dayjs().format('YYYY-MM-DD HH:mm') }],
-    }));
-
-    safeStorage.setItem('tech_erp_ops_hub_v1', {
-      ...opsData,
-      tasks: [...newTasks, ...opsData.tasks],
-    });
-    message.success(`Created ${newTasks.length} task(s) under ${selectedProject?.name}`);
-    setTaskId(`TSK-${Math.floor(200 + Math.random() * 799)}`);
-    form.resetFields(['title', 'description', 'remarks', 'dependencies']);
-    setAttachments([]);
+    try {
+      await Promise.all(
+        assignees.map((emp) =>
+          taskService.create({
+            projectId: selectedProject?.id || vals.projectId,
+            assignedEmployeeId: emp || undefined,
+            title: vals.title,
+            description: vals.description,
+            priority: vals.priority || 'Medium',
+            dueDate: vals.dueDate ? vals.dueDate.format('YYYY-MM-DD') : dayjs().add(5, 'day').format('YYYY-MM-DD'),
+            status: vals.status === 'Pending' ? 'To Do' : vals.status || 'To Do',
+          }),
+        ),
+      );
+      message.success(`Created ${assignees.length} task(s) under ${selectedProject?.name || 'project'}`);
+      setTaskId(`TSK-${Math.floor(200 + Math.random() * 799)}`);
+      form.resetFields(['title', 'description', 'remarks', 'dependencies']);
+      setAttachments([]);
+    } catch (err: any) {
+      message.error(err?.message || 'Failed to create task');
+    }
   };
 
   return (
@@ -199,7 +193,11 @@ export const CreateTaskPage: React.FC = () => {
               </Form.Item>
             </Col>
             <Col xs={24}>
-              <Form.Item name="description" label="Task Description">
+              <Form.Item
+                name="description"
+                label="Task Description"
+                rules={[{ required: true, message: 'Please enter a task description' }]}
+              >
                 <Input.TextArea rows={2} placeholder="Describe deliverables and acceptance criteria..." />
               </Form.Item>
             </Col>
