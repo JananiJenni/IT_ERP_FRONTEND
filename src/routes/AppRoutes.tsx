@@ -178,7 +178,14 @@ export const AppRoutes: React.FC = () => {
           <Route path="payroll" element={<PayrollManagementPage />} />
           <Route path="recruitment" element={<HrRecruitmentPage />} />
           <Route path="expenses" element={<ExpenseManagementPage />} />
-          <Route path="performance" element={<PerformanceManagementPage />} />
+          <Route
+            path="performance"
+            element={
+              <RoutePermissionGuard routePath="/app/hr/performance">
+                <PerformanceManagementPage />
+              </RoutePermissionGuard>
+            }
+          />
           <Route path="exit-management" element={<EmployeeExitManagementPage />} />
           <Route path="tasks" element={<TaskRouteView />} />
           <Route path="leaves" element={<LeaveRouteView />} />
@@ -271,7 +278,14 @@ export const AppRoutes: React.FC = () => {
             }
           />
         </Route>
-        <Route path="reports" element={<ReportsAnalyticsPage />} />
+        <Route
+          path="reports"
+          element={
+            <RoutePermissionGuard routePath="/app/reports">
+              <ReportsAnalyticsPage />
+            </RoutePermissionGuard>
+          }
+        />
         <Route path="calendar" element={<CalendarPage />} />
         <Route path="calendar/meetings" element={<CalendarPage />} />
         <Route path="calendar/celebrations" element={<CalendarPage />} />

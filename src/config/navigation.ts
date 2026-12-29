@@ -335,9 +335,30 @@ export function getFilteredNavigation(
   }
 
   if (roleNorm === 'project manager') {
+    const hasPerfView = Boolean(
+      rolePermissions?.some((p) => p.moduleKey === 'performance' && p.view),
+    );
+    const hasReportsView = Boolean(
+      rolePermissions?.some((p) => p.moduleKey === 'reports' && p.view),
+    );
+    const hrSec = SIDEBAR_NAVIGATION_CONFIG.find((s) => s.key === 'hr-management');
+    const perfItem = hrSec?.children?.find((c) => c.key === 'hr-performance');
+    const reportsSec = SIDEBAR_NAVIGATION_CONFIG.find((s) => s.key === 'reports-analytics');
+
     const pmSections = SIDEBAR_NAVIGATION_CONFIG.filter(
       (sec) => sec.key === 'client-management' || sec.key === 'project-operations',
-    );
+    ).map((sec) => {
+      if (sec.key === 'project-operations' && hasPerfView && perfItem) {
+        return {
+          ...sec,
+          children: [...(sec.children || []), perfItem],
+        };
+      }
+      return sec;
+    });
+    if (hasReportsView && reportsSec) {
+      pmSections.push(reportsSec);
+    }
     return appendCompanySettingsIfPermitted(pmSections, userRole, rolePermissions);
   }
 
@@ -552,7 +573,7 @@ export function getAuthorizedNavigation(
     inventory: ['inventory', 'stock'],
     purchases: ['purchase', 'suppliers'],
     finance: ['finance', 'sales-finance', 'payments'],
-    hr: ['hr', 'employees', 'attendance', 'leave', 'payroll'],
+    hr: ['hr', 'employees', 'attendance', 'leave', 'payroll', 'performance'],
     customers: ['customers'],
     reports: ['reports'],
     settings: ['settings'],

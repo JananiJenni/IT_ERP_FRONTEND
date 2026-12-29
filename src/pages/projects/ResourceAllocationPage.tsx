@@ -32,6 +32,7 @@ import { projectService, type BackendProject } from '../../services/projectServi
 import { milestoneService, type BackendMilestone } from '../../services/milestoneService';
 import { taskService, type BackendTask } from '../../services/taskService';
 import apiClient from '../../services/apiClient';
+import { useAuth } from '../../context/AuthContext';
 
 const { Title, Text } = Typography;
 
@@ -64,6 +65,9 @@ const THEME_PURPLE = {
 
 export const ResourceAllocationPage: React.FC = () => {
   const { message } = App.useApp();
+  const { user } = useAuth();
+  const isProjectManager =
+    String(user?.role || '').trim().toUpperCase().replace(/\s+/g, '_') === 'PROJECT_MANAGER';
   const [allocations, setAllocations] = useState<ResourceAllocationRecord[]>([]);
   const [projects, setProjects] = useState<BackendProject[]>([]);
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
@@ -95,8 +99,19 @@ export const ResourceAllocationPage: React.FC = () => {
         taskService.getAll(),
         resourceAllocationService.getEmployeeWorkload(),
       ]);
-      setAllocations(allocRes);
-      setProjects(projRes.items ?? []);
+      const allProjects = projRes.items ?? [];
+      const scopedProjects =
+        isProjectManager && user?.id
+          ? allProjects.filter((p) => p.managerId === user.id)
+          : allProjects;
+      const scopedProjectIds = new Set(scopedProjects.map((p) => p.id));
+      const scopedAllocations =
+        isProjectManager && user?.id
+          ? allocRes.filter((a) => scopedProjectIds.has(a.projectId))
+          : allocRes;
+
+      setAllocations(scopedAllocations);
+      setProjects(scopedProjects);
       const empRaw = empRes.data;
       setEmployees(Array.isArray(empRaw) ? empRaw : empRaw?.data ?? []);
       setMilestones(msRes);
@@ -108,7 +123,7 @@ export const ResourceAllocationPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [message]);
+  }, [message, isProjectManager, user?.id]);
 
   useEffect(() => {
     loadData();

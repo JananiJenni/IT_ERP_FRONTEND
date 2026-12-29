@@ -836,20 +836,6 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
                             },
                           },
                           {
-                            key: 'complete',
-                            label: 'Mark Completed',
-                            onClick: async () => {
-                              try {
-                                const uuid = followUpUuidMap[rec.id] || rec.id;
-                                await followUpService.complete(uuid);
-                                notify.success('Follow-up marked as completed');
-                                await loadFollowUps();
-                              } catch {
-                                notify.error('Failed to complete follow-up');
-                              }
-                            },
-                          },
-                          {
                             key: 'cancel',
                             label: 'Cancel Follow-up',
                             danger: true,
