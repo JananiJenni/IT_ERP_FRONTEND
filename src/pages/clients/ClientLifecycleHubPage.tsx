@@ -655,7 +655,6 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
               section === 'followups'
                 ? [
                     { value: 'all', label: 'All Statuses' },
-                    { value: 'New', label: 'New' },
                     { value: 'In Progress', label: 'In Progress' },
                     { value: 'Follow-up', label: 'Follow-up' },
                     { value: 'Converted', label: 'Converted' },
@@ -1040,7 +1039,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
               <Form.Item name="asked" label="What Client Asked" rules={[{ required: true }]}><Input /></Form.Item>
               <Form.Item name="response" label="Our Response" rules={[{ required: true }]}><Input /></Form.Item>
               <Form.Item name="enquiryStatus" label="Status" initialValue="Follow-up" rules={[{ required: true }]}>
-                <Select options={['New', 'In Progress', 'Follow-up', 'Converted', 'Lost'].map((s) => ({ value: s, label: s }))} />
+                <Select options={['In Progress', 'Follow-up', 'Converted', 'Lost'].map((s) => ({ value: s, label: s }))} />
               </Form.Item>
               <Form.Item noStyle shouldUpdate={(prev, cur) => prev.enquiryStatus !== cur.enquiryStatus}>
                 {({ getFieldValue }) => {
