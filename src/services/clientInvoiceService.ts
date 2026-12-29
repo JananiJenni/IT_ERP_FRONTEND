@@ -27,6 +27,7 @@ export interface CreateClientInvoicePayload {
   issueDate: string;
   dueDate: string;
   subtotal: number;
+  gstRate?: number;
   taxAmount?: number;
   notes?: string;
   collectionOwner?: string;
@@ -34,8 +35,8 @@ export interface CreateClientInvoicePayload {
 }
 
 export const clientInvoiceService = {
-  getDefaults: async (): Promise<{ paymentTermsDays: number }> => {
-    const res = await apiClient.get<{ paymentTermsDays: number }>(
+  getDefaults: async (): Promise<{ paymentTermsDays: number; defaultGstRate: number }> => {
+    const res = await apiClient.get<{ paymentTermsDays: number; defaultGstRate: number }>(
       '/client-invoices/defaults',
     );
     return res.data;

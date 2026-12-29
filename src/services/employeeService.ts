@@ -76,6 +76,7 @@ export const employeeService = {
           technicalSkills: e.technicalSkills,
           primarySkills: e.technicalSkills,
           annualCtc: e.annualCtc,
+          basicSalary: e.basicSalary != null ? Number(e.basicSalary) : null,
           hra: e.hra,
           previousCompany: e.previousCompany,
           previousDesignation: e.previousDesignation,

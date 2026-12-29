@@ -21,13 +21,13 @@ import {
   Tag,
   Tabs,
   Typography,
-  message,
   Tooltip,
   Divider,
   Drawer,
   Descriptions,
   Alert,
   DatePicker,
+  Dropdown,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
@@ -56,6 +56,8 @@ import {
 } from '../../utils/payrollDate';
 import { PageHeader } from '../../components';
 import { useAuth } from '../../context/AuthContext';
+import apiClient from '../../services/apiClient';
+import { employeeService } from '../../services/employeeService';
 import {
   payslipService,
   type PayslipRecord,
@@ -65,29 +67,80 @@ import {
 
 const { Text } = Typography;
 
+export interface AvailableEmployee {
+  id: string;
+  employeeCode: string;
+  name: string;
+  dept: string;
+  designation?: string;
+  role?: string;
+  defaultBasic?: number;
+  defaultHra: number;
+  defaultAllowances: number;
+}
+
 export interface PayrollItem {
   key: string;
+  id?: string;
   empId: string;
   name: string;
   department: string;
+  designation?: string;
+  employmentType?: string | null;
+  joiningDate?: string | null;
+  accountHolderName?: string | null;
+  bankName?: string | null;
+  maskedAccountNumber?: string | null;
+  ifscCode?: string | null;
+  paymentMode?: string | null;
+  masterBasicSalary?: number | null;
+  masterHra?: number | null;
+  annualCtc?: number | null;
+  presentDays?: number;
+  absentDays?: number;
+  halfDays?: number;
+  leaveDays?: number;
+  totalDays?: number | null;
+  workingDays?: number | null;
+  paidDays?: number | null;
+  lopDays?: number | null;
+  otHours?: number | null;
   basicSalary: number;
+  da?: number | null;
   hra: number;
+  specialAllowance?: number | null;
   allowances: number;
+  otherAllowances?: number | null;
   overtime: number;
+  overtimePay?: number | null;
+  otPay?: number | null;
   bonus: number;
+  arrears?: number | null;
   advanceDeduction: number;
   pfDeduction: number;
   esiDeduction: number;
   taxDeduction: number;
+  tdsDeduction?: number | null;
+  lopDeduction?: number | null;
   otherDeductions: number;
   grossSalary: number;
   totalDeductions: number;
   netPayable: number;
-  status: 'Draft' | 'Pending Approval' | 'Processed' | 'Disbursed';
+  status: 'Draft' | 'Pending Approval' | 'Processed' | 'Disbursed' | 'Not Processed';
   month: string;
   entryType: 'Automatic' | 'Manual Entry';
+  entrySource?: string;
+  enteredBy?: string;
+  approvedBy?: string;
+  reason?: string;
   remarks?: string;
   submittedAt?: string;
+  employeeId?: string;
+  employeeName?: string;
+  approvalStatus?: string;
+  submittedDate?: string;
+  monthlyGross?: number;
+  rejectionReason?: string;
 }
 
 const MANAGE_ROLES = new Set(['SUPER_ADMIN', 'ADMIN', 'HR_MANAGER', 'FINANCE']);
@@ -198,6 +251,120 @@ export const PayrollManagementPage: React.FC = () => {
     setLoadingPayroll(true);
     setPayrollError(null);
     try {
+      const res = await payslipService.getAll({
+        month: monthFilter,
+        year: yearFilter,
+        status: statusFilter !== 'ALL' ? statusFilter : undefined,
+      });
+      setRows(res.items ?? []);
+      setSummary(res.summary ?? EMPTY_SUMMARY);
+    } catch (err: unknown) {
+      const errMsg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        'Failed to load payslips';
+      message.error(errMsg);
+    } finally {
+      setLoading(false);
+    }
+  }, [monthFilter, yearFilter, statusFilter, message]);
+
+  useEffect(() => {
+    void loadPayslips();
+  }, [loadPayslips]);
+
+  useEffect(() => {
+    if (editing) {
+      editForm.setFieldsValue({
+        manualAllowance: editing.manualAllowance,
+        ptDeduction: editing.ptDeduction,
+        tdsDeduction: editing.tdsDeduction,
+        otherDeductions: editing.otherDeductions,
+        status: editing.status,
+        remarks: editing.remarks,
+      });
+    }
+  }, [editing, editForm]);
+
+  const yearOptions = useMemo(() => {
+    const cur = dayjs().year();
+    return [cur - 1, cur, cur + 1].map((y) => ({ value: y, label: String(y) }));
+  }, []);
+
+  const handleGeneratePayroll = async () => {
+    if (!canManage) return;
+    setGenerating(true);
+    try {
+      const res = await payslipService.generate(monthFilter, yearFilter);
+      message.success(`Generated ${res.createdCount} payroll payslip(s)`);
+      if (res.skippedNoSalary.length > 0) {
+        Modal.info({
+          title: 'Skipped Employees (No Basic Salary)',
+          content: (
+            <div>
+              <p>These active employees were skipped because basicSalary is not set:</p>
+              <ul>
+                {res.skippedNoSalary.map((s) => (
+                  <li key={s.employeeId}>
+                    {[s.employeeCode, s.name].filter(Boolean).join(' — ')}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ),
+        });
+      }
+      await loadPayslips();
+    } catch (err: unknown) {
+      const errMsg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        'Failed to run payroll';
+      message.error(errMsg);
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const handleSaveEdit = async (values: {
+    manualAllowance?: number;
+    ptDeduction?: number;
+    tdsDeduction?: number;
+    otherDeductions?: number;
+    status: PayslipStatus;
+    remarks?: string;
+  }) => {
+    if (!editing || !canManage) return;
+    setSaving(true);
+    try {
+      await payslipService.update(editing.id, {
+        manualAllowance: Number(values.manualAllowance ?? 0),
+        ptDeduction: Number(values.ptDeduction ?? 0),
+        tdsDeduction: Number(values.tdsDeduction ?? 0),
+        otherDeductions: Number(values.otherDeductions ?? 0),
+        status: values.status,
+        remarks: values.remarks,
+      });
+      message.success('Payroll record updated');
+      setEditing(null);
+      await loadPayslips();
+    } catch (err: unknown) {
+      const errMsg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        'Failed to update payroll';
+      message.error(errMsg);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const [payrollList, setPayrollList] = useState<PayrollItem[]>([]);
+  const [loadingPayroll, setLoadingPayroll] = useState(false);
+  const [payrollError, setPayrollError] = useState<string | null>(null);
+  const [selectedMonth, setSelectedMonth] = useState<string>('all');
+
+  const loadPayroll = async (month = selectedMonth) => {
+    setLoadingPayroll(true);
+    setPayrollError(null);
+    try {
       const qs = month && month !== 'all' ? `?month=${encodeURIComponent(month)}` : '';
       const res = await apiClient.get(`/payroll${qs}`);
       const raw = res?.data?.data || res?.data || [];
@@ -305,16 +472,45 @@ export const PayrollManagementPage: React.FC = () => {
         );
       }
     } catch (err: any) {
-      message.error(err?.response?.data?.message || 'Failed to load payroll');
+      const errMsg = err?.response?.data?.message || 'Failed to load payroll records';
+      setPayrollError(errMsg);
+      message.error(errMsg);
     } finally {
       setLoading(false);
       setLoadingPayroll(false);
     }
-  }, [monthFilter, yearFilter, statusFilter, message]);
+  };
 
   useEffect(() => {
-    loadPayroll();
-  }, [loadPayroll]);
+    void loadPayroll(selectedMonth);
+  }, [selectedMonth]);
+
+  const [activeTab, setActiveTab] = useState('overview');
+  const pendingSalaries = useMemo(
+    () =>
+      payrollList
+        .filter((p) => p.status === 'Pending Approval' || p.status === 'Draft')
+        .map((p) => ({
+          ...p,
+          employeeId: p.empId,
+          employeeName: p.name,
+          approvalStatus: 'PENDING',
+        })),
+    [payrollList],
+  );
+  const [rejectTarget, setRejectTarget] = useState<any | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const [viewRecord, setViewRecord] = useState<any | null>(null);
+
+  const handleApproveSalary = async (rec: any) => {
+    try {
+      await apiClient.patch(`/payroll/${rec.id}/approve`);
+      message.success(`Approved salary structure for ${rec.employeeName} (${rec.employeeId})`);
+      await loadPayroll(selectedMonth);
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Failed to approve salary');
+    }
+  };
 
   const handleConfirmRejectSalary = () => {
     if (!rejectTarget) return;
@@ -328,6 +524,7 @@ export const PayrollManagementPage: React.FC = () => {
 
   // Manual Salary Entry Modal & Form State
   const [isManualModalOpen, setIsManualModalOpen] = useState(false);
+  const [availableEmployees, setAvailableEmployees] = useState<AvailableEmployee[]>([]);
   const [editingRecord, setEditingRecord] = useState<PayrollItem | null>(null);
   const [viewRecord, setViewRecord] = useState<any | null>(null);
   const [overrideEditMode, setOverrideEditMode] = useState(false);
@@ -975,9 +1172,9 @@ export const PayrollManagementPage: React.FC = () => {
 
   // Pre-fill salary structure when employee is selected in Manual Entry
   const handleEmployeeSelect = (empId: string) => {
-    const selected = AVAILABLE_EMPLOYEES.find((e) => e.id === empId);
+    const selected = availableEmployees.find((e) => e.id === empId);
     if (selected) {
-      const basic = selected.defaultBasic;
+      const basic = selected.defaultBasic && selected.defaultBasic > 0 ? selected.defaultBasic : undefined;
       const hra = selected.defaultHra;
       const allowances = selected.defaultAllowances;
       const pf = Math.round(basic * 0.12);
@@ -1033,13 +1230,16 @@ export const PayrollManagementPage: React.FC = () => {
   // Submit Manual Entry (Save as Draft or Submit for Approval)
   const handleSaveManualSalary = (status: 'Draft' | 'Pending Approval') => {
     manualForm.validateFields().then(async (values) => {
-      const selectedEmp = AVAILABLE_EMPLOYEES.find((e) => e.id === values.empId);
+      const selectedEmp = availableEmployees.find((e) => e.id === values.empId);
       const empName = selectedEmp ? selectedEmp.name : values.empId;
 
       // Duplicate check: Prevent duplicate payroll entries for the same employee and month
       const isDuplicate = payrollList.some((item) => {
         if (editingRecord && item.key === editingRecord.key) return false;
-        return item.empId === values.empId && item.month.toLowerCase() === values.month.toLowerCase();
+        const matchesEmp =
+          item.employeeId === values.empId ||
+          (selectedEmp ? item.empId === selectedEmp.employeeCode : item.empId === values.empId);
+        return matchesEmp && item.month.toLowerCase() === values.month.toLowerCase();
       });
 
       if (isDuplicate) {
@@ -2116,7 +2316,51 @@ export const PayrollManagementPage: React.FC = () => {
           />
         </Space>
 
-        {activeTab === 'pending-approvals' ? (
+            <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+              <Space wrap>
+                <Select value={monthFilter} onChange={setMonthFilter} options={MONTH_OPTIONS} style={{ width: 150 }} />
+                <Select value={yearFilter} onChange={setYearFilter} options={yearOptions} style={{ width: 110 }} />
+                <Select
+                  value={statusFilter}
+                  onChange={setStatusFilter}
+                  style={{ width: 170 }}
+                  options={[
+                    { value: 'ALL', label: 'All Statuses' },
+                    { value: 'Generated', label: 'Generated' },
+                    { value: 'Pending Approval', label: 'Pending Approval' },
+                    { value: 'Processed', label: 'Processed' },
+                    { value: 'Paid', label: 'Paid' },
+                  ]}
+                />
+              </Space>
+              {canManage && (
+                <Button
+                  type="primary"
+                  icon={<Sparkles size={14} />}
+                  loading={generating}
+                  style={{ backgroundColor: '#4C1D95', borderColor: '#4C1D95' }}
+                  onClick={handleGeneratePayroll}
+                >
+                  Generate Payroll
+                </Button>
+              )}
+            </div>
+
+            {rows.length || loading ? (
+              <Table
+                className="deep-purple-table"
+                rowKey="id"
+                loading={loading}
+                dataSource={rows}
+                columns={payslipColumns}
+                pagination={{ pageSize: 10 }}
+                scroll={{ x: 'max-content' }}
+              />
+            ) : (
+              <Empty description="No payroll records for the selected month" />
+            )}
+          </div>
+        ) : activeTab === 'pending-approvals' ? (
           <div>
             <Table
               className="deep-purple-table"
@@ -2150,12 +2394,16 @@ export const PayrollManagementPage: React.FC = () => {
                       <Button size="small" onClick={() => setViewRecord(r)}>
                         View
                       </Button>
-                      <Button size="small" type="primary" onClick={() => handleApproveSalary(r)}>
-                        Approve
-                      </Button>
-                      <Button size="small" danger onClick={() => setRejectTarget(r)}>
-                        Reject
-                      </Button>
+                      {canManage && (
+                        <>
+                          <Button size="small" type="primary" onClick={() => handleApproveSalary(r)}>
+                            Approve
+                          </Button>
+                          <Button size="small" danger onClick={() => setRejectTarget(r)}>
+                            Reject
+                          </Button>
+                        </>
+                      )}
                     </Space>
                   ),
                 },
@@ -3721,6 +3969,7 @@ export const PayrollManagementPage: React.FC = () => {
               />
             </Modal>
     </div>
+    </ConfigProvider>
   );
 };
 

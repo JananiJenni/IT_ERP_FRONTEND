@@ -8,6 +8,16 @@ import { SAMPLE_COMPANIES } from '../mocks/companies.mock';
 import { MOCK_USERS } from '../mocks/users.mock';
 import type { ErpPackageId } from '../config/erpPackageConfig';
 
+export interface RoleModulePermission {
+  moduleKey: string;
+  view: boolean;
+  create: boolean;
+  edit: boolean;
+  delete: boolean;
+  approve: boolean;
+  export: boolean;
+}
+
 interface AuthContextType {
   user: User | null;
   selectedCompany: Company | null;
@@ -27,6 +37,8 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isSuperAdmin: boolean;
   allowedModules: string[];
+  rolePermissions: RoleModulePermission[];
+  hasPermission: (moduleKey: string, action?: keyof Omit<RoleModulePermission, 'moduleKey'>) => boolean;
   authLoading: boolean;
 }
 
@@ -56,6 +68,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
 
   const [allowedModules, setAllowedModules] = useState<string[]>([]);
+  const [rolePermissions, setRolePermissions] = useState<RoleModulePermission[]>([]);
   const [authLoading, setAuthLoading] = useState<boolean>(() =>
     Boolean(localStorage.getItem('access_token') || localStorage.getItem('universal_erp_token')),
   );
@@ -97,6 +110,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         } else {
           setAllowedModules([]);
         }
+        if (Array.isArray(data.rolePermissions)) {
+          setRolePermissions(data.rolePermissions);
+        } else {
+          setRolePermissions([]);
+        }
         if (u.companyId) {
           selectCompany(u.companyId);
         }
@@ -106,6 +124,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (status === 401 || status === 403) {
         setUser(null);
         setAllowedModules([]);
+        setRolePermissions([]);
         localStorage.removeItem('access_token');
         localStorage.removeItem('universal_erp_token');
         localStorage.removeItem('refresh_token');
@@ -235,11 +254,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } else if (Array.isArray(res.allowedModules)) {
       setAllowedModules(res.allowedModules);
     }
+    if (Array.isArray((res as any).rolePermissions)) {
+      setRolePermissions((res as any).rolePermissions);
+    } else {
+      setRolePermissions([]);
+    }
     return res.user;
   };
 
   const logout = () => {
     setUser(null);
+    setAllowedModules([]);
+    setRolePermissions([]);
     localStorage.removeItem('universal_erp_user_v2');
     localStorage.removeItem('universal_erp_company_id_v2');
     localStorage.removeItem('access_token');
@@ -309,6 +335,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isAuthenticated: !!user,
         isSuperAdmin: user?.role === 'superadmin' || user?.role === ('SUPER_ADMIN' as any),
         allowedModules,
+        rolePermissions,
+        hasPermission: (moduleKey, action = 'view') => {
+          const normRole = String(user?.role || '').trim().toUpperCase().replace(/\s+/g, '_');
+          if (normRole === 'SUPER_ADMIN' || normRole === 'SUPERADMIN') return true;
+          const entry = rolePermissions.find((p) => p.moduleKey === moduleKey);
+          return Boolean(entry?.[action]);
+        },
         authLoading,
       }}
     >
@@ -341,6 +374,8 @@ export const useAuth = () => {
       isAuthenticated: true,
       isSuperAdmin: false,
       allowedModules: [],
+      rolePermissions: [],
+      hasPermission: () => false,
       authLoading: false,
     };
   }

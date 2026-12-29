@@ -1,15 +1,16 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { assetService } from '../../services/assetService';
 import {
+  Alert,
   Avatar,
   Badge,
   Button,
   Card,
   Col,
   Descriptions,
+  Empty,
   Form,
   Input,
-  List,
   Modal,
   Progress,
   Row,
@@ -162,34 +163,49 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
 
   const [assignedAssets, setAssignedAssets] = useState<
     Array<{
+      key: string;
       id: string;
       name: string;
       serial: string;
       category: string;
+      assetKind: 'Hardware' | 'Software';
       assignedOn: string;
       warranty: string;
       status: string;
     }>
   >([]);
+  const [assetsLoading, setAssetsLoading] = useState(true);
+  const [assetsError, setAssetsError] = useState<string | null>(null);
+
+  const loadAssignedAssets = useCallback(async () => {
+    setAssetsLoading(true);
+    setAssetsError(null);
+    try {
+      const list = await assetService.getMyAssignments();
+      setAssignedAssets(
+        (list || []).map((a) => ({
+          key: a.id,
+          id: a.assetCode || a.code,
+          name: a.assetTitle || a.title,
+          serial: a.serialNumber || a.assetCode || '—',
+          category: a.assetCategory || a.assetKind || a.category || '—',
+          assetKind: a.assetKind || 'Hardware',
+          assignedOn: a.date || '—',
+          warranty: a.warrantyEndDate || a.dueDate || '—',
+          status: a.status || 'Active',
+        })),
+      );
+    } catch (err: any) {
+      setAssignedAssets([]);
+      setAssetsError(err?.message || 'Failed to load assigned assets');
+    } finally {
+      setAssetsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    assetService
-      .getMyAssignments()
-      .then((list) => {
-        setAssignedAssets(
-          (list || []).map((a) => ({
-            id: a.code,
-            name: a.title,
-            serial: a.serialNumber || a.assetCode || '—',
-            category: 'Hardware Asset',
-            assignedOn: a.date,
-            warranty: a.dueDate || '—',
-            status: a.status,
-          })),
-        );
-      })
-      .catch(() => setAssignedAssets([]));
-  }, []);
+    void loadAssignedAssets();
+  }, [loadAssignedAssets]);
 
   const myDocs = useMemo(
     () => [
@@ -345,19 +361,28 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
             </Col>
             <Col xs={24} lg={10}>
               <Card title="Upcoming Meetings & Announcements" variant='borderless' className="reports-panel-card">
-                <List
-                  size="small"
-                  dataSource={[
+                <div>
+                  {[
                     { title: 'Sprint 14 Code Review · 11:00 AM Today', tag: 'Meeting' },
                     { title: 'Q4 Engineering Town Hall · 18 Dec 2026', tag: 'Announcement' },
                     { title: 'Annual Security Awareness Renewal · 19 Dec', tag: 'Compliance' },
-                  ]}
-                  renderItem={(item) => (
-                    <List.Item extra={<Tag color="blue">{item.tag}</Tag>}>
+                  ].map((item, idx, arr) => (
+                    <div
+                      key={item.title}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '8px 0',
+                        borderBottom: idx < arr.length - 1 ? '1px solid #f0f0f0' : 'none',
+                        gap: 8,
+                      }}
+                    >
                       <Text strong style={{ fontSize: 13 }}>{item.title}</Text>
-                    </List.Item>
-                  )}
-                />
+                      <Tag color="blue">{item.tag}</Tag>
+                    </div>
+                  ))}
+                </div>
               </Card>
             </Col>
           </Row>
@@ -438,20 +463,57 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
 
       {section === 'assets' && (
         <Card variant='borderless' className="reports-panel-card" title="My Assigned Hardware & Software">
-          <Table
-            rowKey="id"
-            dataSource={assignedAssets}
-            pagination={false}
-            columns={[
-              { title: 'Asset ID', dataIndex: 'id', key: 'id' },
-              { title: 'Asset Name', dataIndex: 'name', key: 'name' },
-              { title: 'Serial / Key', dataIndex: 'serial', key: 'serial' },
-              { title: 'Category', dataIndex: 'category', key: 'category', render: (c: string) => <Tag color="blue">{c}</Tag> },
-              { title: 'Assigned Date', dataIndex: 'assignedOn', key: 'assignedOn' },
-              { title: 'Warranty / Renewal', dataIndex: 'warranty', key: 'warranty' },
-              { title: 'Status', dataIndex: 'status', key: 'status', render: (s: string) => <Tag color="green">{s}</Tag> },
-            ]}
-          />
+          {assetsError ? (
+            <Alert
+              type="error"
+              showIcon
+              message="Unable to load assigned assets"
+              description={assetsError}
+              action={
+                <Button size="small" onClick={() => void loadAssignedAssets()}>
+                  Retry
+                </Button>
+              }
+            />
+          ) : (
+            <Table
+              rowKey="key"
+              loading={assetsLoading}
+              dataSource={assignedAssets}
+              pagination={false}
+              locale={{
+                emptyText: <Empty description="No hardware or software assets assigned to you" />,
+              }}
+              columns={[
+                { title: 'Asset ID', dataIndex: 'id', key: 'id' },
+                { title: 'Asset Name', dataIndex: 'name', key: 'name' },
+                { title: 'Serial / Key', dataIndex: 'serial', key: 'serial' },
+                {
+                  title: 'Category',
+                  dataIndex: 'category',
+                  key: 'category',
+                  render: (c: string, record) => (
+                    <Space size={4}>
+                      <Tag color={record.assetKind === 'Software' ? 'purple' : 'blue'}>{record.assetKind}</Tag>
+                      <span>{c}</span>
+                    </Space>
+                  ),
+                },
+                { title: 'Assigned Date', dataIndex: 'assignedOn', key: 'assignedOn' },
+                { title: 'Warranty / Renewal', dataIndex: 'warranty', key: 'warranty' },
+                {
+                  title: 'Status',
+                  dataIndex: 'status',
+                  key: 'status',
+                  render: (s: string) => (
+                    <Tag color={s === 'Active' ? 'green' : s === 'Returned' || s === 'Retired' ? 'default' : 'orange'}>
+                      {s}
+                    </Tag>
+                  ),
+                },
+              ]}
+            />
+          )}
         </Card>
       )}
 
@@ -499,20 +561,38 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
             </Button>
           }
         >
-          <List
-            dataSource={notifications}
-            renderItem={(n) => (
-              <List.Item
-                extra={<Text type="secondary">{n.time}</Text>}
+          <div>
+            {notifications.map((n, idx) => (
+              <div
+                key={n.id}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                  padding: '12px 0',
+                  borderBottom: idx < notifications.length - 1 ? '1px solid #f0f0f0' : 'none',
+                  gap: 12,
+                }}
               >
-                <List.Item.Meta
-                  avatar={<Badge dot={!n.read}><Bell size={18} color="#2f5bea" /></Badge>}
-                  title={<Text strong={!n.read}>{n.title}</Text>}
-                  description={n.detail}
-                />
-              </List.Item>
-            )}
-          />
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+                  <Badge dot={!n.read}>
+                    <Bell size={18} color="#2f5bea" />
+                  </Badge>
+                  <div>
+                    <div>
+                      <Text strong={!n.read}>{n.title}</Text>
+                    </div>
+                    <Text type="secondary" style={{ fontSize: 13 }}>
+                      {n.detail}
+                    </Text>
+                  </div>
+                </div>
+                <Text type="secondary" style={{ whiteSpace: 'nowrap' }}>
+                  {n.time}
+                </Text>
+              </div>
+            ))}
+          </div>
         </Card>
       )}
 

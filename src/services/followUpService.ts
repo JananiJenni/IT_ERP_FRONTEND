@@ -54,8 +54,8 @@ export const followUpService = {
     return res.data?.data ?? res.data;
   },
 
-  cancel: async (id: string): Promise<BackendFollowUp> => {
-    const res = await apiClient.patch(`/follow-ups/${id}/cancel`);
+  cancel: async (id: string, cancelReason: string): Promise<BackendFollowUp> => {
+    const res = await apiClient.patch(`/follow-ups/${id}/cancel`, { cancelReason });
     return res.data?.data ?? res.data;
   },
 

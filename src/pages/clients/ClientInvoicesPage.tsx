@@ -67,11 +67,35 @@ export const ClientInvoicesPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [dueDateManual, setDueDateManual] = useState(false);
   const [defaultTermsDays, setDefaultTermsDays] = useState(30);
+  const [defaultGstRate, setDefaultGstRate] = useState<number>(0);
 
   const [form] = Form.useForm();
   const watchedClientId = Form.useWatch('clientId', form);
   const watchedProjectId = Form.useWatch('projectId', form);
   const watchedIssueDate = Form.useWatch('issueDate', form);
+  const watchedSubtotal = Form.useWatch('subtotal', form);
+  const watchedGstRate = Form.useWatch('gstRate', form);
+
+  const computedTaxAmount = useMemo(() => {
+    const sub = Number(watchedSubtotal ?? 0);
+    const rate = Number(watchedGstRate ?? 0);
+    if (!Number.isFinite(sub) || !Number.isFinite(rate) || sub <= 0 || rate <= 0) {
+      return 0;
+    }
+    return Number(((sub * rate) / 100).toFixed(2));
+  }, [watchedSubtotal, watchedGstRate]);
+
+  const computedTotalAmount = useMemo(() => {
+    const sub = Number(watchedSubtotal ?? 0);
+    if (!Number.isFinite(sub) || sub <= 0) return computedTaxAmount;
+    return Number((sub + computedTaxAmount).toFixed(2));
+  }, [watchedSubtotal, computedTaxAmount]);
+
+  useEffect(() => {
+    if (modalOpen) {
+      form.setFieldValue('taxAmount', computedTaxAmount);
+    }
+  }, [modalOpen, computedTaxAmount, form]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -86,6 +110,9 @@ export const ClientInvoicesPage: React.FC = () => {
       setClients(clientRes.items ?? []);
       setProjects(projRes.items ?? []);
       setDefaultTermsDays(invoiceDefaults?.paymentTermsDays ?? 30);
+      if (typeof invoiceDefaults?.defaultGstRate === 'number') {
+        setDefaultGstRate(invoiceDefaults.defaultGstRate);
+      }
     } catch (err: unknown) {
       const msg = (err as { message?: string })?.message || 'Failed to load invoices';
       message.error(msg);
@@ -134,13 +161,17 @@ export const ClientInvoicesPage: React.FC = () => {
     }
     setSaving(true);
     try {
+      const subtotal = Number(Number(values.subtotal).toFixed(2));
+      const gstRate = Number(values.gstRate ?? 0);
+      const taxAmount = Number(((subtotal * gstRate) / 100).toFixed(2));
       const created = await clientInvoiceService.create({
         clientId: values.clientId,
         projectId: values.projectId,
         issueDate: values.issueDate.format('YYYY-MM-DD'),
         dueDate: values.dueDate.format('YYYY-MM-DD'),
-        subtotal: Number(values.subtotal),
-        taxAmount: Number(values.taxAmount ?? 0),
+        subtotal,
+        gstRate,
+        taxAmount,
         notes: values.notes || undefined,
       });
       message.success(`Created ${created.invoiceNumber}`);
@@ -190,6 +221,7 @@ export const ClientInvoicesPage: React.FC = () => {
                 form.setFieldsValue({
                   issueDate: todayIst,
                   dueDate: todayIst.add(defaultTermsDays, 'day'),
+                  gstRate: defaultGstRate,
                   taxAmount: 0,
                 });
                 setModalOpen(true);
@@ -382,15 +414,28 @@ export const ClientInvoicesPage: React.FC = () => {
                 />
               </Form.Item>
             </Col>
-            <Col span={12}>
+            <Col span={8}>
               <Form.Item name="subtotal" label="Subtotal (₹)" rules={[{ required: true }]}>
                 <InputNumber min={1} style={{ width: '100%' }} />
               </Form.Item>
             </Col>
-            <Col span={12}>
-              <Form.Item name="taxAmount" label="Tax Amount (₹)">
-                <InputNumber min={0} style={{ width: '100%' }} />
+            <Col span={8}>
+              <Form.Item name="gstRate" label="GST (%)" rules={[{ required: true, message: 'Enter GST %' }]}>
+                <InputNumber min={0} max={40} precision={2} style={{ width: '100%' }} />
               </Form.Item>
+            </Col>
+            <Col span={8}>
+              <Form.Item name="taxAmount" label="Tax Amount (₹)">
+                <InputNumber min={0} readOnly disabled style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+            <Col span={24}>
+              <div style={{ marginBottom: 12, textAlign: 'right' }}>
+                <Text type="secondary">Total Amount (incl. GST): </Text>
+                <Text strong style={{ fontSize: 15 }}>
+                  ₹{computedTotalAmount.toLocaleString('en-IN')}
+                </Text>
+              </div>
             </Col>
             <Col span={24}>
               <Form.Item name="notes" label="Notes">

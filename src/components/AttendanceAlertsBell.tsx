@@ -63,7 +63,8 @@ export const AttendanceAlertsBell: React.FC = () => {
         '';
       if (!token || !active) return;
       try {
-        const base = (apiClient.defaults.baseURL || 'http://localhost:5000/api/v1').replace(/\/$/, '');
+        const base = (apiClient.defaults.baseURL || '').replace(/\/$/, '');
+        if (!base) return;
         const resp = await fetch(`${base}/attendance/alerts/stream`, {
           headers: { Authorization: `Bearer ${token}` },
           signal: controller.signal,

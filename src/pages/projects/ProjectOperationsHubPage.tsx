@@ -887,7 +887,7 @@ export const ProjectOperationsHubPage: React.FC = () => {
               ))}
             </Card>
             <Card size="small" title="Activity Log">
-              <Timeline items={selectedTask.activityLog.map((a) => ({ children: `${a.who}: ${a.what} (${a.when})` }))} />
+              <Timeline items={selectedTask.activityLog.map((a) => ({ content: `${a.who}: ${a.what} (${a.when})` }))} />
             </Card>
           </Space>
         )}

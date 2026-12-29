@@ -47,7 +47,7 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) => {
-  const { user, selectedCompany, companies, selectCompany, updateCompanyPackage, logout, isSuperAdmin, allowedModules } = useAuth() as any;
+  const { user, selectedCompany, companies, selectCompany, updateCompanyPackage, logout, isSuperAdmin, allowedModules, rolePermissions } = useAuth() as any;
   const navigate = useNavigate();
   const [searchText, setSearchText] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -75,8 +75,8 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
   }, []);
 
   const searchableItems = useMemo<SearchableNavItem[]>(() => {
-    return getAuthorizedSearchItems(user?.role, allowedModules);
-  }, [user?.role, allowedModules, navVersion]);
+    return getAuthorizedSearchItems(user?.role, allowedModules, rolePermissions);
+  }, [user?.role, allowedModules, rolePermissions, navVersion]);
 
   const searchResults = useMemo(() => {
     const q = searchText.trim().toLowerCase();
@@ -107,6 +107,7 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
   const [notifications, setNotifications] = useState<any[]>([]);
   const seenNotificationIdsRef = React.useRef<Set<string>>(new Set());
   const hasLoadedNotificationsRef = React.useRef(false);
+  const refreshNotificationsRef = React.useRef<() => Promise<void> | void>(() => {});
 
   const playNotificationAlarm = () => {
     try {
@@ -197,6 +198,7 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
                   })
                 : '',
               type: n.type || 'info',
+              link: n.link || null,
               read: Boolean(n.isRead),
             })),
           );
@@ -221,11 +223,13 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
       void loadNotifications();
     };
 
+    refreshNotificationsRef.current = loadNotifications;
     window.addEventListener('online', handleOnline);
     void loadNotifications();
 
     return () => {
       active = false;
+      refreshNotificationsRef.current = () => {};
       window.removeEventListener('online', handleOnline);
       if (timer !== undefined) {
         window.clearTimeout(timer);
@@ -328,7 +332,15 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
                 setNotifications((prev) =>
                   prev.map((n) => (n.id === item.id ? { ...n, read: true } : n))
                 );
-                if (item.type === 'LEAVE_REQUEST') {
+                apiClient.patch(`/notifications/${item.id}/read`).catch(() => {});
+                if (item.link) {
+                  navigate(item.link);
+                } else if (
+                  item.type === 'EXPENSE_CLAIM_SUBMITTED' ||
+                  item.type === 'EXPENSE_CLAIM_APPROVED'
+                ) {
+                  navigate('/app/finance/expenses');
+                } else if (item.type === 'LEAVE_REQUEST') {
                   navigate('/app/hr/leaves');
                 } else if (
                   item.type === 'LEAVE_APPROVED' ||
@@ -724,6 +736,9 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
           popupRender={() => notificationMenuContent}
           trigger={['click']}
           placement="bottomRight"
+          onOpenChange={(open) => {
+            if (open) void refreshNotificationsRef.current();
+          }}
         >
           <div style={{ display: 'inline-block' }}>
             <Badge

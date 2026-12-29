@@ -56,7 +56,7 @@ import {
   LucideIcon,
 } from 'lucide-react';
 
-import { roleService } from '../services/roleService';
+import type { RoleModulePermission } from '../context/AuthContext';
 
 export interface NavItemConfig {
   key: string;
@@ -260,11 +260,46 @@ export function isEmployeeLevel(role?: string | null): boolean {
   return roleNorm === 'employee' || roleNorm === 'team lead';
 }
 
-export function getFilteredNavigation(userRole?: string, userPermissions?: string[]): NavSectionConfig[] {
+function getCompanyProfileOnlySettingsSection(): NavSectionConfig | null {
+  const settingsSec = SIDEBAR_NAVIGATION_CONFIG.find((s) => s.key === 'settings');
+  if (!settingsSec || !settingsSec.children) return null;
+  const orgGroup = settingsSec.children.find((c) => c.key === 'set-org');
+  const companyItem = orgGroup?.children?.find((c) => c.key === 'set-company');
+  if (!orgGroup || !companyItem) return null;
+  return {
+    ...settingsSec,
+    children: [{ ...orgGroup, children: [companyItem] }],
+  };
+}
+
+function appendCompanySettingsIfPermitted(
+  sections: NavSectionConfig[],
+  userRole?: string,
+  rolePermissions?: RoleModulePermission[],
+): NavSectionConfig[] {
+  if (isSuperAdminRole(userRole)) return sections;
+  const hasSettingsView = Boolean(
+    rolePermissions?.some((p) => p.moduleKey === 'settings' && p.view),
+  );
+  if (!hasSettingsView) return sections;
+  if (sections.some((s) => s.key === 'settings')) return sections;
+  const companySettings = getCompanyProfileOnlySettingsSection();
+  return companySettings ? [...sections, companySettings] : sections;
+}
+
+export function getFilteredNavigation(
+  userRole?: string,
+  userPermissions?: string[],
+  rolePermissions?: RoleModulePermission[],
+): NavSectionConfig[] {
   const roleNorm = (userRole || '').trim().toLowerCase().replace(/_/g, ' ');
 
   if (isEmployeeLevel(userRole)) {
-    return EMPLOYEE_SIDEBAR_NAVIGATION;
+    return appendCompanySettingsIfPermitted(
+      EMPLOYEE_SIDEBAR_NAVIGATION,
+      userRole,
+      rolePermissions,
+    );
   }
 
   const ROLE_ALLOWED_KEYS: Record<string, string[]> = {
@@ -275,52 +310,58 @@ export function getFilteredNavigation(userRole?: string, userPermissions?: strin
     'project team member': ['hr-tasks', 'project-milestones'],
     'finance manager': ['client-payments', 'hr-payroll', 'hr-expenses', 'set-tax', 'set-payment'],
     'accounts executive': ['client-payments'],
-    'client relationship manager': ['client-dashboard', 'clients-master', 'client-projects', 'project-tracking', 'client-payments'],
+    'client relationship manager': ['client-dashboard', 'clients-master', 'client-followups', 'client-projects', 'project-tracking', 'client-payments'],
     'employee': ['hr-attendance', 'hr-leaves', 'hr-tasks'],
   };
 
   if (roleNorm === 'hr manager' || roleNorm === 'hr') {
     const hrAllowed = new Set(ROLE_ALLOWED_KEYS[roleNorm]);
-    return SIDEBAR_NAVIGATION_CONFIG.map((sec) => {
+    const hrSections = SIDEBAR_NAVIGATION_CONFIG.map((sec) => {
       if (sec.key !== 'hr-management' || !sec.children) return null;
       const children = sec.children.filter((c) => hrAllowed.has(c.key));
       return children.length > 0 ? { ...sec, children } : null;
     }).filter((s): s is NonNullable<typeof s> => s !== null);
+    return appendCompanySettingsIfPermitted(hrSections, userRole, rolePermissions);
   }
 
   if (roleNorm === 'finance') {
-    return SIDEBAR_NAVIGATION_CONFIG.filter((sec) => sec.key === 'finance');
+    const finSections = SIDEBAR_NAVIGATION_CONFIG.filter(
+      (sec) => sec.key === 'finance' || sec.key === 'asset-management',
+    );
+    return appendCompanySettingsIfPermitted(finSections, userRole, rolePermissions);
   }
 
   if (roleNorm === 'project manager') {
-    return SIDEBAR_NAVIGATION_CONFIG.filter(
-      (sec) => sec.key === 'client-management' || sec.key === 'project-operations',
+    const hasPerfView = Boolean(
+      rolePermissions?.some((p) => p.moduleKey === 'performance' && p.view),
     );
-  }
+    const hasReportsView = Boolean(
+      rolePermissions?.some((p) => p.moduleKey === 'reports' && p.view),
+    );
+    const hrSec = SIDEBAR_NAVIGATION_CONFIG.find((s) => s.key === 'hr-management');
+    const perfItem = hrSec?.children?.find((c) => c.key === 'hr-performance');
+    const reportsSec = SIDEBAR_NAVIGATION_CONFIG.find((s) => s.key === 'reports-analytics');
 
-  const dynamicKeys = roleService.getAllowedSidebarKeysForRole(userRole);
-  if (dynamicKeys) {
-    const allowed = new Set(dynamicKeys);
-    return SIDEBAR_NAVIGATION_CONFIG.map((sec) => {
-      if (!sec.children) {
-        return allowed.has(sec.key) ? sec : null;
+    const pmSections = SIDEBAR_NAVIGATION_CONFIG.filter(
+      (sec) => sec.key === 'client-management' || sec.key === 'project-operations',
+    ).map((sec) => {
+      if (sec.key === 'project-operations' && hasPerfView && perfItem) {
+        return {
+          ...sec,
+          children: [...(sec.children || []), perfItem],
+        };
       }
-      const filteredChildren = sec.children
-        .map((child) => {
-          if (child.children) {
-            const nested = child.children.filter((n) => allowed.has(n.key));
-            return nested.length > 0 ? { ...child, children: nested } : null;
-          }
-          return allowed.has(child.key) ? child : null;
-        })
-        .filter(Boolean) as NavItemConfig[];
-      return filteredChildren.length > 0 ? { ...sec, children: filteredChildren } : null;
-    }).filter(Boolean) as NavSectionConfig[];
+      return sec;
+    });
+    if (hasReportsView && reportsSec) {
+      pmSections.push(reportsSec);
+    }
+    return appendCompanySettingsIfPermitted(pmSections, userRole, rolePermissions);
   }
 
   if (roleNorm && ROLE_ALLOWED_KEYS[roleNorm]) {
     const allowed = new Set(ROLE_ALLOWED_KEYS[roleNorm]);
-    return SIDEBAR_NAVIGATION_CONFIG.map((sec) => {
+    const roleSections = SIDEBAR_NAVIGATION_CONFIG.map((sec) => {
       const filteredChildren = (sec.children || [])
         .map((child) => {
           if (child.children) {
@@ -332,6 +373,7 @@ export function getFilteredNavigation(userRole?: string, userPermissions?: strin
         .filter(Boolean) as NavItemConfig[];
       return filteredChildren.length > 0 ? { ...sec, children: filteredChildren } : null;
     }).filter(Boolean) as NavSectionConfig[];
+    return appendCompanySettingsIfPermitted(roleSections, userRole, rolePermissions);
   }
 
   // Read business type from storage or selected company
@@ -413,7 +455,7 @@ export function getFilteredNavigation(userRole?: string, userPermissions?: strin
   };
 
   // Super Admins or Admins have access to permitted modules
-  if (!userRole || userRole === 'SUPER_ADMIN' || userRole === 'Admin') {
+  if (!userRole || isSuperAdminRole(userRole) || userRole === 'Admin') {
     return applyBusinessAndGstFilters(SIDEBAR_NAVIGATION_CONFIG);
   }
 
@@ -457,16 +499,64 @@ const ROUTE_IN_PAGE_TABS: Record<string, Array<{ key: string; label: string }>> 
   ],
 };
 
+export function isSuperAdminRole(role?: string | null): boolean {
+  return (
+    String(role || '')
+      .trim()
+      .toUpperCase()
+      .replace(/\s+/g, '_') === 'SUPER_ADMIN'
+  );
+}
+
+function stripUsersForNonSuperAdmin(
+  sections: NavSectionConfig[],
+  userRole?: string,
+): NavSectionConfig[] {
+  if (isSuperAdminRole(userRole)) {
+    return sections;
+  }
+
+  const NON_SUPER_ADMIN_RESTRICTED_SETTINGS = new Set([
+    'set-users',
+    'set-roles',
+    'set-tax',
+    'set-payment',
+    'set-notifications',
+    'set-audit',
+    'set-branches',
+  ]);
+
+  const filterItems = (items: NavItemConfig[]): NavItemConfig[] =>
+    items
+      .filter((item) => !NON_SUPER_ADMIN_RESTRICTED_SETTINGS.has(item.key))
+      .map((item) =>
+        item.children
+          ? { ...item, children: filterItems(item.children) }
+          : item,
+      )
+      .filter((item) => !item.children || item.children.length > 0);
+
+  return sections
+    .map((sec) =>
+      sec.children ? { ...sec, children: filterItems(sec.children) } : sec,
+    )
+    .filter((sec) => !sec.children || sec.children.length > 0);
+}
+
 export function getAuthorizedNavigation(
   userRole?: string,
   allowedModules?: string[],
+  rolePermissions?: RoleModulePermission[],
 ): NavSectionConfig[] {
-  const groups = getFilteredNavigation(userRole);
-  const roleUpper = String(userRole || '').toUpperCase();
+  const groups = stripUsersForNonSuperAdmin(
+    getFilteredNavigation(userRole, undefined, rolePermissions),
+    userRole,
+  );
+  const roleUpper = String(userRole || '').trim().toUpperCase().replace(/\s+/g, '_');
   if (
     !allowedModules ||
     allowedModules.length === 0 ||
-    roleUpper === 'SUPER_ADMIN' ||
+    isSuperAdminRole(userRole) ||
     roleUpper === 'ADMIN' ||
     roleUpper === 'HR_MANAGER' ||
     roleUpper === 'HR'
@@ -480,9 +570,10 @@ export function getAuthorizedNavigation(
     inventory: ['inventory', 'stock'],
     purchases: ['purchase', 'suppliers'],
     finance: ['finance', 'sales-finance', 'payments'],
-    hr: ['hr', 'employees', 'attendance', 'leave', 'payroll'],
+    hr: ['hr', 'employees', 'attendance', 'leave', 'payroll', 'performance'],
     customers: ['customers'],
     reports: ['reports'],
+    settings: ['settings'],
   };
 
   const isItemAllowed = (item: { route?: string; path?: string }): boolean => {
@@ -495,7 +586,12 @@ export function getAuthorizedNavigation(
     return required.some((m) => allowedModules.includes(m));
   };
 
-  return groups
+  const groupsWithSettings =
+    allowedModules.includes('settings') && !groups.some((g) => g.key === 'settings')
+      ? [...groups, ...SIDEBAR_NAVIGATION_CONFIG.filter((sec) => sec.key === 'settings')]
+      : groups;
+
+  return groupsWithSettings
     .map((g) => {
       if (!g.children) return g;
       const filteredChildren = g.children.filter(isItemAllowed);
@@ -507,8 +603,9 @@ export function getAuthorizedNavigation(
 export function getAuthorizedSearchItems(
   userRole?: string,
   allowedModules?: string[],
+  rolePermissions?: RoleModulePermission[],
 ): SearchableNavItem[] {
-  const sections = getAuthorizedNavigation(userRole, allowedModules);
+  const sections = getAuthorizedNavigation(userRole, allowedModules, rolePermissions);
   const list: SearchableNavItem[] = [];
 
   const pushRouteWithTabs = (
@@ -531,13 +628,20 @@ export function getAuthorizedSearchItems(
     }
   };
 
+  const walkItems = (items: NavItemConfig[], parentLabel: string) => {
+    items.forEach((item) => {
+      if (item.route) {
+        pushRouteWithTabs(item.key, item.label, item.route, parentLabel);
+      }
+      if (item.children && item.children.length > 0) {
+        walkItems(item.children, `${parentLabel} > ${item.label}`);
+      }
+    });
+  };
+
   sections.forEach((sec) => {
     if (sec.children && sec.children.length > 0) {
-      sec.children.forEach((child) => {
-        if (child.route) {
-          pushRouteWithTabs(child.key, child.label, child.route, sec.label);
-        }
-      });
+      walkItems(sec.children, sec.label);
     } else if (sec.route) {
       pushRouteWithTabs(sec.key, sec.label, sec.route, sec.label);
     }
@@ -550,8 +654,9 @@ export function canAccessRoute(
   routePath: string,
   userRole?: string,
   allowedModules?: string[],
+  rolePermissions?: RoleModulePermission[],
 ): boolean {
-  const items = getAuthorizedSearchItems(userRole, allowedModules);
+  const items = getAuthorizedSearchItems(userRole, allowedModules, rolePermissions);
   const normalizedTarget = routePath.split('?')[0];
   return items.some((item) => item.path.split('?')[0] === normalizedTarget);
 }

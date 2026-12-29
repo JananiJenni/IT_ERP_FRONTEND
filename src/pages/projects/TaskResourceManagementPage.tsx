@@ -349,11 +349,19 @@ const ItTaskManagementSection: React.FC<{
         remarks: values.remarks || undefined,
       };
       if (editingTask) {
-        await taskService.update(editingTask.id, payload);
-        message.success('Task updated');
+        const saved = await taskService.update(editingTask.id, payload);
+        if (saved.emailWarning) {
+          message.warning(saved.emailWarning);
+        } else {
+          message.success('Task updated');
+        }
       } else {
-        await taskService.create(payload);
-        message.success('Task created and assigned');
+        const saved = await taskService.create(payload);
+        if (saved.emailWarning) {
+          message.warning(saved.emailWarning);
+        } else {
+          message.success('Task created and assigned');
+        }
       }
       setIsModalOpen(false);
       await onReload?.();
@@ -756,7 +764,11 @@ const ItTaskManagementSection: React.FC<{
             </Col>
           </Row>
 
-          <Form.Item label="Task Description" name="description">
+          <Form.Item
+            label="Task Description"
+            name="description"
+            rules={[{ required: true, message: 'Please enter a task description' }]}
+          >
             <Input.TextArea rows={2} placeholder="Task acceptance criteria and details..." />
           </Form.Item>
 

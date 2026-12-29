@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Alert,
   App,
   Button,
   Card,
@@ -32,6 +33,7 @@ import {
   Trash2,
   UserCheck,
 } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import { safeStorage } from '../../utils/safeStorage';
 import { companyProfileService, type CompanyProfileData } from '../../services/companyProfileService';
 import { roleService, type RoleRecord } from '../../services/roleService';
@@ -128,6 +130,8 @@ const DEFAULT_MATRIX: Record<string, RolePermRow[]> = {
 
 export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ section }) => {
   const { message } = App.useApp();
+  const { isSuperAdmin, hasPermission } = useAuth();
+  const canEditCompanyProfile = isSuperAdmin || hasPermission('settings', 'edit');
   const [companyForm] = Form.useForm();
   const [taxForm] = Form.useForm();
   const [paymentForm] = Form.useForm();
@@ -138,10 +142,12 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
   const [branches, setBranches] = useState<BranchItem[]>(() => safeStorage.getItem('tech_erp_branches_v1', SEED_BRANCHES));
   const [users, setUsers] = useState<BackendUserItem[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
+  const [userSearch, setUserSearch] = useState('');
+  const [userRoleFilter, setUserRoleFilter] = useState<string>('ALL');
+  const [userStatusFilter, setUserStatusFilter] = useState<string>('ALL');
   const [userSaving, setUserSaving] = useState(false);
   const [editingUser, setEditingUser] = useState<BackendUserItem | null>(null);
   const [resetPwUser, setResetPwUser] = useState<BackendUserItem | null>(null);
-  const [resetPwForm] = Form.useForm();
   const [availableRoles, setAvailableRoles] = useState<RoleRecord[]>([]);
   const [availableBranches, setAvailableBranches] = useState<BranchOption[]>([]);
   const [matrix, setMatrix] = useState<Record<string, RolePermRow[]>>(() =>
@@ -162,6 +168,7 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
   const [paymentLoading, setPaymentLoading] = useState(false);
   const [paymentSaving, setPaymentSaving] = useState(false);
   const [hasSavedPayment, setHasSavedPayment] = useState(false);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
   const [notifLoading, setNotifLoading] = useState(false);
   const [notifSaving, setNotifSaving] = useState(false);
 
@@ -222,11 +229,12 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
     if (section !== 'payments') return;
     let active = true;
     setPaymentLoading(true);
+    setPaymentError(null);
     paymentSettingsService
       .get()
       .then((data) => {
         if (!active) return;
-        setHasSavedPayment(Boolean(data.id));
+        setHasSavedPayment(Boolean(data.id && data.accountNumber));
         paymentForm.setFieldsValue({
           bankName: data.bankName || '',
           accountName: data.accountName || '',
@@ -236,9 +244,15 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
           paymentTermsDays: data.paymentTermsDays ?? 30,
         });
       })
-      .catch((err: unknown) => {
+      .catch((err: any) => {
         if (!active) return;
-        message.error((err as { message?: string })?.message || 'Failed to load payment settings');
+        const msg =
+          err?.response?.data?.message ||
+          err?.message ||
+          'Failed to load payment settings';
+        const text = Array.isArray(msg) ? msg.join(', ') : String(msg);
+        setPaymentError(text);
+        message.error(text);
       })
       .finally(() => {
         if (active) setPaymentLoading(false);
@@ -246,7 +260,7 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
     return () => {
       active = false;
     };
-  }, [section, paymentForm]);
+  }, [section, paymentForm, message]);
 
   useEffect(() => {
     if (section !== 'tax') return;
@@ -280,16 +294,32 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
     if (section !== 'users') return;
     let active = true;
     setUsersLoading(true);
-    Promise.all([userService.list(), roleService.listRoles(), userService.listBranches()])
-      .then(([userList, roleRes, branchList]) => {
+    const extractError = (reason: unknown, fallback: string): string => {
+      const err = reason as { response?: { data?: { message?: string | string[] } }; message?: string };
+      const apiMsg = err?.response?.data?.message;
+      if (Array.isArray(apiMsg)) return apiMsg.join(', ');
+      if (typeof apiMsg === 'string' && apiMsg.trim()) return apiMsg;
+      return err?.message || fallback;
+    };
+
+    Promise.allSettled([userService.list(), roleService.listRoles(), userService.listBranches()])
+      .then(([usersRes, rolesRes, branchesRes]) => {
         if (!active) return;
-        setUsers(userList);
-        setAvailableRoles(roleRes.roles.filter((r) => r.status === 'Active'));
-        setAvailableBranches(branchList);
-      })
-      .catch((err: unknown) => {
-        if (!active) return;
-        message.error((err as { message?: string })?.message || 'Failed to load users');
+        if (usersRes.status === 'fulfilled') {
+          setUsers(usersRes.value);
+        } else {
+          message.error(extractError(usersRes.reason, 'Failed to load users'));
+        }
+        if (rolesRes.status === 'fulfilled') {
+          setAvailableRoles(rolesRes.value.roles.filter((r) => r.status === 'Active'));
+        } else {
+          message.error(extractError(rolesRes.reason, 'Failed to load roles'));
+        }
+        if (branchesRes.status === 'fulfilled') {
+          setAvailableBranches(branchesRes.value);
+        } else {
+          message.error(extractError(branchesRes.reason, 'Failed to load branches'));
+        }
       })
       .finally(() => {
         if (active) setUsersLoading(false);
@@ -297,7 +327,32 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
     return () => {
       active = false;
     };
-  }, [section]);
+  }, [section, message]);
+
+  const userRoleOptions = useMemo(() => {
+    const names = new Set<string>();
+    availableRoles.forEach((r) => {
+      if (r.name) names.add(r.name);
+    });
+    users.forEach((u) => {
+      if (u.role) names.add(u.role);
+    });
+    return Array.from(names).map((name) => ({ value: name, label: name }));
+  }, [availableRoles, users]);
+
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    return users.filter((u) => {
+      if (userRoleFilter !== 'ALL' && u.role !== userRoleFilter) return false;
+      if (userStatusFilter !== 'ALL' && u.status !== userStatusFilter) return false;
+      if (!q) return true;
+      return (
+        (u.name || '').toLowerCase().includes(q) ||
+        (u.email || '').toLowerCase().includes(q) ||
+        (u.loginId || '').toLowerCase().includes(q)
+      );
+    });
+  }, [users, userSearch, userRoleFilter, userStatusFilter]);
 
   useEffect(() => {
     if (section !== 'company') return;
@@ -454,16 +509,16 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
   };
 
   const handleResetPassword = async () => {
-    if (!resetPwUser) return;
-    const vals = await resetPwForm.validateFields();
+    if (!resetPwUser || userSaving) return;
     setUserSaving(true);
     try {
-      await userService.resetPassword(resetPwUser.id, vals.newPassword);
-      message.success(`Password reset for "${resetPwUser.name}"`);
+      const res = await userService.resetPassword(resetPwUser.id);
+      message.success(res?.message || `Password reset link sent to "${resetPwUser.email}"`);
       setResetPwUser(null);
-      resetPwForm.resetFields();
     } catch (err: unknown) {
-      message.error((err as { message?: string })?.message || 'Failed to reset password');
+      const apiMsg = (err as { response?: { data?: { message?: string | string[] } }; message?: string })?.response?.data?.message;
+      const errText = Array.isArray(apiMsg) ? apiMsg.join(', ') : apiMsg || (err as { message?: string })?.message;
+      message.error(errText || 'Failed to send password reset email');
     } finally {
       setUserSaving(false);
     }
@@ -557,7 +612,6 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
             size="small"
             onClick={() => {
               setResetPwUser(rec);
-              resetPwForm.resetFields();
             }}
           >
             Reset Password
@@ -604,6 +658,7 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
             <Form
               form={companyForm}
               layout="vertical"
+              disabled={!canEditCompanyProfile}
               onFinish={async (vals: CompanyProfileData) => {
                 setCompanySaving(true);
                 try {
@@ -679,9 +734,11 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
                   <Form.Item name="pincode" label="Pincode"><Input /></Form.Item>
                 </Col>
               </Row>
-              <Button type="primary" htmlType="submit" loading={companySaving} icon={<Save size={15} />}>
-                Save Company Profile
-              </Button>
+              {canEditCompanyProfile && (
+                <Button type="primary" htmlType="submit" loading={companySaving} icon={<Save size={15} />}>
+                  Save Company Profile
+                </Button>
+              )}
             </Form>
           </Spin>
         </Card>
@@ -695,7 +752,33 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
 
       {section === 'users' && (
         <Card variant='borderless' className="reports-panel-card" title="ERP User Accounts">
-          <Table rowKey="id" loading={usersLoading} columns={userCols} dataSource={users} pagination={{ pageSize: 8 }} />
+          <Space wrap style={{ marginBottom: 16 }}>
+            <Input
+              allowClear
+              prefix={<Search size={14} />}
+              placeholder="Search by name, email, or login ID"
+              value={userSearch}
+              onChange={(e) => setUserSearch(e.target.value)}
+              style={{ width: 280 }}
+            />
+            <Select
+              value={userRoleFilter}
+              onChange={setUserRoleFilter}
+              style={{ width: 180 }}
+              options={[{ value: 'ALL', label: 'All Roles' }, ...userRoleOptions]}
+            />
+            <Select
+              value={userStatusFilter}
+              onChange={setUserStatusFilter}
+              style={{ width: 150 }}
+              options={[
+                { value: 'ALL', label: 'All Statuses' },
+                { value: 'Active', label: 'Active' },
+                { value: 'Suspended', label: 'Suspended' },
+              ]}
+            />
+          </Space>
+          <Table rowKey="id" loading={usersLoading} columns={userCols} dataSource={filteredUsers} pagination={{ pageSize: 8 }} />
         </Card>
       )}
 
@@ -776,12 +859,21 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
 
       {section === 'payments' && (
         <Card variant='borderless' className="reports-panel-card" title="Corporate Bank & Payment Settings">
+          {paymentError && (
+            <Alert
+              type="error"
+              showIcon
+              title={paymentError}
+              style={{ marginBottom: 16 }}
+            />
+          )}
           <Spin spinning={paymentLoading}>
             <Form
               form={paymentForm}
               layout="vertical"
               onFinish={async (vals: PaymentSettingsData) => {
                 setPaymentSaving(true);
+                setPaymentError(null);
                 try {
                   const saved = await paymentSettingsService.upsert({
                     bankName: vals.bankName,
@@ -791,11 +883,17 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
                     upiId: vals.upiId || '',
                     paymentTermsDays: Number(vals.paymentTermsDays ?? 30),
                   });
-                  setHasSavedPayment(true);
+                  setHasSavedPayment(Boolean(saved.id && saved.accountNumber));
                   paymentForm.setFieldsValue(saved);
                   message.success('Payment settings saved');
-                } catch (err: unknown) {
-                  message.error((err as { message?: string })?.message || 'Failed to save payment settings');
+                } catch (err: any) {
+                  const msg =
+                    err?.response?.data?.message ||
+                    err?.message ||
+                    'Failed to save payment settings';
+                  const text = Array.isArray(msg) ? msg.join(', ') : String(msg);
+                  setPaymentError(text);
+                  message.error(text);
                 } finally {
                   setPaymentSaving(false);
                 }
@@ -919,7 +1017,7 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
         </Card>
       )}
 
-      <Modal open={branchModalOpen} title="Add Branch" onCancel={() => setBranchModalOpen(false)} onOk={handleAddBranch} destroyOnHidden>
+      <Modal open={branchModalOpen} title="Add Branch" onCancel={() => setBranchModalOpen(false)} onOk={handleAddBranch} forceRender>
         <Form form={branchForm} layout="vertical" initialValues={{ status: 'Active', employees: 10 }}>
           <Form.Item name="code" label="Branch Code" rules={[{ required: true }]}><Input placeholder="e.g. MUM-HUB" /></Form.Item>
           <Form.Item name="name" label="Branch Name" rules={[{ required: true }]}><Input /></Form.Item>
@@ -945,7 +1043,7 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
           userForm.resetFields();
         }}
         onOk={handleAddUser}
-        destroyOnHidden
+        forceRender
       >
         <Form form={userForm} layout="vertical" initialValues={{ status: 'Active' }}>
           <Form.Item name="name" label="Full Name" rules={[{ required: true }]}>
@@ -993,27 +1091,27 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
 
       <Modal
         open={Boolean(resetPwUser)}
-        title={resetPwUser ? `Reset Password: ${resetPwUser.name}` : 'Reset Password'}
+        title={resetPwUser ? `Send Password Reset Link: ${resetPwUser.name}` : 'Send Password Reset Link'}
         confirmLoading={userSaving}
+        okText="Send Reset Link"
+        okButtonProps={{ disabled: userSaving }}
+        cancelButtonProps={{ disabled: userSaving }}
         onCancel={() => {
-          setResetPwUser(null);
-          resetPwForm.resetFields();
+          if (!userSaving) setResetPwUser(null);
         }}
         onOk={handleResetPassword}
         destroyOnHidden
       >
-        <Form form={resetPwForm} layout="vertical">
-          <Form.Item
-            name="newPassword"
-            label="New Password"
-            rules={[
-              { required: true, message: 'New password is required' },
-              { min: 8, message: 'Password must be at least 8 characters' },
-            ]}
-          >
-            <Input.Password />
-          </Form.Item>
-        </Form>
+        {resetPwUser && (
+          <Space orientation="vertical" size="small" style={{ width: '100%' }}>
+            <Text>
+              Send a password reset link to <strong>{resetPwUser.email}</strong>?
+            </Text>
+            <Text type="secondary">
+              The link expires in 30 minutes, works only once, and cancels any previous reset link.
+            </Text>
+          </Space>
+        )}
       </Modal>
     </div>
   );

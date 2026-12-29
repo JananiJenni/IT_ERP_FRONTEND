@@ -52,6 +52,12 @@ export const projectService = {
     };
   },
 
+  getManagers: async (): Promise<Array<{ id: string; name: string }>> => {
+    const res = await apiClient.get('/projects/managers');
+    const raw = res.data?.data ?? res.data;
+    return Array.isArray(raw) ? raw : [];
+  },
+
   getById: async (id: string): Promise<BackendProject> => {
     const res = await apiClient.get(`/projects/${id}`);
     return res.data?.data ?? res.data;

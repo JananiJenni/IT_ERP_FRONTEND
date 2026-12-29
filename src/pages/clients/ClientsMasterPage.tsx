@@ -4,7 +4,7 @@ import {
   type ClientRequirementRecord,
 } from '../../services/clientRequirementService';
 import dayjs from 'dayjs';
-import { Alert, Card, Table, Button, Input, Select, Tag, Modal, Form, Space, Typography, Drawer, Tabs, Row, Col, Popconfirm, message, Radio, Divider, Dropdown } from 'antd';
+import { Alert, App as AntdApp, Card, Table, Button, Input, Select, Tag, Modal, Form, Space, Typography, Drawer, Tabs, Row, Col, Popconfirm, Radio, Divider, Dropdown } from 'antd';
 import { Plus, Search, Eye, Edit, Trash2, Users, Phone, Mail, MoreVertical } from 'lucide-react';
 import { clientStore, THEME, type ClientItem, type RequirementItem } from './clientStore';
 import { clientService, type BackendClient } from '../../services/clientService';
@@ -15,6 +15,7 @@ import { ClientLifecycleHubPage } from './ClientLifecycleHubPage';
 const { Title, Text } = Typography;
 
 export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' }> = ({ defaultTab = 'clients' }) => {
+  const { message } = AntdApp.useApp();
   const [activeTab, setActiveTab] = useState<'clients' | 'enquiries'>(defaultTab);
   useEffect(() => {
     setActiveTab(defaultTab);
@@ -171,7 +172,10 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
       : '',
     clientStatus: (c.status as ClientItem['clientStatus']) || 'Active',
     createdAt: new Date().toISOString(),
-  });
+    totalProjects: Number((c as any).totalProjects ?? 0),
+    businessValue: Number((c as any).businessValue ?? 0),
+    outstanding: Number((c as any).outstanding ?? 0),
+  } as ClientItem);
 
   const loadClients = async () => {
     setLoading(true);
@@ -249,16 +253,14 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
 
   const enrichedClients = useMemo(() => {
     return clients.map((c) => {
-      const cProjects = projects.filter((p) => p.clientId === c.clientId);
-      const totalValue = cProjects.reduce((s, p) => s + p.projectValue, 0);
-      const totalPaid = payments
-        .filter((pay) => pay.clientId === c.clientId)
-        .reduce((s, pay) => s + pay.amountReceived, 0);
+      const totalProjects = Number((c as any).totalProjects ?? 0);
+      const totalValue = Number((c as any).businessValue ?? 0);
+      const outstanding = Number((c as any).outstanding ?? 0);
       return {
         ...c,
-        totalProjects: cProjects.length,
+        totalProjects,
         totalValue,
-        outstanding: Math.max(0, totalValue - totalPaid),
+        outstanding,
       };
     });
   }, [clients, projects, payments]);
@@ -284,6 +286,9 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
       enquirySource: 'Direct',
     });
     setModalOpen(true);
+    setTimeout(() => {
+      void form.validateFields().catch(() => {});
+    }, 0);
   };
 
   const openEditModal = (record: ClientItem) => {
@@ -300,6 +305,9 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
       enquiryRequirements: latestEnq?.requirements || '',
     });
     setModalOpen(true);
+    setTimeout(() => {
+      void form.validateFields().catch(() => {});
+    }, 0);
     void enquiryService.getAll({ limit: 100 }).then((res) => {
       const items = res.items || [];
       setAllEnquiries(items);
@@ -331,18 +339,18 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
           (e) => e.id === values.relationshipManager || e.name === values.relationshipManager,
         );
         const payload = {
-          name: values.clientName,
-          contactPerson: values.contactPerson,
-          email: values.email || undefined,
-          phone: values.mobileNumber,
-          gstNumber: values.gstNumber,
-          panNumber: values.panNumber,
+          name: values.clientName?.trim(),
+          contactPerson: values.contactPerson?.trim(),
+          email: values.email?.trim(),
+          phone: values.mobileNumber?.trim(),
+          gstNumber: values.gstNumber?.trim().toUpperCase() || undefined,
+          panNumber: values.panNumber?.trim().toUpperCase() || undefined,
           category: values.category,
-          address: values.billingAddress,
-          city: values.city,
-          state: values.state,
-          country: values.country || 'India',
-          pincode: values.pincode,
+          address: values.billingAddress?.trim(),
+          city: values.city?.trim(),
+          state: values.state?.trim(),
+          country: values.country?.trim() || 'India',
+          pincode: values.pincode?.trim(),
           relationshipManagerId: matchedEmp?.id,
           status: values.clientStatus || 'Active',
         };
@@ -415,18 +423,18 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
           (e) => e.id === values.relationshipManager || e.name === values.relationshipManager,
         );
         const created = await clientService.create({
-          name: values.clientName,
-          contactPerson: values.contactPerson,
-          email: values.email || undefined,
-          phone: values.mobileNumber,
-          gstNumber: values.gstNumber,
-          panNumber: values.panNumber,
+          name: values.clientName?.trim(),
+          contactPerson: values.contactPerson?.trim(),
+          email: values.email?.trim(),
+          phone: values.mobileNumber?.trim(),
+          gstNumber: values.gstNumber?.trim().toUpperCase() || undefined,
+          panNumber: values.panNumber?.trim().toUpperCase() || undefined,
           category: values.category,
-          address: values.billingAddress,
-          city: values.city,
-          state: values.state,
-          country: values.country || 'India',
-          pincode: values.pincode,
+          address: values.billingAddress?.trim(),
+          city: values.city?.trim(),
+          state: values.state?.trim(),
+          country: values.country?.trim() || 'India',
+          pincode: values.pincode?.trim(),
           relationshipManagerId: matchedEmp?.id,
           status: values.clientStatus || 'Active',
         });
@@ -670,57 +678,177 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
           {!pendingCreatedClient ? (
             <Row gutter={12}>
             <Col span={8}>
-              <Form.Item name="clientId" label="Client ID" rules={[{ required: true }]}>
+              <Form.Item name="clientId" label="Client ID" rules={[{ required: true, message: 'Client ID is required' }]}>
                 <Input disabled />
               </Form.Item>
             </Col>
             <Col span={16}>
-              <Form.Item name="clientName" label="Client / Company Name" rules={[{ required: true }]}>
+              <Form.Item
+                name="clientName"
+                label="Client / Company Name"
+                rules={[{ required: true, whitespace: true, message: 'Company Name is required' }]}
+              >
                 <Input />
               </Form.Item>
             </Col>
             <Col span={8}>
-              <Form.Item name="contactPerson" label="Contact Person" rules={[{ required: true }]}>
+              <Form.Item
+                name="contactPerson"
+                label="Contact Person"
+                rules={[{ required: true, whitespace: true, message: 'Contact Person is required' }]}
+              >
                 <Input />
               </Form.Item>
             </Col>
             <Col span={8}>
-              <Form.Item name="mobileNumber" label="Mobile Number" rules={[{ required: true }]}>
+              <Form.Item
+                name="mobileNumber"
+                label="Mobile Number"
+                rules={[
+                  { required: true, whitespace: true, message: 'Mobile Number is required' },
+                  {
+                    validator: (_, val) => {
+                      const trimmed = typeof val === 'string' ? val.trim() : '';
+                      if (!trimmed || /^\d{10}$/.test(trimmed)) return Promise.resolve();
+                      return Promise.reject(new Error('Mobile number must be 10 digits'));
+                    },
+                  },
+                ]}
+              >
+                <Input maxLength={15} />
+              </Form.Item>
+            </Col>
+            <Col span={8}>
+              <Form.Item
+                name="email"
+                label="Email Address"
+                rules={[
+                  { required: true, whitespace: true, message: 'Email Address is required' },
+                  {
+                    validator: (_, val) => {
+                      const trimmed = typeof val === 'string' ? val.trim() : '';
+                      if (!trimmed || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return Promise.resolve();
+                      return Promise.reject(new Error('Please enter a valid Email address'));
+                    },
+                  },
+                ]}
+              >
                 <Input />
               </Form.Item>
             </Col>
             <Col span={8}>
-              <Form.Item name="email" label="Email Address" rules={[{ required: true, type: 'email' }]}>
-                <Input />
+              <Form.Item
+                name="gstNumber"
+                label="GST Number"
+                rules={[
+                  {
+                    validator: (_, val) => {
+                      const trimmed = typeof val === 'string' ? val.trim().toUpperCase() : '';
+                      if (!trimmed || /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(trimmed)) {
+                        return Promise.resolve();
+                      }
+                      return Promise.reject(new Error('Invalid GST format (e.g. 22AAAAA0000A1Z5)'));
+                    },
+                  },
+                ]}
+              >
+                <Input maxLength={15} />
               </Form.Item>
             </Col>
             <Col span={8}>
-              <Form.Item name="gstNumber" label="GST Number">
-                <Input />
+              <Form.Item
+                name="panNumber"
+                label="PAN Number"
+                rules={[
+                  {
+                    validator: (_, val) => {
+                      const trimmed = typeof val === 'string' ? val.trim().toUpperCase() : '';
+                      if (!trimmed || /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(trimmed)) {
+                        return Promise.resolve();
+                      }
+                      return Promise.reject(new Error('Invalid PAN format (e.g. ABCDE1234F)'));
+                    },
+                  },
+                ]}
+              >
+                <Input maxLength={10} />
               </Form.Item>
             </Col>
             <Col span={8}>
-              <Form.Item name="panNumber" label="PAN Number">
-                <Input />
-              </Form.Item>
-            </Col>
-            <Col span={8}>
-              <Form.Item name="category" label="Client Category">
+              <Form.Item
+                name="category"
+                label="Client Category"
+                rules={[{ required: true, message: 'Client Category is required' }]}
+              >
                 <Select options={[{ value: 'Enterprise', label: 'Enterprise' }, { value: 'Mid-Market', label: 'Mid-Market' }, { value: 'Startup', label: 'Startup' }]} />
               </Form.Item>
             </Col>
             <Col span={24}>
-              <Form.Item name="billingAddress" label="Billing Address" rules={[{ required: true }]}>
+              <Form.Item
+                name="billingAddress"
+                label="Billing Address"
+                rules={[{ required: true, whitespace: true, message: 'Billing Address is required' }]}
+              >
                 <Input.TextArea rows={2} />
               </Form.Item>
             </Col>
-            <Col span={6}><Form.Item name="city" label="City"><Input /></Form.Item></Col>
-            <Col span={6}><Form.Item name="state" label="State"><Input /></Form.Item></Col>
-            <Col span={6}><Form.Item name="country" label="Country"><Input /></Form.Item></Col>
-            <Col span={6}><Form.Item name="pincode" label="Pincode"><Input /></Form.Item></Col>
+            <Col span={6}>
+              <Form.Item
+                name="city"
+                label="City"
+                rules={[{ required: true, whitespace: true, message: 'City is required' }]}
+              >
+                <Input />
+              </Form.Item>
+            </Col>
+            <Col span={6}>
+              <Form.Item
+                name="state"
+                label="State"
+                rules={[{ required: true, whitespace: true, message: 'State is required' }]}
+              >
+                <Input />
+              </Form.Item>
+            </Col>
+            <Col span={6}>
+              <Form.Item
+                name="country"
+                label="Country"
+                rules={[{ required: true, whitespace: true, message: 'Country is required' }]}
+              >
+                <Input />
+              </Form.Item>
+            </Col>
+            <Col span={6}>
+              <Form.Item
+                name="pincode"
+                label="Pincode"
+                dependencies={['country']}
+                rules={[
+                  { required: true, whitespace: true, message: 'Pincode is required' },
+                  ({ getFieldValue }) => ({
+                    validator(_, val) {
+                      const trimmed = typeof val === 'string' ? val.trim() : '';
+                      const countryVal = String(getFieldValue('country') || 'India').trim().toLowerCase();
+                      if (!trimmed) return Promise.resolve();
+                      if (countryVal === 'india' && !/^\d{6}$/.test(trimmed)) {
+                        return Promise.reject(new Error('Pincode must be 6 digits for India'));
+                      }
+                      return Promise.resolve();
+                    },
+                  }),
+                ]}
+              >
+                <Input />
+              </Form.Item>
+            </Col>
             <Col span={12}><Form.Item name="relationshipManager" label="Relationship Manager"><Input /></Form.Item></Col>
             <Col span={12}>
-              <Form.Item name="clientStatus" label="Client Status">
+              <Form.Item
+                name="clientStatus"
+                label="Client Status"
+                rules={[{ required: true, message: 'Client Status is required' }]}
+              >
                 <Select
                   options={[
                     { value: 'Enquiry', label: 'Enquiry' },
@@ -741,7 +869,7 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
         title={viewingClient ? `Client Profile – ${viewingClient.clientName}` : 'Client Profile'}
         open={!!viewingClient}
         onClose={() => setViewingClient(null)}
-        width={600}
+        size={600}
       >
         {viewingClient && (
           <Tabs
