@@ -412,7 +412,7 @@ export const ClientProjectsPage: React.FC = () => {
         title={viewingProject ? `Project Details – ${viewingProject.projectName}` : 'Project Details'}
         open={!!viewingProject}
         onClose={() => setViewingProject(null)}
-        width={520}
+        size={520}
       >
         {viewingProject && (
           <Space orientation="vertical" style={{ width: '100%' }}>

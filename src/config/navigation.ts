@@ -228,7 +228,6 @@ export const SIDEBAR_NAVIGATION_CONFIG: NavSectionConfig[] = [
       },
       {
         key: 'set-financial', label: 'Financial Configuration', children: [
-          { key: 'set-tax', label: 'Tax Settings (GST)', route: '/app/settings/tax', icon: Receipt, permissionKey: 'settings.tax' },
           { key: 'set-payment', label: 'Payment Settings', route: '/app/settings/payments', icon: CreditCard, permissionKey: 'settings.payments' },
         ]
       },

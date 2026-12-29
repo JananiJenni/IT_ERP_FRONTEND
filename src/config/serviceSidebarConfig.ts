@@ -182,7 +182,6 @@ export const SERVICE_SIDEBAR_MENU_GROUPS: MenuGroupConfig[] = [
       { key: 'set-company-profile', label: 'Company Profile', path: '/app/settings', iconName: 'Briefcase' },
       { key: 'set-user-mgmt', label: 'User Management', path: '/app/settings/users', iconName: 'Users' },
       { key: 'set-roles-perm', label: 'Roles & Permissions', path: '/app/settings/roles', iconName: 'ShieldCheck' },
-      { key: 'set-tax-settings', label: 'Tax Settings', path: '/app/settings/tax', iconName: 'Receipt' },
       { key: 'set-notification-settings', label: 'Notification Settings', path: '/app/settings/notifications', iconName: 'Bell' },
       { key: 'set-integrations', label: 'Integrations', path: '/app/settings/integrations', iconName: 'Plug' },
       { key: 'set-import-export', label: 'Import / Export', path: '/app/settings/import-export', iconName: 'Database' },

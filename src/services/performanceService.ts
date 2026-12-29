@@ -48,6 +48,16 @@ export interface ReviewPerformancePayload {
   reviewCycle?: string;
 }
 
+export interface MyPerformanceReview {
+  reviewCycle: string;
+  status: 'Completed' | 'Pending' | 'In Review';
+  projects?: string[];
+  rating?: number | null;
+  kpiSummary?: string | null;
+  reviewedBy?: string | null;
+  reviewedAt?: string | null;
+}
+
 export const performanceService = {
   async getAll(reviewCycle?: string): Promise<PerformanceListResponse> {
     const res = await apiClient.get<PerformanceListResponse>('/performance', {
@@ -58,6 +68,11 @@ export const performanceService = {
 
   async review(employeeId: string, payload: ReviewPerformancePayload) {
     const res = await apiClient.put(`/performance/${employeeId}/review`, payload);
+    return res.data;
+  },
+
+  async getMyReview(): Promise<MyPerformanceReview> {
+    const res = await apiClient.get<MyPerformanceReview>('/performance/me');
     return res.data;
   },
 };

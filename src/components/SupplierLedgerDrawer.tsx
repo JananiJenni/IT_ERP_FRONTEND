@@ -230,7 +230,7 @@ export const SupplierLedgerDrawer: React.FC<SupplierLedgerDrawerProps> = ({
     <Drawer
       open={open}
       onClose={onClose}
-      width={940}
+      size={940}
       title={
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>

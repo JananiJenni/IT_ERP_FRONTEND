@@ -8,6 +8,13 @@ export const superAdminService = {
     return res.data?.data || res.data;
   },
 
+  getMonitoring: async (companyId?: string) => {
+    const res = await apiClient.get('/super-admin/dashboard/monitoring', {
+      params: companyId ? { companyId } : undefined,
+    });
+    return res.data?.data || res.data;
+  },
+
   getCompanyStatistics: async (companyId?: string) => {
     const res = await apiClient.get('/super-admin/dashboard/company-statistics', {
       params: companyId ? { companyId } : undefined,

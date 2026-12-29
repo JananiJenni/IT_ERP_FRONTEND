@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { App, AutoComplete, Card, Table, Tag, Typography, Progress, Row, Col, Tabs, Button, Modal, Form, Input, DatePicker, Select } from 'antd';
+import { App, AutoComplete, Card, Table, Tag, Typography, Progress, Row, Col, Tabs, Button, Modal, Form, Input, DatePicker, Select, Popconfirm, Space } from 'antd';
 import { Plus } from 'lucide-react';
 import dayjs from 'dayjs';
 import { THEME } from './clientStore';
@@ -11,7 +11,7 @@ import { employeeService } from '../../services/employeeService';
 const { Title, Text } = Typography;
 
 export const ProjectTrackingPage: React.FC = () => {
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const [projects, setProjects] = useState<BackendProject[]>([]);
   const [milestones, setMilestones] = useState<BackendMilestone[]>([]);
   const [tasks, setTasks] = useState<BackendTask[]>([]);
@@ -84,6 +84,20 @@ export const ProjectTrackingPage: React.FC = () => {
     (p) => p.status !== 'Completed' && p.deadline && new Date(p.deadline) < new Date(),
   ).length;
   const onSchedule = Math.max(0, ongoing - delayed);
+
+  const handleMarkProjectCompleted = async (projectId: string) => {
+    try {
+      await projectService.updateStatus(projectId, 'Completed');
+      message.success('Project marked as Completed');
+      await loadData();
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message ||
+        (err as { message?: string })?.message ||
+        'Failed to mark project as Completed';
+      message.error(Array.isArray(msg) ? msg.join(', ') : msg);
+    }
+  };
 
   const handleAddMilestone = async (values: {
     projectId: string;
@@ -182,7 +196,27 @@ export const ProjectTrackingPage: React.FC = () => {
                       dataIndex: 'overallProgress',
                       render: (v: number) => <Progress percent={v} size="small" strokeColor={THEME.blue} />,
                     },
-                    { title: 'Status', dataIndex: 'status', render: (s: string) => <Tag color="blue">{s}</Tag> },
+                    {
+                      title: 'Status',
+                      dataIndex: 'status',
+                      render: (s: string, r: typeof progressRows[number]) => (
+                        <Space size={6}>
+                          <Tag color={s === 'Completed' ? 'green' : 'blue'}>{s}</Tag>
+                          {r.overallProgress === 100 && s !== 'Completed' && s !== 'Archived' ? (
+                            <Popconfirm
+                              title="Mark this project as Completed?"
+                              okText="Yes"
+                              cancelText="No"
+                              onConfirm={() => void handleMarkProjectCompleted(r.id)}
+                            >
+                              <Button size="small" type="link" style={{ padding: 0 }}>
+                                Mark Completed
+                              </Button>
+                            </Popconfirm>
+                          ) : null}
+                        </Space>
+                      ),
+                    },
                     {
                       title: 'End Date',
                       dataIndex: 'deadline',
@@ -301,6 +335,7 @@ export const ProjectTrackingPage: React.FC = () => {
                               milestoneId: r.milestoneId || undefined,
                               assignedEmployeeId: r.assignedEmployeeId || undefined,
                               title: r.title,
+                              description: r.description || '',
                               priority: r.priority,
                               status: r.status,
                               dueDate: r.dueDate ? dayjs(r.dueDate) : undefined,
@@ -335,6 +370,7 @@ export const ProjectTrackingPage: React.FC = () => {
             milestoneId?: string;
             assignedEmployeeId?: string;
             title: string;
+            description: string;
             priority?: string;
             status?: string;
             dueDate?: dayjs.Dayjs;
@@ -346,6 +382,7 @@ export const ProjectTrackingPage: React.FC = () => {
                   milestoneId: vals.milestoneId,
                   assignedEmployeeId: vals.assignedEmployeeId,
                   title: vals.title,
+                  description: vals.description?.trim(),
                   priority: vals.priority,
                   status: vals.status,
                   dueDate: vals.dueDate ? vals.dueDate.format('YYYY-MM-DD') : undefined,
@@ -361,6 +398,7 @@ export const ProjectTrackingPage: React.FC = () => {
                   milestoneId: vals.milestoneId,
                   assignedEmployeeId: vals.assignedEmployeeId,
                   title: vals.title,
+                  description: vals.description?.trim(),
                   priority: vals.priority || 'Medium',
                   status: vals.status || 'To Do',
                   dueDate: vals.dueDate ? vals.dueDate.format('YYYY-MM-DD') : undefined,
@@ -373,6 +411,26 @@ export const ProjectTrackingPage: React.FC = () => {
               }
               setTaskModal(false);
               await loadData();
+              if (editingTask && vals.status === 'Done') {
+                const targetProj = projects.find((p) => p.id === editingTask.projectId);
+                const projTasks = tasks
+                  .filter((t) => t.projectId === editingTask.projectId)
+                  .map((t) => (t.id === editingTask.id ? { ...t, status: 'Done' } : t));
+                if (
+                  targetProj &&
+                  targetProj.status !== 'Completed' &&
+                  targetProj.status !== 'Archived' &&
+                  projTasks.length > 0 &&
+                  projTasks.every((t) => t.status === 'Done')
+                ) {
+                  modal.confirm({
+                    title: 'Mark this project as Completed?',
+                    okText: 'Yes',
+                    cancelText: 'No',
+                    onOk: () => handleMarkProjectCompleted(editingTask.projectId),
+                  });
+                }
+              }
             } catch (err: unknown) {
               const msg =
                 (err as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message ||
@@ -451,6 +509,13 @@ export const ProjectTrackingPage: React.FC = () => {
                 </Form.Item>
               );
             }}
+          </Form.Item>
+          <Form.Item
+            name="description"
+            label="Description"
+            rules={[{ required: true, message: 'Please enter a task description' }]}
+          >
+            <Input.TextArea rows={2} placeholder="Enter task description" />
           </Form.Item>
           <Form.Item noStyle shouldUpdate={(p, c) => p.projectId !== c.projectId}>
             {({ getFieldValue }) => {

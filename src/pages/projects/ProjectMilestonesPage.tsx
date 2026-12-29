@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { App, Card, Table, Button, Input, Select, Modal, Form, DatePicker, Tag, Progress, Space, Typography, Alert, Row, Col, Popconfirm } from 'antd';
+import { App, Card, Table, Button, Input, Select, Modal, Form, DatePicker, Tag, Progress, Space, Typography, Alert, Row, Col, Popconfirm, Tooltip } from 'antd';
 import { Plus, Search, Eye, Edit, Trash2 } from 'lucide-react';
 import dayjs from 'dayjs';
 import { colors } from '../../theme/colors';
@@ -229,9 +229,15 @@ export const ProjectMilestonesPage: React.FC = () => {
                 <Space>
                   <Button size="small" icon={<Eye size={14} />} onClick={() => setViewing(r)} />
                   <Button size="small" icon={<Edit size={14} />} onClick={() => openEdit(r)} />
-                  <Popconfirm title="Delete this milestone?" onConfirm={() => handleDelete(r.id)}>
-                    <Button size="small" danger icon={<Trash2 size={14} />} />
-                  </Popconfirm>
+                  {(r.tasks?.length || 0) > 0 ? (
+                    <Tooltip title="Cannot delete milestone with existing tasks">
+                      <Button size="small" danger icon={<Trash2 size={14} />} disabled />
+                    </Tooltip>
+                  ) : (
+                    <Popconfirm title="Delete this milestone?" onConfirm={() => handleDelete(r.id)}>
+                      <Button size="small" danger icon={<Trash2 size={14} />} />
+                    </Popconfirm>
+                  )}
                 </Space>
               ),
             },

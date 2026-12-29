@@ -282,7 +282,23 @@ export const ExpenseManagementPage: React.FC = () => {
       title: 'Bill / Receipt #',
       dataIndex: 'receiptNumber',
       key: 'receiptNumber',
-      render: (v: string) => v || '—',
+      render: (v: string, r: ExpenseClaimRecord) => (
+        <Space size={6}>
+          {v ? <span>{v}</span> : !r.hasBill ? '—' : null}
+          {r.hasBill ? (
+            <Button
+              type="link"
+              size="small"
+              style={{ padding: 0 }}
+              onClick={() =>
+                void expenseClaimService.downloadBill(r.id, r.billFileName || undefined)
+              }
+            >
+              {r.billFileName || 'Bill'}
+            </Button>
+          ) : null}
+        </Space>
+      ),
     },
     {
       title: 'Status',
