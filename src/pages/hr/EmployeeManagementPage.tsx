@@ -246,6 +246,22 @@ export const EmployeeManagementPage: React.FC = () => {
   }, [employees]);
 
   // Tab & Filters
+  const [hraManuallyEdited, setHraManuallyEdited] = useState(false);
+
+  const syncCtcFromBasic = (nextBasic?: number | null, nextHra?: number | null, apply40 = false) => {
+    const b = Number(nextBasic ?? form.getFieldValue('basicSalary') ?? 0);
+    if (!b || b <= 0) {
+      form.setFieldsValue({ annualCtc: undefined });
+      return;
+    }
+    const rawHra = nextHra !== undefined ? nextHra : form.getFieldValue('hra');
+    const h = apply40 ? Math.round(b * 0.4) : Math.max(0, Number(rawHra || 0));
+    form.setFieldsValue({
+      ...(apply40 ? { hra: h } : {}),
+      annualCtc: (b + h) * 12,
+    });
+  };
+
   const [activeTab, setActiveTab] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedDept, setSelectedDept] = useState('all');
@@ -712,10 +728,10 @@ export const EmployeeManagementPage: React.FC = () => {
         assignedProject: values.assignedProject,
         projectRole: values.projectRole,
         annualCtc: values.annualCtc ? Number(values.annualCtc) : undefined,
-        hra: values.hra ? Number(values.hra) : undefined,
-        specialAllowance: values.specialAllowance ? Number(values.specialAllowance) : undefined,
-        otherAllowances: values.otherAllowances ? Number(values.otherAllowances) : undefined,
-        professionalTax: values.professionalTax ? Number(values.professionalTax) : undefined,
+        hra: values.hra !== undefined && values.hra !== null && values.hra !== '' ? Number(values.hra) : null,
+        specialAllowance: values.specialAllowance !== undefined && values.specialAllowance !== null && values.specialAllowance !== '' ? Number(values.specialAllowance) : null,
+        otherAllowances: values.otherAllowances !== undefined && values.otherAllowances !== null && values.otherAllowances !== '' ? Number(values.otherAllowances) : null,
+        professionalTax: values.professionalTax !== undefined && values.professionalTax !== null && values.professionalTax !== '' ? Number(values.professionalTax) : null,
         accountHolderName: values.accountHolderName,
         paymentMode: values.paymentMode,
         bankName: values.bankName,
@@ -1008,7 +1024,7 @@ export const EmployeeManagementPage: React.FC = () => {
       title: 'Job Level',
       dataIndex: 'jobLevel',
       key: 'jobLevel',
-      render: (v: string) => v || 'Mid-Level',
+      render: (v: string) => v || '-',
     },
     {
       title: 'Technical Role',
@@ -1769,7 +1785,7 @@ export const EmployeeManagementPage: React.FC = () => {
                     </Col>
                     <Col span={8}>
                       <Form.Item label="Emergency Contact Name" name="emergencyContactName">
-                        <Input placeholder="Contact person" />
+                        <Input placeholder="Contact person (Optional)" />
                       </Form.Item>
                     </Col>
                     <Col span={8}>
@@ -1783,14 +1799,14 @@ export const EmployeeManagementPage: React.FC = () => {
                         name="emergencyContact"
                         rules={[{ pattern: /^\d{10}$/, message: 'Emergency contact must be 10 digits' }]}
                       >
-                        <Input placeholder="+91 98400 11111" />
+                        <Input placeholder="+91 98400 11111 (Optional)" />
                       </Form.Item>
                     </Col>
                     <Col span={8}>
                       <Form.Item label="Current Address" name="currentAddress">
                         <Input.TextArea
                           rows={2}
-                          placeholder="Current address"
+                          placeholder="Current address (Optional)"
                           onChange={(e) => {
                             if (form.getFieldValue('sameAsCurrentAddress')) {
                               form.setFieldValue('permanentAddress', e.target.value);
@@ -1801,7 +1817,7 @@ export const EmployeeManagementPage: React.FC = () => {
                     </Col>
                     <Col span={8}>
                       <Form.Item label="Permanent Address" name="permanentAddress">
-                        <Input.TextArea rows={2} placeholder="Permanent address" />
+                        <Input.TextArea rows={2} placeholder="Permanent address (Optional)" />
                       </Form.Item>
                     </Col>
                     <Col span={24}>
@@ -1847,13 +1863,13 @@ export const EmployeeManagementPage: React.FC = () => {
                       </Form.Item>
                     </Col>
                     <Col span={8}>
-                      <Form.Item label="Job Level" name="jobLevel" initialValue="Mid-Level">
-                        <Select options={['Intern', 'Junior', 'Mid-Level', 'Senior', 'Lead', 'Manager'].map((l) => ({ value: l, label: l }))} />
+                      <Form.Item label="Job Level" name="jobLevel">
+                        <Select allowClear placeholder="Select job level (Optional)" options={['Intern', 'Junior', 'Mid-Level', 'Senior', 'Lead', 'Manager'].map((l) => ({ value: l, label: l }))} />
                       </Form.Item>
                     </Col>
                     <Col span={8}>
                       <Form.Item label="Previous Company" name="previousCompany">
-                        <Input placeholder="Previous employer" />
+                        <Input placeholder="Previous employer (Optional)" />
                       </Form.Item>
                     </Col>
                     <Col span={8}>
@@ -1862,23 +1878,23 @@ export const EmployeeManagementPage: React.FC = () => {
                       </Form.Item>
                     </Col>
                     <Col span={8}>
-                      <Form.Item label="Probation Start Date" name="probationStartDate">
+                      <Form.Item label="Probation Start Date (Optional)" name="probationStartDate">
                         <Input type="date" />
                       </Form.Item>
                     </Col>
                     <Col span={8}>
-                      <Form.Item label="Probation End Date" name="probationEndDate">
+                      <Form.Item label="Probation End Date (Optional)" name="probationEndDate">
                         <Input type="date" />
                       </Form.Item>
                     </Col>
                     <Col span={8}>
-                      <Form.Item label="Confirmation Date" name="confirmationDate">
+                      <Form.Item label="Confirmation Date (Optional)" name="confirmationDate">
                         <Input type="date" />
                       </Form.Item>
                     </Col>
                     <Col span={8}>
                       <Form.Item label="Notice Period (Days)" name="noticePeriod">
-                        <InputNumber min={0} max={180} style={{ width: '100%' }} placeholder="30" />
+                        <InputNumber min={0} max={180} style={{ width: '100%' }} placeholder="e.g. 30 (Optional)" />
                       </Form.Item>
                     </Col>
                   </Row>
@@ -1920,7 +1936,7 @@ export const EmployeeManagementPage: React.FC = () => {
                     </Col>
                     <Col span={8}>
                       <Form.Item label="Assigned Project" name="assignedProject">
-                        <Input placeholder="Project Name / ID" />
+                        <Input placeholder="Project Name / ID (Optional)" />
                       </Form.Item>
                     </Col>
                     <Col span={8}>
@@ -1937,18 +1953,40 @@ export const EmployeeManagementPage: React.FC = () => {
                 children: (
                   <Row gutter={16}>
                     <Col span={8}>
+                      <Form.Item
+                        label="Basic Salary (Monthly ₹)"
+                        name="basicSalary"
+                        rules={[{ required: true, message: 'Basic Salary is required' }]}
+                      >
+                        <InputNumber
+                          min={1}
+                          style={{ width: '100%' }}
+                          placeholder="e.g. 25000"
+                          onChange={(val) => syncCtcFromBasic(Number(val || 0), undefined, false)}
+                        />
+                      </Form.Item>
+                    </Col>
+                    <Col span={8}>
+                      <Form.Item label="HRA (Monthly ₹), optional" name="hra">
+                        <InputNumber
+                          min={0}
+                          style={{ width: '100%' }}
+                          placeholder="0 (Optional)"
+                          onChange={(val) => syncCtcFromBasic(undefined, Number(val || 0), false)}
+                        />
+                      </Form.Item>
+                      <Button
+                        type="link"
+                        size="small"
+                        style={{ padding: 0, height: 'auto', fontSize: 11, marginTop: -12, marginBottom: 8, display: 'inline-block' }}
+                        onClick={() => syncCtcFromBasic(undefined, undefined, true)}
+                      >
+                        Apply 40%
+                      </Button>
+                    </Col>
+                    <Col span={8}>
                       <Form.Item label="Annual CTC (₹)" name="annualCtc">
-                        <InputNumber min={0} style={{ width: '100%' }} placeholder="600000" />
-                      </Form.Item>
-                    </Col>
-                    <Col span={8}>
-                      <Form.Item label="Basic Salary (Monthly ₹)" name="basicSalary">
-                        <InputNumber min={0} style={{ width: '100%' }} placeholder="25000" />
-                      </Form.Item>
-                    </Col>
-                    <Col span={8}>
-                      <Form.Item label="HRA (Monthly ₹)" name="hra">
-                        <InputNumber min={0} style={{ width: '100%' }} placeholder="10000" />
+                        <InputNumber readOnly style={{ width: '100%', background: '#F8FAFC' }} placeholder="Auto-calculated" />
                       </Form.Item>
                     </Col>
                     <Col span={8}>

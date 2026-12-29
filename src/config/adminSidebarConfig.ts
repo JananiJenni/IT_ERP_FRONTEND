@@ -227,7 +227,7 @@ export const ADMIN_FULL_SIDEBAR_GROUPS: MenuGroupConfig[] = [
       { key: 'hr-recruitment', label: 'Recruitment & Onboarding', path: '/app/hr/recruitment', iconName: 'Briefcase' },
       { key: 'hr-tasks', label: 'Task Management', path: '/app/hr/tasks', iconName: 'CheckSquare' },
       { key: 'hr-performance', label: 'Performance & KPI', path: '/app/hr/performance', iconName: 'Target' },
-      { key: 'hr-exit', label: 'Employee Exit Management', path: '/app/hr/exit-management', iconName: 'LogOut' },
+      { key: 'hr-notifications', label: 'Notifications', path: '/app/hr/notifications', iconName: 'Bell' },
     ],
   },
 

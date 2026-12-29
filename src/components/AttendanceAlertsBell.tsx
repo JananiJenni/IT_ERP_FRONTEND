@@ -38,15 +38,51 @@ export const AttendanceAlertsBell: React.FC = () => {
   const roleUpper = String(user?.role || '').toUpperCase().replace(/[\s-]+/g, '_');
   const isHrOrAdmin = ['SUPER_ADMIN', 'SUPERADMIN', 'ADMIN', 'HR_MANAGER', 'HR'].includes(roleUpper);
 
+  const [hasMore, setHasMore] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  const mergeUniqueAlerts = (prev: AttendanceAlertItem[], incoming: AttendanceAlertItem[]) => {
+    const map = new Map<string, AttendanceAlertItem>();
+    for (const a of prev) map.set(a.id, a);
+    for (const a of incoming) map.set(a.id, a);
+    return Array.from(map.values()).sort(
+      (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
+    );
+  };
+
+  const handleLoadMore = async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const res = await apiClient.get<AttendanceAlertItem[]>(
+        `/attendance/alerts?limit=20&offset=${alerts.length}`,
+      );
+      const list = Array.isArray(res.data) ? res.data : (res.data as any)?.data || [];
+      if (Array.isArray(list)) {
+        setAlerts((prev) => mergeUniqueAlerts(prev, list));
+        if (list.length < 20) setHasMore(false);
+      } else {
+        setHasMore(false);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
   useEffect(() => {
     if (!isHrOrAdmin || !user?.id) return;
     let active = true;
 
     const loadInitial = async () => {
       try {
-        const res = await apiClient.get<AttendanceAlertItem[]>('/attendance/alerts');
+        const res = await apiClient.get<AttendanceAlertItem[]>('/attendance/alerts?limit=20&offset=0');
         const list = Array.isArray(res.data) ? res.data : (res.data as any)?.data || [];
-        if (active && Array.isArray(list)) setAlerts(list);
+        if (active && Array.isArray(list)) {
+          setAlerts(list);
+          setHasMore(list.length >= 20);
+        }
       } catch {
         // ignore
       }
@@ -175,11 +211,21 @@ export const AttendanceAlertsBell: React.FC = () => {
       .join('')
       .slice(0, 2)
       .toUpperCase();
-    const timeStr = new Date(a.timestamp).toLocaleTimeString('en-US', {
+    const alertDate = new Date(a.timestamp);
+    const istTodayKey = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    const istAlertKey = alertDate.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    const timeOnly = alertDate.toLocaleTimeString('en-US', {
+      timeZone: 'Asia/Kolkata',
       hour: '2-digit',
       minute: '2-digit',
       hour12: true,
     });
+    const datePart = alertDate.toLocaleDateString('en-GB', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+    });
+    const timeStr = istAlertKey === istTodayKey ? timeOnly : `${datePart}, ${timeOnly}`;
     return (
       <div
         key={a.id}
@@ -293,6 +339,18 @@ export const AttendanceAlertsBell: React.FC = () => {
               {grouped.earlier.map(renderRow)}
             </div>
           )}
+          {hasMore && (
+            <div style={{ textAlign: 'center', padding: '8px 0 4px' }}>
+              <Button size="small" type="link" loading={loadingMore} onClick={handleLoadMore}>
+                Load more
+              </Button>
+            </div>
+          )}
+          <div style={{ textAlign: 'center', borderTop: '1px solid #F1F5F9', paddingTop: 6, marginTop: 4 }}>
+            <a href="/app/hr/notifications" style={{ fontSize: 12, fontWeight: 600 }}>
+              View all notifications
+            </a>
+          </div>
         </div>
       )}
     </div>

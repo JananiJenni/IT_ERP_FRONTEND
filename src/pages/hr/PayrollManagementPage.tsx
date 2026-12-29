@@ -55,7 +55,6 @@ import {
 } from '../../utils/payrollDate';
 import { PageHeader } from '../../components';
 import { useAuth } from '../../context/AuthContext';
-import apiClient from '../../services/apiClient';
 import { employeeService } from '../../services/employeeService';
 import {
   payslipService,
@@ -235,137 +234,22 @@ export const PayrollManagementPage: React.FC = () => {
         (m: any) => String(m.month) === prevMonthLabel && Number(m.draftCount || 0) > 0,
       ),
   );
-  const [activeTab, setActiveTab] = useState<string>('overview');
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [searchText, setSearchText] = useState('');
   const [deptFilter, setDeptFilter] = useState<string>('ALL');
-  const [rejectTarget, setRejectTarget] = useState<any | null>(null);
-  const [rejectReason, setRejectReason] = useState('');
   const [markPaidTarget, setMarkPaidTarget] = useState<any | null>(null);
   const [markingPaid, setMarkingPaid] = useState(false);
   const [markPaidForm] = Form.useForm();
 
-  const loadPayroll = useCallback(async (month = selectedMonth) => {
-    setLoading(true);
-    setLoadingPayroll(true);
-    setPayrollError(null);
-    try {
-      const res = await payslipService.getAll({
-        month: monthFilter,
-        year: yearFilter,
-        status: statusFilter !== 'ALL' ? statusFilter : undefined,
-      });
-      setRows(res.items ?? []);
-      setSummary(res.summary ?? EMPTY_SUMMARY);
-    } catch (err: unknown) {
-      const errMsg =
-        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
-        'Failed to load payslips';
-      message.error(errMsg);
-    } finally {
-      setLoading(false);
-    }
-  }, [monthFilter, yearFilter, statusFilter, message]);
-
-  useEffect(() => {
-    void loadPayslips();
-  }, [loadPayslips]);
-
-  useEffect(() => {
-    if (editing) {
-      editForm.setFieldsValue({
-        manualAllowance: editing.manualAllowance,
-        ptDeduction: editing.ptDeduction,
-        tdsDeduction: editing.tdsDeduction,
-        otherDeductions: editing.otherDeductions,
-        status: editing.status,
-        remarks: editing.remarks,
-      });
-    }
-  }, [editing, editForm]);
-
-  const yearOptions = useMemo(() => {
-    const cur = dayjs().year();
-    return [cur - 1, cur, cur + 1].map((y) => ({ value: y, label: String(y) }));
-  }, []);
-
-  const handleGeneratePayroll = async () => {
-    if (!canManage) return;
-    setGenerating(true);
-    try {
-      const res = await payslipService.generate(monthFilter, yearFilter);
-      message.success(`Generated ${res.createdCount} payroll payslip(s)`);
-      if (res.skippedNoSalary.length > 0) {
-        Modal.info({
-          title: 'Skipped Employees (No Basic Salary)',
-          content: (
-            <div>
-              <p>These active employees were skipped because basicSalary is not set:</p>
-              <ul>
-                {res.skippedNoSalary.map((s) => (
-                  <li key={s.employeeId}>
-                    {[s.employeeCode, s.name].filter(Boolean).join(' — ')}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ),
-        });
-      }
-      await loadPayslips();
-    } catch (err: unknown) {
-      const errMsg =
-        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
-        'Failed to run payroll';
-      message.error(errMsg);
-    } finally {
-      setGenerating(false);
-    }
-  };
-
-  const handleSaveEdit = async (values: {
-    manualAllowance?: number;
-    ptDeduction?: number;
-    tdsDeduction?: number;
-    otherDeductions?: number;
-    status: PayslipStatus;
-    remarks?: string;
-  }) => {
-    if (!editing || !canManage) return;
-    setSaving(true);
-    try {
-      await payslipService.update(editing.id, {
-        manualAllowance: Number(values.manualAllowance ?? 0),
-        ptDeduction: Number(values.ptDeduction ?? 0),
-        tdsDeduction: Number(values.tdsDeduction ?? 0),
-        otherDeductions: Number(values.otherDeductions ?? 0),
-        status: values.status,
-        remarks: values.remarks,
-      });
-      message.success('Payroll record updated');
-      setEditing(null);
-      await loadPayslips();
-    } catch (err: unknown) {
-      const errMsg =
-        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
-        'Failed to update payroll';
-      message.error(errMsg);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const [payrollList, setPayrollList] = useState<PayrollItem[]>([]);
-  const [loadingPayroll, setLoadingPayroll] = useState(false);
-  const [payrollError, setPayrollError] = useState<string | null>(null);
-  const [selectedMonth, setSelectedMonth] = useState<string>('all');
-
+  const latestPayrollReqRef = React.useRef(0);
   const loadPayroll = async (month = selectedMonth) => {
+    const reqId = ++latestPayrollReqRef.current;
     setLoadingPayroll(true);
     setPayrollError(null);
     try {
       const qs = month && month !== 'all' ? `?month=${encodeURIComponent(month)}` : '';
       const res = await apiClient.get(`/payroll${qs}`);
+      if (reqId !== latestPayrollReqRef.current) return;
       const raw = res?.data?.data || res?.data || [];
       if (Array.isArray(raw)) {
         setPayrollList(
@@ -485,31 +369,8 @@ export const PayrollManagementPage: React.FC = () => {
   }, [selectedMonth]);
 
   const [activeTab, setActiveTab] = useState('overview');
-  const pendingSalaries = useMemo(
-    () =>
-      payrollList
-        .filter((p) => p.status === 'Pending Approval' || p.status === 'Draft')
-        .map((p) => ({
-          ...p,
-          employeeId: p.empId,
-          employeeName: p.name,
-          approvalStatus: 'PENDING',
-        })),
-    [payrollList],
-  );
   const [rejectTarget, setRejectTarget] = useState<any | null>(null);
   const [rejectReason, setRejectReason] = useState('');
-  const [viewRecord, setViewRecord] = useState<any | null>(null);
-
-  const handleApproveSalary = async (rec: any) => {
-    try {
-      await apiClient.patch(`/payroll/${rec.id}/approve`);
-      message.success(`Approved salary structure for ${rec.employeeName} (${rec.employeeId})`);
-      await loadPayroll(selectedMonth);
-    } catch (err: any) {
-      message.error(err?.response?.data?.message || 'Failed to approve salary');
-    }
-  };
 
   const handleConfirmRejectSalary = () => {
     if (!rejectTarget) return;
@@ -1173,7 +1034,7 @@ export const PayrollManagementPage: React.FC = () => {
   const handleEmployeeSelect = (empId: string) => {
     const selected = availableEmployees.find((e) => e.id === empId);
     if (selected) {
-      const basic = selected.defaultBasic && selected.defaultBasic > 0 ? selected.defaultBasic : undefined;
+      const basic = selected.defaultBasic && selected.defaultBasic > 0 ? selected.defaultBasic : 0;
       const hra = selected.defaultHra;
       const allowances = selected.defaultAllowances;
       const pf = Math.round(basic * 0.12);
@@ -1617,11 +1478,6 @@ export const PayrollManagementPage: React.FC = () => {
               <span style={{ fontWeight: 600 }}>
                 {r.missingSalaryStructure ? <Tag color="red">Missing salary</Tag> : v !== undefined && v !== null ? formatInr(v) : '-'}
               </span>
-              {Number(r.preJoiningReduction || 0) > 0 && (
-                <span style={{ fontSize: 11, color: '#64748B' }}>
-                  {`Pre-join -${formatInr(r.preJoiningReduction)} (${r.preJoiningDays}d)`}
-                </span>
-              )}
             </div>
           ),
         },
@@ -2148,9 +2004,16 @@ export const PayrollManagementPage: React.FC = () => {
             ›
           </Button>
           <Button
+            type={selectedMonth === 'all' ? 'primary' : 'default'}
             onClick={() => {
-              setMonthsModalOpen(true);
-              loadMonthsSummary();
+              if (selectedMonth === 'all') {
+                const cur = dayjs().format('MMMM YYYY');
+                setSelectedMonth(cur);
+                loadPayroll(cur);
+              } else {
+                setSelectedMonth('all');
+                loadPayroll('all');
+              }
             }}
             style={{ borderRadius: 999, height: 34, fontWeight: 600 }}
           >
@@ -2234,12 +2097,13 @@ export const PayrollManagementPage: React.FC = () => {
               height: 36,
               boxShadow: '0 4px 12px rgba(16, 185, 129, 0.35)',
             }}
-            disabled={payrollList.filter((p) => p.status === 'Processed').length === 0}
+            disabled={selectedMonth === 'all' || payrollList.filter((p) => p.status === 'Processed').length === 0}
             onClick={() => {
               const ready = payrollList.filter((p) => p.status === 'Processed');
+              const totalAmt = ready.reduce((s, r: any) => s + Number(r.netPay ?? r.netPayable ?? 0), 0);
               Modal.confirm({
                 title: `Mark ${ready.length} processed payroll(s) as Paid?`,
-                content: 'Once disbursed, these records cannot be edited.',
+                content: `Total payable amount: ${formatInr(totalAmt)}. Once disbursed, these records cannot be edited.`,
                 okText: 'Mark All Paid',
                 onOk: async () => {
                   try {
@@ -2253,7 +2117,7 @@ export const PayrollManagementPage: React.FC = () => {
               });
             }}
           >
-            Mark All Paid ({payrollList.filter((p) => p.status === 'Processed').length})
+            Mark All Paid ({payrollList.filter((p) => p.status === 'Disbursed' || (p.status as string) === 'Paid').length} Paid)
           </Button>
         </div>
       </div>
@@ -2353,7 +2217,7 @@ export const PayrollManagementPage: React.FC = () => {
                 rowKey="id"
                 loading={loading}
                 dataSource={rows}
-                columns={payslipColumns}
+                columns={columns}
                 pagination={{ pageSize: 10 }}
                 scroll={{ x: 'max-content' }}
               />
@@ -2545,39 +2409,6 @@ export const PayrollManagementPage: React.FC = () => {
               pagination={{ pageSize: 8, showSizeChanger: true }}
               scroll={{ x: 'max-content' }}
               sticky
-              summary={(pageData) => {
-                const sum = (fn: (r: any) => number) => pageData.reduce((acc, r) => acc + Number(fn(r) || 0), 0);
-                return (
-                  <Table.Summary fixed="bottom">
-                    <Table.Summary.Row style={{ background: '#F8FAFC', fontWeight: 700 }}>
-                      <Table.Summary.Cell index={0} colSpan={5}>
-                        <strong>Totals (current page)</strong>
-                      </Table.Summary.Cell>
-                      <Table.Summary.Cell index={5} align="right">{formatInr(sum((r) => r.monthlySalary))}</Table.Summary.Cell>
-                      <Table.Summary.Cell index={6} align="right">{formatInr(sum((r) => r.earnedSalary))}</Table.Summary.Cell>
-                      <Table.Summary.Cell index={7} align="right">{formatInr(sum((r) => r.lopAmount ?? r.lopDeduction))}</Table.Summary.Cell>
-                      <Table.Summary.Cell index={8} align="right">{formatInr(sum((r) => r.bonus))}</Table.Summary.Cell>
-                      <Table.Summary.Cell index={9} align="right">{sum((r) => r.otHours)}</Table.Summary.Cell>
-                      <Table.Summary.Cell index={10} align="right">{formatInr(sum((r) => r.overtimePay ?? r.otPay))}</Table.Summary.Cell>
-                      <Table.Summary.Cell index={11} align="right">{formatInr(sum((r) => r.grossSalary ?? Number(r.earnedSalary || 0) + Number(r.bonus || 0) + Number(r.overtimePay ?? r.otPay ?? 0)))}</Table.Summary.Cell>
-                      <Table.Summary.Cell index={12} align="right">{formatInr(sum((r) => r.pfDeduction))}</Table.Summary.Cell>
-                      <Table.Summary.Cell index={13} align="right">{formatInr(sum((r) => r.esiDeduction))}</Table.Summary.Cell>
-                      <Table.Summary.Cell index={14} align="right">{formatInr(sum((r) => r.otherDeductionsTotal))}</Table.Summary.Cell>
-                      <Table.Summary.Cell index={15} align="right">{formatInr(sum((r) => r.advanceDeduction))}</Table.Summary.Cell>
-                      <Table.Summary.Cell index={16} align="right">{formatInr(sum((r) => r.totalDeductions))}</Table.Summary.Cell>
-                      <Table.Summary.Cell index={17} align="right">{formatInr(sum((r) => r.otherExpenses))}</Table.Summary.Cell>
-                      <Table.Summary.Cell index={18} />
-                      <Table.Summary.Cell index={19} align="right">{formatInr(sum((r) => r.advanceAmount))}</Table.Summary.Cell>
-                      <Table.Summary.Cell index={20} align="right">{formatInr(sum((r) => r.advanceMonthlyDeduction))}</Table.Summary.Cell>
-                      <Table.Summary.Cell index={21} align="right">{formatInr(sum((r) => r.advanceTotalPaid))}</Table.Summary.Cell>
-                      <Table.Summary.Cell index={22} align="right">{formatInr(sum((r) => r.advanceBalance))}</Table.Summary.Cell>
-                      <Table.Summary.Cell index={23} />
-                      <Table.Summary.Cell index={24} align="right"><strong style={{ color: '#059669' }}>{formatInr(sum((r) => r.netPayable))}</strong></Table.Summary.Cell>
-                      <Table.Summary.Cell index={25} colSpan={3} />
-                    </Table.Summary.Row>
-                  </Table.Summary>
-                );
-              }}
             />
           </div>
         ) : activeTab === 'components' ? (

@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { Card, Row, Col, Typography, Tag, Button, Table, Input } from 'antd';
+import React, { useEffect, useState } from 'react';
+import { Card, Row, Col, Typography, Tag, Button, Table, Input, Alert, Spin } from 'antd';
+import apiClient from '../../services/apiClient';
 import {
   Users,
   UserCheck,
@@ -33,57 +34,55 @@ import { useNavigate } from 'react-router-dom';
 
 const { Title, Text } = Typography;
 
-const OVERVIEW_DATA = [
-  { name: 'Jan', present: 0, leave: 0 },
-  { name: 'Jan 15', present: 65, leave: 55 },
-  { name: 'Feb', present: 110, leave: 50 },
-  { name: 'Feb 15', present: 150, leave: 145 },
-  { name: 'Mar', present: 95, leave: 70 },
-  { name: 'Apr', present: 175, leave: 90 },
-  { name: 'Apr 15', present: 110, leave: 75 },
-  { name: 'May', present: 155, leave: 140 },
-  { name: 'May 15', present: 120, leave: 150 },
-  { name: 'Jun', present: 195, leave: 280 },
-  { name: 'Jun 30', present: 0, leave: 0 },
-];
-
-const TRAFFIC_DONUT = [
-  { name: 'Present', value: 92, color: '#EC4899' },
-  { name: 'On Leave', value: 5, color: '#7C3AED' },
-  { name: 'Absent', value: 3, color: '#F59E0B' },
-];
-
 const MINI_BARS = [{ v: 30 }, { v: 55 }, { v: 40 }, { v: 70 }, { v: 50 }, { v: 85 }, { v: 65 }];
 const MINI_WAVE = [{ v: 20 }, { v: 45 }, { v: 35 }, { v: 60 }, { v: 50 }, { v: 80 }, { v: 65 }];
 const MINI_LINE = [{ v: 40 }, { v: 30 }, { v: 55 }, { v: 42 }, { v: 68 }, { v: 50 }, { v: 75 }];
-
-const RECENT_ACTIVITIES = [
-  { time: '42 Mins Ago', title: 'Employee Onboarded', sub: 'Priya Sharma joined Engineering', color: '#EC4899', icon: UserPlus },
-  { time: '1 Hour Ago', title: 'Leave Approved', sub: 'Suresh Kumar • Casual Leave', color: '#7C3AED', icon: CheckCircle2 },
-  { time: '2 Hours Ago', title: 'Attendance Synced', sub: 'Chennai HQ biometric logs updated', color: '#0EA5E9', icon: Clock },
-  { time: 'Yesterday', title: 'Payroll Processed', sub: 'Monthly salary batch finalized', color: '#F59E0B', icon: DollarSign },
-  { time: 'Yesterday', title: 'Performance Review', sub: 'Q4 KPI cycle published', color: '#10B981', icon: FileText },
-];
-
-const HR_ROWS = [
-  { key: '1', empId: 'EMP-101', name: 'Priya Sharma', dept: 'Engineering', attendance: '98%', status: 'Active', statusColor: '#EC4899' },
-  { key: '2', empId: 'EMP-102', name: 'Suresh Kumar', dept: 'Product', attendance: '94%', status: 'On Leave', statusColor: '#7C3AED' },
-  { key: '3', empId: 'EMP-103', name: 'Ananya Iyer', dept: 'Design', attendance: '96%', status: 'Active', statusColor: '#0EA5E9' },
-  { key: '4', empId: 'EMP-104', name: 'Vikram Nair', dept: 'Finance', attendance: '91%', status: 'Pending', statusColor: '#F59E0B' },
-  { key: '5', empId: 'EMP-105', name: 'Deepak Verma', dept: 'HR & Ops', attendance: '99%', status: 'Active', statusColor: '#10B981' },
-];
 
 export const HrDashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const [period, setPeriod] = useState<'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY'>('MONTHLY');
   const [searchText, setSearchText] = useState('');
+  const [page, setPage] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [dashboard, setDashboard] = useState<any>(null);
 
-  const filteredRows = HR_ROWS.filter(
-    (r) =>
-      r.name.toLowerCase().includes(searchText.toLowerCase()) ||
-      r.empId.toLowerCase().includes(searchText.toLowerCase()) ||
-      r.dept.toLowerCase().includes(searchText.toLowerCase()),
-  );
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError(null);
+    apiClient
+      .get('/employees/hr-dashboard', {
+        params: { period, search: searchText || undefined, page, pageSize: 5 },
+      })
+      .then((res: any) => {
+        if (!active) return;
+        setDashboard(res.data);
+      })
+      .catch((err: any) => {
+        if (!active) return;
+        setError(err?.response?.data?.message || err?.message || 'Failed to load HR dashboard');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [period, searchText, page]);
+
+  const cards = dashboard?.cards || { activeEmployees: 0, presentToday: 0, onTimePct: 0, approvedLeaveToday: 0, pendingApprovals: 0 };
+  const overviewSeries = dashboard?.workforceOverview?.series || [];
+  const split = dashboard?.attendanceSplit || { present: 0, onLeave: 0, absent: 0, notMarked: 0 };
+  const trafficDonut = [
+    { name: 'Present', value: split.present || 0, color: '#EC4899' },
+    { name: 'On Leave', value: split.onLeave || 0, color: '#7C3AED' },
+    { name: 'Absent', value: split.absent || 0, color: '#F59E0B' },
+    { name: 'Not Marked', value: split.notMarked || 0, color: '#94A3B8' },
+  ];
+  const recentActivities = dashboard?.recentActivities || [];
+  const tableRows = dashboard?.employeeStatusTable?.rows || [];
+  const tableTotal = dashboard?.employeeStatusTable?.total || 0;
 
   const cardShell: React.CSSProperties = {
     borderRadius: 14,
@@ -95,12 +94,14 @@ export const HrDashboardPage: React.FC = () => {
 
   return (
     <div style={{ padding: '4px 2px 24px' }}>
+      {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
+      <Spin spinning={loading}>
       {/* TOP ROW: 4 Vibrant Gradient Mini-Chart Cards */}
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
         {[
           {
             title: 'Total Employees',
-            val: '176',
+            val: error ? '-' : String(cards.activeEmployees ?? 0),
             sub: 'Active Staff',
             bg: 'linear-gradient(135deg, #EC4899 0%, #DB2777 100%)',
             type: 'bar',
@@ -108,15 +109,15 @@ export const HrDashboardPage: React.FC = () => {
           },
           {
             title: 'Present Today',
-            val: '162',
-            sub: '92% On Time',
+            val: error ? '-' : String(cards.presentToday ?? 0),
+            sub: error ? '-' : `${cards.onTimePct ?? 0}% On Time`,
             bg: 'linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%)',
             type: 'wave',
             route: '/app/hr/attendance',
           },
           {
             title: 'On Leave Today',
-            val: '8',
+            val: error ? '-' : String(cards.approvedLeaveToday ?? 0),
             sub: 'Approved Leaves',
             bg: 'linear-gradient(135deg, #38BDF8 0%, #0284C7 100%)',
             type: 'line',
@@ -124,7 +125,7 @@ export const HrDashboardPage: React.FC = () => {
           },
           {
             title: 'Pending Approvals',
-            val: '6',
+            val: error ? '-' : String(cards.pendingApprovals ?? 0),
             sub: 'Action Required',
             bg: 'linear-gradient(135deg, #F59E0B 0%, #EA580C 100%)',
             type: 'bar',
@@ -221,7 +222,7 @@ export const HrDashboardPage: React.FC = () => {
               <Col xs={24}>
                 <div style={{ height: 185 }}>
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={OVERVIEW_DATA} margin={{ top: 12, right: 12, left: -24, bottom: 0 }}>
+                    <AreaChart data={overviewSeries} margin={{ top: 12, right: 12, left: -24, bottom: 0 }}>
                       <defs>
                         <linearGradient id="warmStroke" x1="0" y1="0" x2="1" y2="0">
                           <stop offset="0%" stopColor="#F59E0B" />
@@ -278,10 +279,10 @@ export const HrDashboardPage: React.FC = () => {
             {/* Bottom 4 Mini Summary Items */}
             <Row gutter={[12, 12]} style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid #F1F5F9' }}>
               {[
-                { label: 'Payroll Budget', val: '₹42,50,000', color: '#EC4899', icon: DollarSign },
-                { label: 'Approved Leaves', val: '124 Days', color: '#7C3AED', icon: Calendar },
-                { label: 'Open Positions', val: '8 Roles', color: '#0EA5E9', icon: Briefcase },
-                { label: 'Avg Attendance', val: '92.4%', color: '#F59E0B', icon: UserCheck },
+                { label: 'Overtime (OT)', val: error ? '-' : `${dashboard?.bottomStats?.currentMonthOtHours ?? 0} hrs`, color: '#EC4899', icon: Clock },
+                { label: 'Approved Leaves', val: error ? '-' : `${dashboard?.bottomStats?.approvedLeaveDays ?? 0} Days`, color: '#7C3AED', icon: Calendar },
+                { label: 'Earned Leave', val: error ? '-' : `${dashboard?.bottomStats?.earnedLeaveDays ?? 0} Days`, color: '#0EA5E9', icon: Briefcase },
+                { label: 'Avg Attendance', val: error ? '-' : `${dashboard?.bottomStats?.averageAttendancePct ?? 0}%`, color: '#F59E0B', icon: UserCheck },
               ].map((m) => {
                 const MIcon = m.icon;
                 return (
@@ -317,30 +318,49 @@ export const HrDashboardPage: React.FC = () => {
         {/* Right: Attendance Donut */}
         <Col xs={24} lg={8}>
           <Card variant="borderless" style={cardShell} styles={{ body: { padding: '18px 20px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', height: '100%' } }}>
-            <Title level={5} style={{ margin: 0, fontWeight: 700, color: '#0F172A' }}>
-              Attendance Split
-            </Title>
-            <div style={{ height: 180, margin: '8px 0' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <Title level={5} style={{ margin: 0, fontWeight: 700, color: '#0F172A' }}>
+                Attendance Split
+              </Title>
+              <Tag style={{ margin: 0, borderRadius: 999, background: '#F1F5F9', border: 'none', color: '#475569', fontWeight: 600, fontSize: 11 }}>
+                Today
+              </Tag>
+            </div>
+            <div style={{ height: 172, margin: '8px 0', position: 'relative' }}>
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
-                  <Pie data={TRAFFIC_DONUT} dataKey="value" innerRadius={52} outerRadius={74} paddingAngle={2} stroke="none">
-                    {TRAFFIC_DONUT.map((e) => (
+                  <Pie data={trafficDonut} dataKey="value" innerRadius={54} outerRadius={74} paddingAngle={3} cornerRadius={4} stroke="none">
+                    {trafficDonut.map((e: any) => (
                       <Cell key={e.name} fill={e.color} />
                     ))}
                   </Pie>
                 </PieChart>
               </ResponsiveContainer>
+              <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
+                <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', lineHeight: 1.1 }}>
+                  {trafficDonut.reduce((s, t) => s + Number(t.value || 0), 0)}
+                </div>
+                <div style={{ fontSize: 11, fontWeight: 600, color: '#64748B', marginTop: 2 }}>Employees</div>
+              </div>
             </div>
-            <Row gutter={8} style={{ textAlign: 'center', paddingTop: 8, borderTop: '1px solid #F1F5F9' }}>
-              {TRAFFIC_DONUT.map((t) => (
-                <Col span={8} key={t.name}>
-                  <div style={{ fontSize: 20, fontWeight: 800, color: '#0F172A' }}>{t.value}%</div>
-                  <div style={{ fontSize: 11.5, color: '#64748B', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}>
-                    <span style={{ width: 7, height: 7, borderRadius: '50%', background: t.color }} />
-                    {t.name}
-                  </div>
-                </Col>
-              ))}
+            <Row gutter={[8, 8]} style={{ paddingTop: 10, borderTop: '1px solid #F1F5F9' }}>
+              {trafficDonut.map((t: any) => {
+                const totalSplit = trafficDonut.reduce((s, x) => s + Number(x.value || 0), 0);
+                const pct = totalSplit > 0 ? Math.round((Number(t.value || 0) / totalSplit) * 100) : 0;
+                return (
+                  <Col span={12} key={t.name}>
+                    <div style={{ background: '#F8FAFC', borderRadius: 10, padding: '8px 10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', border: '1px solid #F1F5F9' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#475569', fontWeight: 500 }}>
+                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: t.color, flexShrink: 0 }} />
+                        {t.name}
+                      </div>
+                      <div style={{ fontSize: 13, fontWeight: 800, color: '#0F172A' }}>
+                        {t.value} <span style={{ fontSize: 11, fontWeight: 600, color: '#94A3B8' }}>({pct}%)</span>
+                      </div>
+                    </div>
+                  </Col>
+                );
+              })}
             </Row>
           </Card>
         </Col>
@@ -354,9 +374,9 @@ export const HrDashboardPage: React.FC = () => {
               Recent activities
             </Title>
             <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 18 }}>
-              {RECENT_ACTIVITIES.map((act, idx) => (
+              {recentActivities.map((act: any, idx: number) => (
                 <div key={idx} style={{ display: 'flex', alignItems: 'flex-start', gap: 14, position: 'relative' }}>
-                  {idx < RECENT_ACTIVITIES.length - 1 && (
+                  {idx < recentActivities.length - 1 && (
                     <div
                       style={{
                         position: 'absolute',
@@ -426,7 +446,7 @@ export const HrDashboardPage: React.FC = () => {
             </div>
 
             <Table
-              dataSource={filteredRows}
+              dataSource={tableRows}
               pagination={{ pageSize: 5, size: 'small' }}
               size="middle"
               columns={[
@@ -507,6 +527,7 @@ export const HrDashboardPage: React.FC = () => {
           </Card>
         </Col>
       </Row>
+      </Spin>
     </div>
   );
 };

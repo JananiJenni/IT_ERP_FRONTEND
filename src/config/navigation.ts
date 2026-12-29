@@ -131,7 +131,7 @@ export const SIDEBAR_NAVIGATION_CONFIG: NavSectionConfig[] = [
       { key: 'hr-payroll', label: 'Payroll Management', route: '/app/hr/payroll', icon: CreditCard, permissionKey: 'hr.payroll' },
       { key: 'hr-recruitment', label: 'Recruitment & Onboarding', route: '/app/hr/recruitment', icon: Briefcase, permissionKey: 'hr.recruitment' },
       { key: 'hr-performance', label: 'Performance & KPI', route: '/app/hr/performance', icon: Target, permissionKey: 'hr.performance' },
-      { key: 'hr-exit-management', label: 'Employee Exit Management', route: '/app/hr/exit-management', icon: LogOut, permissionKey: 'hr.employees' },
+      { key: 'hr-notifications', label: 'Notifications', route: '/app/hr/notifications', icon: Bell, permissionKey: 'hr.view' },
     ],
   },
 
@@ -302,8 +302,8 @@ export function getFilteredNavigation(
   }
 
   const ROLE_ALLOWED_KEYS: Record<string, string[]> = {
-    'hr': ['hr-dashboard', 'hr-employees', 'hr-attendance', 'hr-leaves', 'hr-payroll', 'hr-recruitment', 'hr-exit-management'],
-    'hr manager': ['hr-dashboard', 'hr-employees', 'hr-attendance', 'hr-leaves', 'hr-payroll', 'hr-recruitment', 'hr-exit-management'],
+    'hr': ['hr-dashboard', 'hr-employees', 'hr-attendance', 'hr-leaves', 'hr-payroll', 'hr-recruitment', 'hr-notifications'],
+    'hr manager': ['hr-dashboard', 'hr-employees', 'hr-attendance', 'hr-leaves', 'hr-payroll', 'hr-recruitment', 'hr-notifications'],
     'hr executive': ['hr-dashboard', 'hr-employees', 'hr-attendance', 'hr-leaves', 'hr-recruitment'],
     'project manager': ['clients-master', 'client-projects', 'project-tracking', 'hr-tasks', 'project-milestones', 'resource-allocation', 'client-payments'],
     'project team member': ['hr-tasks', 'project-milestones'],
