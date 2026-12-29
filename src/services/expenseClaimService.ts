@@ -16,6 +16,8 @@ export interface ExpenseClaimRecord {
   amount: number;
   date: string;
   receiptNumber: string;
+  billFileName?: string | null;
+  hasBill?: boolean;
   remarks: string;
   status: ExpenseUiStatus;
   rawStatus: 'PENDING' | 'APPROVED' | 'REJECTED' | 'REIMBURSED';
@@ -50,8 +52,9 @@ export interface CreateExpenseClaimPayload {
   category: string;
   amount: number;
   expenseDate?: string;
-  receiptNumber: string;
+  receiptNumber?: string;
   remarks?: string;
+  billFile?: File;
 }
 
 export const expenseClaimService = {
@@ -64,11 +67,42 @@ export const expenseClaimService = {
   },
 
   create: async (payload: CreateExpenseClaimPayload): Promise<ExpenseClaimRecord> => {
-    const res = await apiClient.post<ExpenseClaimRecord>('/expense-claims', payload);
+    let body: FormData | CreateExpenseClaimPayload = payload;
+    let headers: Record<string, string> | undefined;
+    if (payload.billFile) {
+      const fd = new FormData();
+      if (payload.employeeId) fd.append('employeeId', payload.employeeId);
+      if (payload.title) fd.append('title', payload.title);
+      fd.append('category', payload.category);
+      fd.append('amount', String(payload.amount));
+      if (payload.expenseDate) fd.append('expenseDate', payload.expenseDate);
+      if (payload.receiptNumber) fd.append('receiptNumber', payload.receiptNumber);
+      if (payload.remarks) fd.append('remarks', payload.remarks);
+      fd.append('bill', payload.billFile);
+      body = fd;
+      headers = { 'Content-Type': 'multipart/form-data' };
+    }
+    const res = await apiClient.post<ExpenseClaimRecord>(
+      '/expense-claims',
+      body,
+      headers ? { headers } : undefined,
+    );
     if (!res?.data) {
       throw new Error('Unable to reach server. Please ensure the backend is running.');
     }
     return res.data;
+  },
+
+  downloadBill: async (id: string, fileName?: string): Promise<void> => {
+    const res = await apiClient.get(`/expense-claims/${id}/bill`, {
+      responseType: 'blob',
+    });
+    const url = URL.createObjectURL(res.data);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName || `expense-bill-${id}`;
+    a.click();
+    URL.revokeObjectURL(url);
   },
 
   approve: async (id: string): Promise<ExpenseClaimRecord> => {

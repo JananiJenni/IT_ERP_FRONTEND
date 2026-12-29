@@ -13,7 +13,6 @@ import {
   Rate,
   Modal,
   Form,
-  Select,
   Input,
   Space,
   Tooltip,
@@ -43,7 +42,7 @@ export const PerformanceManagementPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>(isProjectManager ? 'goals' : 'all');
   const [selectedRecord, setSelectedRecord] = useState<PerformanceAppraisalItem | null>(null);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
-  const [savingReview, setSavingReview] = useState(false);
+  const [savingAction, setSavingAction] = useState<'draft' | 'submit' | null>(null);
   const [form] = Form.useForm();
 
   const loadPerformance = useCallback(async () => {
@@ -137,25 +136,40 @@ export const PerformanceManagementPage: React.FC = () => {
 
   const handleOpenReview = (record: PerformanceAppraisalItem) => {
     setSelectedRecord(record);
+    form.resetFields();
     form.setFieldsValue({
       rating: record.rating ?? undefined,
-      status: record.status,
       kpiSummary: record.kpiSummary,
     });
     setIsReviewModalOpen(true);
   };
 
-  const handleSaveReview = async (values: any) => {
+  const handleSaveReview = async (targetStatus: 'In Review' | 'Completed') => {
     if (!selectedRecord) return;
-    setSavingReview(true);
+    const values = await form.validateFields();
+    if (targetStatus === 'Completed' && (!values.rating || Number(values.rating) < 1)) {
+      form.setFields([
+        {
+          name: 'rating',
+          errors: ['Please select an appraisal rating before submitting'],
+        },
+      ]);
+      return;
+    }
+
+    setSavingAction(targetStatus === 'Completed' ? 'submit' : 'draft');
     try {
       await performanceService.review(selectedRecord.employeeId, {
         rating: values.rating ?? null,
-        status: values.status,
+        status: targetStatus,
         kpiSummary: values.kpiSummary ?? '',
         reviewCycle: selectedRecord.reviewCycle || reviewCycle,
       });
-      notify.success(`Appraisal updated for ${selectedRecord.name}`);
+      notify.success(
+        targetStatus === 'Completed'
+          ? `Review submitted for ${selectedRecord.name}`
+          : `Draft saved for ${selectedRecord.name}`,
+      );
       setIsReviewModalOpen(false);
       setSelectedRecord(null);
       await loadPerformance();
@@ -163,7 +177,7 @@ export const PerformanceManagementPage: React.FC = () => {
       const msg = err?.response?.data?.message || err?.message || 'Failed to save appraisal';
       notify.error(Array.isArray(msg) ? msg.join(', ') : msg);
     } finally {
-      setSavingReview(false);
+      setSavingAction(null);
     }
   };
 
@@ -557,37 +571,49 @@ export const PerformanceManagementPage: React.FC = () => {
           setIsReviewModalOpen(false);
           setSelectedRecord(null);
         }}
-        onOk={() => form.submit()}
-        okText="Save Appraisal"
-        confirmLoading={savingReview}
+        footer={[
+          <Button
+            key="cancel"
+            disabled={savingAction !== null}
+            onClick={() => {
+              setIsReviewModalOpen(false);
+              setSelectedRecord(null);
+            }}
+          >
+            Cancel
+          </Button>,
+          <Button
+            key="draft"
+            loading={savingAction === 'draft'}
+            disabled={savingAction === 'submit'}
+            onClick={() => void handleSaveReview('In Review')}
+          >
+            Save Draft
+          </Button>,
+          <Button
+            key="submit"
+            type="primary"
+            loading={savingAction === 'submit'}
+            disabled={savingAction === 'draft'}
+            onClick={() => void handleSaveReview('Completed')}
+          >
+            Submit Review
+          </Button>,
+        ]}
       >
-        <Form form={form} layout="vertical" onFinish={handleSaveReview} style={{ marginTop: 12 }}>
-          <Row gutter={12}>
-            <Col span={12}>
-              <Form.Item label="Assigned / Completed Goals">
-                <Input
-                  disabled
-                  value={
-                    selectedRecord
-                      ? `${selectedRecord.completedGoals} / ${selectedRecord.assignedGoals} (${
-                          selectedRecord.score === null ? '—' : `${selectedRecord.score}%`
-                        })`
-                      : '—'
-                  }
-                />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item name="status" label="Review Status" rules={[{ required: true }]}>
-                <Select
-                  options={['Completed', 'In Review', 'Pending'].map((s) => ({
-                    value: s,
-                    label: s,
-                  }))}
-                />
-              </Form.Item>
-            </Col>
-          </Row>
+        <Form form={form} layout="vertical" style={{ marginTop: 12 }}>
+          <Form.Item label="Assigned / Completed Goals">
+            <Input
+              disabled
+              value={
+                selectedRecord
+                  ? `${selectedRecord.completedGoals} / ${selectedRecord.assignedGoals} (${
+                      selectedRecord.score === null ? '—' : `${selectedRecord.score}%`
+                    })`
+                  : '—'
+              }
+            />
+          </Form.Item>
           <Form.Item name="rating" label="Appraisal Rating (1–5)">
             <Rate allowClear />
           </Form.Item>

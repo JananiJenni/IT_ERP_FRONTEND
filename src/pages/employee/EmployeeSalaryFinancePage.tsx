@@ -19,6 +19,7 @@ import {
   Tabs,
   Tag,
   Typography,
+  Upload,
   message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
@@ -34,6 +35,7 @@ import {
   Printer,
   Receipt,
   TrendingDown,
+  Upload as UploadIcon,
   Wallet,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -400,13 +402,15 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
     const vals = await claimForm.validateFields();
     setClaimSubmitting(true);
     try {
+      const billFile = vals.bill?.[0]?.originFileObj as File | undefined;
       await expenseClaimService.create({
         category: vals.category,
         title: vals.description,
         remarks: vals.description,
         amount: Number(vals.amount),
-        expenseDate: vals.date || dayjs().format('YYYY-MM-DD'),
-        receiptNumber: vals.receiptNumber.trim(),
+        expenseDate: vals.date ? dayjs(vals.date).format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'),
+        receiptNumber: vals.receiptNumber?.trim() || undefined,
+        billFile,
       });
       const latest = await expenseClaimService.getAll();
       setBackendClaims(latest?.items ?? []);
@@ -767,11 +771,17 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
                                     ? 'Not Applicable'
                                     : 'Pending',
                               receiptNumber: c.receiptNumber || '—',
+                              billFileName: c.billFileName || null,
+                              hasBill: Boolean(c.hasBill),
+                              rejectionReason: c.rejectionReason || '',
                             }))
                         : expenseSummary.filtered.map((c) => ({
                             ...c,
                             claimId: c.id,
                             receiptNumber: '—',
+                            billFileName: null,
+                            hasBill: false,
+                            rejectionReason: '',
                           }));
 
                     return sourceClaims.length ? (
@@ -784,7 +794,25 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
                           { title: 'Date', dataIndex: 'date', key: 'date' },
                           { title: 'Category', dataIndex: 'category', key: 'category', render: (c: string) => <Tag color="blue">{c}</Tag> },
                           { title: 'Description', dataIndex: 'description', key: 'description' },
-                          { title: 'Bill Number', dataIndex: 'receiptNumber', key: 'receiptNumber', render: (v: string) => v || '—' },
+                          {
+                            title: 'Bill',
+                            key: 'bill',
+                            render: (_: unknown, r: any) =>
+                              r.hasBill ? (
+                                <Button
+                                  type="link"
+                                  size="small"
+                                  style={{ padding: 0 }}
+                                  onClick={() =>
+                                    void expenseClaimService.downloadBill(r.id, r.billFileName || undefined)
+                                  }
+                                >
+                                  {r.billFileName || 'Download Bill'}
+                                </Button>
+                              ) : (
+                                r.receiptNumber || '—'
+                              ),
+                          },
                           { title: 'Amount', dataIndex: 'amount', key: 'amount', render: (v: number) => formatINR(v) },
                           {
                             title: 'Approval',
@@ -1026,28 +1054,55 @@ export const EmployeeSalaryFinancePage: React.FC = () => {
         onOk={() => void handleSubmitClaim()}
         destroyOnHidden
       >
-        <Form form={claimForm} layout="vertical" initialValues={{ category: 'Travel', date: dayjs().format('YYYY-MM-DD') }}>
+        <Form form={claimForm} layout="vertical" initialValues={{ category: 'Travel', date: dayjs() }}>
           <Form.Item name="category" label="Category" rules={[{ required: true }]}>
             <Select options={['Travel', 'Client Meal', 'Certification', 'Equipment', 'Internet'].map((c) => ({ value: c, label: c }))} />
           </Form.Item>
-          <Form.Item name="description" label="Description" rules={[{ required: true }]}><Input /></Form.Item>
+          <Form.Item name="description" label="Description" rules={[{ required: true, message: 'Description is required' }]}><Input /></Form.Item>
           <Row gutter={12}>
-            <Col span={12}><Form.Item name="amount" label="Amount (INR)" rules={[{ required: true }]}><InputNumber style={{ width: '100%' }} min={1} /></Form.Item></Col>
-            <Col span={12}><Form.Item name="date" label="Expense Date" rules={[{ required: true }]}><Input placeholder="YYYY-MM-DD" /></Form.Item></Col>
+            <Col span={12}>
+              <Form.Item
+                name="amount"
+                label="Amount (INR)"
+                rules={[
+                  { required: true, message: 'Amount is required' },
+                  {
+                    validator: (_, val) =>
+                      Number(val) > 0
+                        ? Promise.resolve()
+                        : Promise.reject(new Error('Amount must be above 0')),
+                  },
+                ]}
+              >
+                <InputNumber style={{ width: '100%' }} min={0.01} />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="date" label="Expense Date" rules={[{ required: true, message: 'Expense date is required' }]}>
+                <DatePicker
+                  style={{ width: '100%' }}
+                  format="YYYY-MM-DD"
+                  disabledDate={(d) => Boolean(d && d.isAfter(dayjs(), 'day'))}
+                />
+              </Form.Item>
+            </Col>
           </Row>
           <Form.Item
-            name="receiptNumber"
-            label="Bill Number"
-            rules={[
-              { required: true, message: 'Bill number is required' },
-              {
-                validator: (_, val) =>
-                  String(val || '').trim()
-                    ? Promise.resolve()
-                    : Promise.reject(new Error('Bill number is required')),
-              },
-            ]}
+            name="bill"
+            label="Bill Attachment"
+            valuePropName="fileList"
+            getValueFromEvent={(e) => (Array.isArray(e) ? e : e?.fileList)}
+            rules={[{ required: true, message: 'Please attach the bill file' }]}
           >
+            <Upload
+              beforeUpload={() => false}
+              maxCount={1}
+              accept=".pdf,.jpg,.jpeg,.png,.webp"
+            >
+              <Button icon={<UploadIcon size={14} />}>Attach Bill (PDF / Image)</Button>
+            </Upload>
+          </Form.Item>
+          <Form.Item name="receiptNumber" label="Bill Number (Optional)">
             <Input placeholder="e.g. BILL-99201" />
           </Form.Item>
         </Form>

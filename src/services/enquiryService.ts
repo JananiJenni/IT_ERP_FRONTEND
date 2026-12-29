@@ -16,7 +16,7 @@ export interface BackendEnquiry {
   assignedEmployeeId?: string | null;
   followUpDate?: string | null;
   convertedProjectId?: string | null;
-  client?: { id: string; code: string | null; name: string } | null;
+  client?: { id: string; code: string | null; name: string; phone?: string | null } | null;
   assignedEmployee?: {
     id: string;
     employeeCode: string;

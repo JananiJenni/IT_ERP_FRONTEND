@@ -8,7 +8,7 @@ import { Alert, App as AntdApp, Card, Table, Button, Input, Select, Tag, Modal, 
 import { Plus, Search, Eye, Edit, Trash2, Users, Phone, Mail, MoreVertical } from 'lucide-react';
 import { clientStore, THEME, type ClientItem, type RequirementItem } from './clientStore';
 import { clientService, type BackendClient } from '../../services/clientService';
-import { employeeService } from '../../services/employeeService';
+import apiClient from '../../services/apiClient';
 import { enquiryService, type BackendEnquiry } from '../../services/enquiryService';
 import { ClientLifecycleHubPage } from './ClientLifecycleHubPage';
 
@@ -25,7 +25,7 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [employees, setEmployees] = useState<Array<{ id: string; name: string }>>([]);
+  const [employees, setEmployees] = useState<Array<{ id: string; name: string; department?: string | null; designation?: string | null }>>([]);
   const [requirements, setRequirements] = useState<RequirementItem[]>([]);
   const [dbRequirements, setDbRequirements] = useState<ClientRequirementRecord[]>([]);
   const [reqLoading, setReqLoading] = useState(false);
@@ -80,6 +80,7 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
     }
   });
   const [form] = Form.useForm<ClientItem & {
+    relationshipManagerId?: string;
     enquirySubject?: string;
     enquirySource?: string;
     enquiryRequirements?: string;
@@ -167,6 +168,7 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
     state: c.state || '',
     country: c.country || 'India',
     pincode: c.pincode || '',
+    relationshipManagerId: c.relationshipManagerId || undefined,
     relationshipManager: c.relationshipManager
       ? `${c.relationshipManager.firstName} ${c.relationshipManager.lastName}`.trim()
       : '',
@@ -206,18 +208,25 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
     void enquiryService.getAll({ limit: 100 }).then((r) => setAllEnquiries(r.items || [])).catch(() => {});
     const loadAllActiveEmployees = async () => {
       try {
-        const all: Array<{ id: string; name: string }> = [];
-        let page = 1;
-        let total = 0;
-        do {
-          const res = await employeeService.getAll({ page, limit: 100, status: 'Active' });
-          const items = Array.isArray(res?.items) ? res.items : [];
-          all.push(...items.map((e: any) => ({ id: e.id, name: e.name })));
-          total = res?.total ?? all.length;
-          page += 1;
-          if (items.length === 0) break;
-        } while (all.length < total);
-        setEmployees(all);
+        const res = await apiClient.get<
+          Array<{
+            id: string;
+            name?: string;
+            firstName?: string;
+            lastName?: string;
+            department?: { name?: string | null } | null;
+            designation?: { name?: string | null } | null;
+          }>
+        >('/employees/options');
+        const list = Array.isArray(res.data) ? res.data : [];
+        setEmployees(
+          list.map((e) => ({
+            id: e.id,
+            name: e.name || `${e.firstName || ''} ${e.lastName || ''}`.trim(),
+            department: e.department?.name || null,
+            designation: e.designation?.name || null,
+          })),
+        );
       } catch (err: any) {
         message.error(err?.response?.data?.message || err?.message || 'Failed to load active employees');
       }
@@ -288,13 +297,14 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
     setModalOpen(true);
   };
 
-  const openEditModal = (record: ClientItem) => {
+  const openEditModal = (record: ClientItem & { relationshipManagerId?: string }) => {
     setEditingClient(record);
     const uuid = clientUuidMap[record.clientId] || record.clientId;
     const latestEnq = allEnquiries.find((e) => e.clientId === uuid);
     setEditingEnquiryId(latestEnq?.id || null);
     form.setFieldsValue({
       ...record,
+      relationshipManagerId: record.relationshipManagerId || undefined,
       enquirySubject: latestEnq?.subject || '',
       enquirySource: latestEnq?.source || 'Direct',
       enquiryAssignedEmployeeId: latestEnq?.assignedEmployeeId || undefined,
@@ -323,6 +333,7 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
   };
 
   const handleSave = async (values: ClientItem & {
+    relationshipManagerId?: string;
     enquirySubject?: string;
     enquirySource?: string;
     enquiryRequirements?: string;
@@ -332,9 +343,6 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
     setSaving(true);
     try {
       if (editingClient) {
-        const matchedEmp = employees.find(
-          (e) => e.id === values.relationshipManager || e.name === values.relationshipManager,
-        );
         const payload = {
           name: values.clientName?.trim(),
           contactPerson: values.contactPerson?.trim(),
@@ -348,7 +356,7 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
           state: values.state?.trim(),
           country: values.country?.trim() || 'India',
           pincode: values.pincode?.trim(),
-          relationshipManagerId: matchedEmp?.id,
+          relationshipManagerId: values.relationshipManagerId ?? null,
           status: values.clientStatus || 'Active',
         };
         const uuid = clientUuidMap[editingClient.clientId] || editingClient.clientId;
@@ -416,9 +424,6 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
         return;
       }
 
-        const matchedEmp = employees.find(
-          (e) => e.id === values.relationshipManager || e.name === values.relationshipManager,
-        );
         const created = await clientService.create({
           name: values.clientName?.trim(),
           contactPerson: values.contactPerson?.trim(),
@@ -432,7 +437,7 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
           state: values.state?.trim(),
           country: values.country?.trim() || 'India',
           pincode: values.pincode?.trim(),
-          relationshipManagerId: matchedEmp?.id,
+          relationshipManagerId: values.relationshipManagerId || undefined,
           status: values.clientStatus || 'Active',
         });
         savePendingClient(null);
@@ -570,6 +575,12 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
               ),
             },
             {
+              title: 'Relationship Manager',
+              dataIndex: 'relationshipManager',
+              key: 'relationshipManager',
+              render: (v: string) => v || '—',
+            },
+            {
               title: 'Projects',
               dataIndex: 'totalProjects',
               key: 'totalProjects',
@@ -648,6 +659,7 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
       </Card>
 
       <Modal
+        forceRender
         title={editingClient ? 'Edit Client' : 'Register Client'}
         open={modalOpen}
         confirmLoading={saving}
@@ -839,7 +851,26 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
                 <Input />
               </Form.Item>
             </Col>
-            <Col span={12}><Form.Item name="relationshipManager" label="Relationship Manager"><Input /></Form.Item></Col>
+            <Col span={12}>
+              <Form.Item name="relationshipManagerId" label="Relationship Manager">
+                <Select
+                  allowClear
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="Select relationship manager"
+                  filterOption={(input, option) =>
+                    String(option?.label ?? '').toLowerCase().includes(input.trim().toLowerCase())
+                  }
+                  options={employees.map((e) => {
+                    const roleOrDept = e.designation || e.department;
+                    return {
+                      value: e.id,
+                      label: roleOrDept ? `${e.name} (${roleOrDept})` : e.name,
+                    };
+                  })}
+                />
+              </Form.Item>
+            </Col>
             <Col span={12}>
               <Form.Item
                 name="clientStatus"
@@ -881,6 +912,7 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
                     <Text><strong>Email:</strong> {viewingClient.email}</Text>
                     <Text><strong>Phone:</strong> {viewingClient.mobileNumber}</Text>
                     <Text><strong>GSTIN:</strong> {viewingClient.gstNumber || '—'}</Text>
+                    <Text><strong>Relationship Manager:</strong> {viewingClient.relationshipManager || '—'}</Text>
                     <Text><strong>Address:</strong> {viewingClient.billingAddress}</Text>
                   </Space>
                 ),
@@ -1105,6 +1137,7 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
       </Modal>
 
       <Modal
+        forceRender
         title={`Add Enquiry – ${viewingClient?.clientName || ''}`}
         open={enqModalOpen}
         confirmLoading={savingEnquiry}

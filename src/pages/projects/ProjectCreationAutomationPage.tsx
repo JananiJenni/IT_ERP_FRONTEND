@@ -23,6 +23,7 @@ import {
 import dayjs from 'dayjs';
 import { Edit, Eye, Upload as UploadIcon } from 'lucide-react';
 import { projectService, type BackendProject } from '../../services/projectService';
+import { clientService } from '../../services/clientService';
 import { employeeService } from '../../services/employeeService';
 import { taskService, type BackendTask } from '../../services/taskService';
 import '../reports/ReportsAnalyticsPage.css';
@@ -42,6 +43,7 @@ export const ProjectCreationAutomationPage: React.FC = () => {
   const screens = Grid.useBreakpoint();
   const isMdOrUp = !!screens.md;
   const [projects, setProjects] = useState<ProjectWithMembers[]>([]);
+  const [clients, setClients] = useState<Array<{ id: string; code?: string | null; name: string }>>([]);
   const [tasks, setTasks] = useState<BackendTask[]>([]);
   const [employees, setEmployees] = useState<Array<{ id: string; userId?: string | null; name: string }>>([]);
   const [projectManagers, setProjectManagers] = useState<Array<{ id: string; name: string }>>([]);
@@ -59,6 +61,7 @@ export const ProjectCreationAutomationPage: React.FC = () => {
   const [deliverables, setDeliverables] = useState<string[]>([]);
   const [deliverableInput, setDeliverableInput] = useState('');
   const [form] = Form.useForm();
+  const selectedClientId = Form.useWatch('clientId', form) as string | undefined;
 
   const loadData = async () => {
     setLoading(true);
@@ -75,8 +78,9 @@ export const ProjectCreationAutomationPage: React.FC = () => {
       return e?.message || fallback;
     };
     try {
-      const [projRes, taskRes, empRes, deptRes, pmRes, tlRes] = await Promise.all([
+      const [projRes, clientRes, taskRes, empRes, deptRes, pmRes, tlRes] = await Promise.all([
         projectService.getAll({ limit: 100 }),
+        clientService.getAll({ limit: 100 }).catch(() => ({ items: [] })),
         taskService.getAll(),
         employeeService.getAll({ limit: 100, status: 'Active' }),
         employeeService.getDepartments().catch((err: unknown) => {
@@ -94,7 +98,18 @@ export const ProjectCreationAutomationPage: React.FC = () => {
             return { items: [], total: 0 };
           }),
       ]);
-      setProjects((projRes.items || []) as ProjectWithMembers[]);
+      const projItems = (projRes.items || []) as ProjectWithMembers[];
+      setProjects(projItems);
+      const clientMap = new Map<string, { id: string; code?: string | null; name: string }>();
+      for (const c of clientRes.items || []) {
+        clientMap.set(c.id, { id: c.id, code: c.code, name: c.name });
+      }
+      for (const p of projItems) {
+        if (p.client && !clientMap.has(p.client.id)) {
+          clientMap.set(p.client.id, { id: p.client.id, code: p.client.code, name: p.client.name });
+        }
+      }
+      setClients(Array.from(clientMap.values()));
       setTasks(taskRes);
       setDepartments(Array.isArray(deptRes) ? deptRes : []);
       const mapEmp = (e: { id: string; userId?: string | null; role?: string; firstName: string; lastName: string; employeeCode?: string | null }) => ({
@@ -119,12 +134,25 @@ export const ProjectCreationAutomationPage: React.FC = () => {
     void loadData();
   }, []);
 
-  const openEdit = (record: ProjectWithMembers) => {
+  const clearProjectFields = (keepClientId?: string) => {
+    setEditingProject(null);
+    setDeliverables([]);
+    setDeliverableInput('');
+    form.resetFields();
+    if (keepClientId) {
+      form.setFieldsValue({ clientId: keepClientId });
+    }
+  };
+
+  const openEdit = (record: ProjectWithMembers, shouldScroll = true) => {
     setEditingProject(record);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (shouldScroll) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
     form.setFieldsValue({
       projectCode: record.code || record.id.slice(0, 8),
-      clientName: record.client?.name || '—',
+      clientId: record.clientId || record.client?.id || undefined,
+      existingProjectId: record.id,
       name: record.name,
       projectType: record.projectType || undefined,
       category: record.category || undefined,
@@ -152,6 +180,7 @@ export const ProjectCreationAutomationPage: React.FC = () => {
   };
 
   const handleSave = async (values: {
+    clientId?: string;
     name?: string;
     projectType?: string;
     category?: string;
@@ -174,16 +203,19 @@ export const ProjectCreationAutomationPage: React.FC = () => {
     startDate?: dayjs.Dayjs;
     deadline?: dayjs.Dayjs;
   }) => {
-    if (!editingProject) return;
+    if (!editingProject && !values.clientId) {
+      message.error('Please select a client');
+      return;
+    }
     if (values.startDate && values.deadline && values.deadline.isBefore(values.startDate, 'day')) {
       message.error('End Date must not be before Start Date');
       return;
     }
 
-    const oldIds = (editingProject.projectMembers || []).map((m) => m.employeeId);
+    const oldIds = (editingProject?.projectMembers || []).map((m) => m.employeeId);
     const nextIds = values.memberIds || [];
     const removedIds = oldIds.filter((id) => !nextIds.includes(id));
-    if (removedIds.length > 0) {
+    if (editingProject && removedIds.length > 0) {
       const hasUnfinished = tasks.some(
         (t) =>
           t.projectId === editingProject.id &&
@@ -198,7 +230,8 @@ export const ProjectCreationAutomationPage: React.FC = () => {
 
     setSaving(true);
     try {
-      await projectService.update(editingProject.id, {
+      const payload = {
+        ...(values.clientId ? { clientId: values.clientId } : {}),
         name: values.name,
         projectType: values.projectType,
         category: values.category,
@@ -227,13 +260,19 @@ export const ProjectCreationAutomationPage: React.FC = () => {
         assignedTeam: values.assignedTeam || null,
         startDate: values.startDate ? values.startDate.format('YYYY-MM-DD') : undefined,
         deadline: values.deadline ? values.deadline.format('YYYY-MM-DD') : undefined,
-      });
-      message.success('Project updated');
-      setEditingProject(null);
+      };
+      if (editingProject) {
+        await projectService.update(editingProject.id, payload);
+        message.success('Project updated');
+      } else {
+        await projectService.create(payload);
+        message.success('Project created');
+      }
+      clearProjectFields();
       await loadData();
     } catch (err: unknown) {
       const typedErr = err as { response?: { data?: { message?: string | string[] } }; message?: string };
-      const msg = typedErr?.response?.data?.message || typedErr?.message || 'Failed to update project';
+      const msg = typedErr?.response?.data?.message || typedErr?.message || 'Failed to save project';
       message.error(Array.isArray(msg) ? msg.join(', ') : msg);
     } finally {
       setSaving(false);
@@ -248,17 +287,12 @@ export const ProjectCreationAutomationPage: React.FC = () => {
       </div>
 
       <Card
-        title={editingProject ? `Edit Project – ${editingProject.code || editingProject.name}` : 'Project Details (Click Edit on a row below)'}
+        title={editingProject ? `Edit Project – ${editingProject.code || editingProject.name}` : 'Create / Update Project'}
         style={{ borderRadius: 14, marginBottom: 16 }}
         extra={
-          editingProject ? (
+          editingProject || selectedClientId ? (
             <Button
-              onClick={() => {
-                setEditingProject(null);
-                setDeliverables([]);
-                setDeliverableInput('');
-                form.resetFields();
-              }}
+              onClick={() => clearProjectFields()}
             >
               Clear
             </Button>
@@ -269,15 +303,64 @@ export const ProjectCreationAutomationPage: React.FC = () => {
           <Card size="small" title="1. Project Basic Details" style={{ marginBottom: 12, borderRadius: 10 }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
               <Form.Item name="projectCode" label="Project ID">
-                <Input readOnly disabled />
+                <Input readOnly disabled placeholder="Auto-generated" />
               </Form.Item>
-              <Form.Item name="clientName" label="Client">
-                <Input readOnly disabled />
+              <Form.Item name="clientId" label="Client" rules={[{ required: true, message: 'Please select a client' }]}>
+                <Select
+                  allowClear
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="Select client"
+                  options={clients.map((c) => ({
+                    value: c.id,
+                    label: c.code ? `${c.code} — ${c.name}` : c.name,
+                  }))}
+                  onChange={(val) => {
+                    clearProjectFields(val);
+                    if (val) {
+                      const clientProjects = projects.filter(
+                        (p) => (p.clientId || p.client?.id) === val,
+                      );
+                      if (clientProjects.length === 1) {
+                        openEdit(clientProjects[0], false);
+                      }
+                    }
+                  }}
+                />
+              </Form.Item>
+              <Form.Item name="existingProjectId" label="Existing Project (Optional)">
+                <Select
+                  allowClear
+                  showSearch
+                  disabled={!selectedClientId}
+                  optionFilterProp="label"
+                  placeholder={selectedClientId ? 'Select existing project or leave empty' : 'Select a client first'}
+                  options={projects
+                    .filter((p) => (p.clientId || p.client?.id) === selectedClientId)
+                    .map((p) => ({
+                      value: p.id,
+                      label: p.code ? `${p.code} — ${p.name}` : p.name,
+                    }))}
+                  onChange={(projId) => {
+                    if (!projId) {
+                      clearProjectFields(selectedClientId);
+                      return;
+                    }
+                    const found = projects.find((p) => p.id === projId);
+                    if (found) {
+                      openEdit(found, false);
+                    }
+                  }}
+                />
               </Form.Item>
               <Form.Item name="name" label="Project Name" rules={[{ required: true }]}>
                 <Input />
               </Form.Item>
-              <Form.Item name="projectType" label="Project Type">
+              <Form.Item
+                name="projectType"
+                label="Project Type"
+                rules={!editingProject ? [{ required: true, message: 'Please select project type' }] : undefined}
+              >
                 <Select
                   allowClear
                   placeholder="Select project type"
@@ -386,11 +469,11 @@ export const ProjectCreationAutomationPage: React.FC = () => {
 
           <Card size="small" title="3. Budget & Payment Details" style={{ marginBottom: 12, borderRadius: 10 }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
-              <Form.Item name="projectValue" label="Estimated Value (INR)" initialValue={0}>
-                <InputNumber style={{ width: '100%' }} min={0} />
+              <Form.Item name="projectValue" label="Project Value (INR)">
+                <InputNumber style={{ width: '100%' }} min={0} placeholder="Enter project value" />
               </Form.Item>
-              <Form.Item name="advanceAmount" label="Advance Amount (INR)" initialValue={0}>
-                <InputNumber style={{ width: '100%' }} min={0} />
+              <Form.Item name="advanceAmount" label="Advance Amount (INR)">
+                <InputNumber style={{ width: '100%' }} min={0} placeholder="Enter advance amount" />
               </Form.Item>
               <Form.Item
                 noStyle
@@ -401,7 +484,7 @@ export const ProjectCreationAutomationPage: React.FC = () => {
                 {({ getFieldValue }) => {
                   const total = Number(getFieldValue('projectValue') || 0);
                   const advance = Number(getFieldValue('advanceAmount') || 0);
-                  const remaining = Math.max(0, total - advance);
+                  const remaining = total - advance;
                   return (
                     <Form.Item label="Remaining Amount (INR)">
                       <Text strong>₹{remaining.toLocaleString('en-IN')}</Text>
@@ -571,8 +654,8 @@ export const ProjectCreationAutomationPage: React.FC = () => {
             </Upload>
           </Card>
 
-          <Button type="primary" htmlType="submit" loading={saving} disabled={!editingProject}>
-            Save Changes
+          <Button type="primary" htmlType="submit" loading={saving} disabled={!editingProject && !selectedClientId}>
+            {editingProject ? 'Update Project' : 'Create Project'}
           </Button>
         </Form>
       </Card>
@@ -582,11 +665,20 @@ export const ProjectCreationAutomationPage: React.FC = () => {
           loading={loading}
           dataSource={projects}
           rowKey="id"
+          scroll={{ x: 'max-content' }}
           pagination={{ pageSize: 10 }}
           columns={[
             { title: 'Project ID', dataIndex: 'code', render: (c: string | null, r) => c || r.id.slice(0, 8) },
             { title: 'Project Name', dataIndex: 'name', render: (v: string) => <Text strong>{v}</Text> },
             { title: 'Client', render: (_: unknown, r) => r.client?.name || '—' },
+            {
+              title: 'Project Value',
+              dataIndex: 'projectValue',
+              render: (v: string | number | null | undefined) =>
+                v !== null && v !== undefined && v !== ''
+                  ? `₹${Number(v).toLocaleString('en-IN')}`
+                  : '—',
+            },
             {
               title: 'Team',
               render: (_: unknown, r) => {
@@ -625,6 +717,7 @@ export const ProjectCreationAutomationPage: React.FC = () => {
             { title: 'Status', dataIndex: 'status', render: (s: string) => <Tag color="blue">{s}</Tag> },
             {
               title: 'Actions',
+              fixed: 'right' as const,
               render: (_: unknown, r) => (
                 <Space>
                   <Button size="small" icon={<Eye size={14} />} onClick={() => setViewingProject(r)}>
@@ -667,7 +760,7 @@ export const ProjectCreationAutomationPage: React.FC = () => {
                 ? (viewingProject.projectMembers || []).map((m) => `${m.employee.firstName} ${m.employee.lastName}`.trim()).join(', ')
                 : '—'}
             </Descriptions.Item>
-            <Descriptions.Item label="Estimated Value (INR)">
+            <Descriptions.Item label="Project Value (INR)">
               {viewingProject.projectValue !== null && viewingProject.projectValue !== undefined
                 ? `₹${Number(viewingProject.projectValue).toLocaleString('en-IN')}`
                 : '—'}

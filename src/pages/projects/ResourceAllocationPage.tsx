@@ -94,7 +94,7 @@ export const ResourceAllocationPage: React.FC = () => {
       const [allocRes, projRes, empRes, msRes, taskRes, workloadRes] = await Promise.all([
         resourceAllocationService.getAll(),
         projectService.getAll({ limit: 100 }),
-        apiClient.get<{ data?: EmployeeOption[] } | EmployeeOption[]>('/employees?limit=200'),
+        apiClient.get<{ data?: EmployeeOption[] } | EmployeeOption[]>('/employees/options'),
         milestoneService.getAll(),
         taskService.getAll(),
         resourceAllocationService.getEmployeeWorkload(),
@@ -133,6 +133,56 @@ export const ResourceAllocationPage: React.FC = () => {
     () => allocations.filter((a) => a.status !== 'Released'),
     [allocations],
   );
+
+  const taskProjectOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of projects) {
+      map.set(p.id, p.code ? `${p.code} - ${p.name}` : p.name);
+    }
+    for (const t of tasks) {
+      const pid = t.projectId || t.project?.id;
+      if (!pid || map.has(pid)) continue;
+      const pname = t.project?.name || pid;
+      map.set(pid, t.project?.code ? `${t.project.code} - ${pname}` : pname);
+    }
+    return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
+  }, [projects, tasks]);
+
+  const taskStatusOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const t of tasks) {
+      const raw = String(t.status || '').trim();
+      if (!raw) continue;
+      const key = raw.toLowerCase();
+      if (!seen.has(key)) {
+        seen.set(key, raw);
+      }
+    }
+    if (seen.size === 0) {
+      for (const s of ['To Do', 'In Progress', 'Review', 'Done']) {
+        seen.set(s.toLowerCase(), s);
+      }
+    }
+    return Array.from(seen.values()).map((s) => ({ value: s, label: s }));
+  }, [tasks]);
+
+  const filteredTasks = useMemo(() => {
+    const empFilter = taskEmpFilter || 'ALL';
+    const projFilter = taskProjectFilter || 'ALL';
+    const statusFilterVal = (taskStatusFilter || 'ALL').trim().toLowerCase();
+    return tasks.filter((t) => {
+      if (empFilter !== 'ALL' && t.assignedEmployeeId !== empFilter) return false;
+      const taskProjId = t.projectId || t.project?.id;
+      if (projFilter !== 'ALL' && taskProjId !== projFilter) return false;
+      if (
+        statusFilterVal !== 'all' &&
+        String(t.status || '').trim().toLowerCase() !== statusFilterVal
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [tasks, taskEmpFilter, taskProjectFilter, taskStatusFilter]);
 
   const stats = useMemo(() => {
     const uniqueEmps = new Set(activeAllocations.map((a) => a.employeeId)).size;
@@ -430,8 +480,9 @@ export const ResourceAllocationPage: React.FC = () => {
                 <>
                   <Space wrap style={{ marginBottom: 16 }}>
                     <Select
+                      allowClear
                       value={taskEmpFilter}
-                      onChange={setTaskEmpFilter}
+                      onChange={(v) => setTaskEmpFilter(v || 'ALL')}
                       style={{ width: 200 }}
                       options={[
                         { value: 'ALL', label: 'All Employees' },
@@ -442,27 +493,25 @@ export const ResourceAllocationPage: React.FC = () => {
                       ]}
                     />
                     <Select
+                      allowClear
+                      showSearch
+                      optionFilterProp="label"
                       value={taskProjectFilter}
-                      onChange={setTaskProjectFilter}
-                      style={{ width: 220 }}
+                      onChange={(v) => setTaskProjectFilter(v || 'ALL')}
+                      style={{ width: 240 }}
                       options={[
                         { value: 'ALL', label: 'All Projects' },
-                        ...projects.map((p) => ({
-                          value: p.id,
-                          label: p.name,
-                        })),
+                        ...taskProjectOptions,
                       ]}
                     />
                     <Select
+                      allowClear
                       value={taskStatusFilter}
-                      onChange={setTaskStatusFilter}
+                      onChange={(v) => setTaskStatusFilter(v || 'ALL')}
                       style={{ width: 160 }}
                       options={[
                         { value: 'ALL', label: 'All Statuses' },
-                        ...['To Do', 'In Progress', 'Review', 'Done'].map((s) => ({
-                          value: s,
-                          label: s,
-                        })),
+                        ...taskStatusOptions,
                       ]}
                     />
                   </Space>
@@ -470,12 +519,7 @@ export const ResourceAllocationPage: React.FC = () => {
                     className="deep-purple-table"
                     loading={loading}
                     rowKey="id"
-                    dataSource={tasks.filter((t) => {
-                      if (taskEmpFilter !== 'ALL' && t.assignedEmployeeId !== taskEmpFilter) return false;
-                      if (taskProjectFilter !== 'ALL' && t.projectId !== taskProjectFilter) return false;
-                      if (taskStatusFilter !== 'ALL' && t.status !== taskStatusFilter) return false;
-                      return true;
-                    })}
+                    dataSource={filteredTasks}
                     columns={[
                       {
                         title: 'Employee',

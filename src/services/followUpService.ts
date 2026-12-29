@@ -15,7 +15,15 @@ export interface BackendFollowUp {
   notes?: string | null;
   status: FollowUpStatus;
   client?: { id: string; code: string | null; name: string; email?: string | null; phone?: string | null } | null;
-  enquiry?: { id: string; code: string | null; subject: string } | null;
+  enquiry?: {
+    id: string;
+    code: string | null;
+    subject: string;
+    status?: string;
+    prospectName?: string | null;
+    phone?: string | null;
+    client?: { id: string; name: string; phone?: string | null } | null;
+  } | null;
   assignedEmployee?: { id: string; employeeCode: string; firstName: string; lastName: string } | null;
 }
 

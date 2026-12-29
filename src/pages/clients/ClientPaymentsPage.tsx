@@ -511,47 +511,50 @@ export const ClientPaymentsPage: React.FC = () => {
             </Col>
             <Col span={6}>
               <Form.Item label="Payment Method" name="paymentMethod" rules={[{ required: true }]}>
-                <Select options={['Bank Transfer', 'UPI', 'Cheque', 'Cash', 'Other'].map((v) => ({ value: v, label: v }))} />
+                <Select options={['Bank Transfer', 'UPI', 'Card', 'Cheque', 'Cash', 'Other'].map((v) => ({ value: v, label: v }))} />
               </Form.Item>
             </Col>
           </Row>
 
           <Row gutter={12}>
-            {(watchedMethod === 'Bank Transfer' || watchedMethod === 'UPI') && (
-              <Col span={12}>
-                <Form.Item
-                  label="Transaction Reference (UTR)"
-                  name="referenceNumber"
-                  rules={[{ required: true, whitespace: true, message: 'UTR / Transaction ID is required' }]}
-                >
-                  <Input placeholder="Enter UTR / Transaction ID" />
-                </Form.Item>
-              </Col>
-            )}
-            {watchedMethod === 'Cheque' && (
-              <Col span={12}>
-                <Form.Item
-                  label="Cheque Number"
-                  name="chequeNumber"
-                  rules={[{ required: true, whitespace: true, message: 'Cheque number is required' }]}
-                >
-                  <Input placeholder="Enter Cheque Number" />
-                </Form.Item>
-              </Col>
-            )}
-            {(watchedMethod === 'Cash' || watchedMethod === 'Other') && (
-              <Col span={12}>
-                <Form.Item label="Reference / Receipt No (Optional)" name="referenceNumber">
-                  <Input
-                    placeholder={
-                      watchedMethod === 'Cash'
-                        ? 'Leave blank to auto-generate CASH-PAY-xxxx'
-                        : 'Optional reference number'
+            <Col span={12}>
+              {(() => {
+                const isCash = watchedMethod === 'Cash';
+                const label =
+                  watchedMethod === 'UPI' || watchedMethod === 'Bank Transfer'
+                    ? 'UTR'
+                    : watchedMethod === 'Cheque'
+                      ? 'Cheque Number'
+                      : watchedMethod === 'Card'
+                        ? 'Transaction ID'
+                        : isCash
+                          ? 'Reference / Receipt No (Optional)'
+                          : 'Reference / UTR';
+                const placeholder =
+                  watchedMethod === 'UPI' || watchedMethod === 'Bank Transfer'
+                    ? 'Enter UTR'
+                    : watchedMethod === 'Cheque'
+                      ? 'Enter Cheque Number'
+                      : watchedMethod === 'Card'
+                        ? 'Enter Transaction ID'
+                        : isCash
+                          ? 'Leave blank to auto-generate CASH-PAY-xxxx'
+                          : 'Enter Reference / UTR';
+                return (
+                  <Form.Item
+                    label={label}
+                    name="referenceNumber"
+                    rules={
+                      isCash
+                        ? undefined
+                        : [{ required: true, whitespace: true, message: `${label} is required` }]
                     }
-                  />
-                </Form.Item>
-              </Col>
-            )}
+                  >
+                    <Input placeholder={placeholder} />
+                  </Form.Item>
+                );
+              })()}
+            </Col>
             <Col span={12}>
               <Form.Item label="Received By">
                 <Input readOnly value={user?.name || 'Finance Manager'} style={{ background: '#F8FAFC' }} />

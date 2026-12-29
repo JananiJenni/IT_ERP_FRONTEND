@@ -5,12 +5,15 @@ export interface ClientInvoiceRecord {
   invoiceNumber: string;
   clientId: string;
   clientName: string;
+  clientAddress?: string;
+  clientGstin?: string;
   projectId: string;
   projectName: string;
   projectValue: number;
   issueDate: string;
   dueDate: string;
   subtotal: number;
+  gstRate?: number;
   taxAmount: number;
   totalAmount: number;
   paidAmount: number;

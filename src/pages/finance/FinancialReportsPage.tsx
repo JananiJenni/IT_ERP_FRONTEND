@@ -104,7 +104,12 @@ const EMPTY_REPORT: FinancialReportsResponse = {
 export const FinancialReportsPage: React.FC = () => {
   const { message } = App.useApp();
   const { user, allowedModules } = useAuth() as any;
-  const canViewReports = canAccessRoute('/app/finance/reports', user?.role, allowedModules);
+  const canViewReports = canAccessRoute(
+    '/app/finance/reports',
+    user?.role,
+    allowedModules,
+    user?.rolePermissions,
+  );
 
   const [report, setReport] = useState<FinancialReportsResponse>(EMPTY_REPORT);
   const [loading, setLoading] = useState(false);
@@ -1237,6 +1242,7 @@ export const FinancialReportsPage: React.FC = () => {
                       className="deep-purple-table"
                       rowKey="key"
                       dataSource={reportDirectory}
+                      scroll={{ x: 'max-content' }}
                       pagination={false}
                       columns={[
                         {
@@ -1261,6 +1267,7 @@ export const FinancialReportsPage: React.FC = () => {
                         {
                           title: 'Actions',
                           key: 'actions',
+                          fixed: 'right' as const,
                           render: (_: any, r) => (
                             <Space>
                               <Button

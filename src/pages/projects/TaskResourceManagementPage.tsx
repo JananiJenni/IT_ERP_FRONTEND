@@ -952,6 +952,8 @@ export const TaskResourceManagementPage: React.FC = () => {
   const isEmployee = String(user?.role || '').toUpperCase() === 'EMPLOYEE';
   const [activeTab, setActiveTab] = useState<'projects' | 'assignment'>('projects');
   const [assignedProjectId, setAssignedProjectId] = useState<string>(highlightProjectId);
+  const [projectFilter, setProjectFilter] = useState<string>(highlightProjectId || 'ALL');
+  const [teamFilter, setTeamFilter] = useState<string>('ALL');
   const [openCreateTrigger, setOpenCreateTrigger] = useState(0);
   const [projSearch, setProjSearch] = useState('');
   const [projects, setProjects] = useState<BackendProject[]>([]);
@@ -982,20 +984,74 @@ export const TaskResourceManagementPage: React.FC = () => {
     loadData();
   }, [loadData]);
 
+  const topFilteredProjects = useMemo(() => {
+    return projects.filter((p) => {
+      if (projectFilter !== 'ALL' && p.id !== projectFilter) return false;
+      if (teamFilter !== 'ALL' && ((p as any).assignedTeam || '') !== teamFilter) return false;
+      return true;
+    });
+  }, [projects, projectFilter, teamFilter]);
+
+  const topFilteredTasks = useMemo(() => {
+    const allowedProjectIds = new Set(topFilteredProjects.map((p) => p.id));
+    return tasks.filter((t) => allowedProjectIds.has(t.projectId));
+  }, [tasks, topFilteredProjects]);
+
+  const topStats = useMemo(() => {
+    const norm = (s?: string | null) => (s ?? '').trim().toLowerCase();
+    const isCompleted = (s?: string | null) => {
+      const n = norm(s);
+      return n === 'done' || n === 'completed';
+    };
+    const isToDo = (s?: string | null) => {
+      const n = norm(s);
+      return n === 'to do' || n === 'todo' || n === '';
+    };
+    const isInProgress = (s?: string | null) => {
+      const n = norm(s);
+      return n === 'in progress' || n === 'in_progress';
+    };
+    const today = dayjs();
+    let todo = 0;
+    let inProgress = 0;
+    let completed = 0;
+    let overdue = 0;
+    for (const t of topFilteredTasks) {
+      if (isCompleted(t.status)) {
+        completed += 1;
+      } else {
+        if (isToDo(t.status)) todo += 1;
+        else if (isInProgress(t.status)) inProgress += 1;
+        if (t.dueDate && dayjs(t.dueDate).isBefore(today, 'day')) {
+          overdue += 1;
+        }
+      }
+    }
+    return {
+      totalProjects: topFilteredProjects.length,
+      totalTasks: topFilteredTasks.length,
+      todo,
+      inProgress,
+      completed,
+      overdue,
+    };
+  }, [topFilteredProjects, topFilteredTasks]);
+
   const filteredProjects = useMemo(() => {
     const q = projSearch.trim().toLowerCase();
-    return projects
+    return topFilteredProjects
       .filter((p) => {
         if (!q) return true;
         return (
           p.name?.toLowerCase().includes(q) ||
+          ((p as any).code || '')?.toLowerCase().includes(q) ||
           ((p as any).projectId || p.id)?.toLowerCase().includes(q) ||
           p.client?.name?.toLowerCase().includes(q)
         );
       })
       .map((p) => ({
         ...p,
-        displayId: (p as any).projectId || p.id.slice(0, 8).toUpperCase(),
+        displayId: (p as any).code || (p as any).projectId || '—',
         clientName: p.client?.name || '—',
         teamName: (p as any).assignedTeam || '—',
         manager: (p as any).manager
@@ -1007,7 +1063,7 @@ export const TaskResourceManagementPage: React.FC = () => {
         startDateFmt: p.startDate ? dayjs(p.startDate).format('DD-MM-YYYY') : '—',
         endDateFmt: (p as any).endDate ? dayjs((p as any).endDate).format('DD-MM-YYYY') : '—',
       }));
-  }, [projects, projSearch]);
+  }, [topFilteredProjects, projSearch]);
 
   return (
     <div style={{ padding: '4px 2px 24px' }}>
@@ -1039,21 +1095,22 @@ export const TaskResourceManagementPage: React.FC = () => {
         </div>
         <Space wrap>
           <Select
-            defaultValue="ALL"
-            style={{ width: 150 }}
+            value={projectFilter}
+            style={{ width: 170 }}
             options={[
               { value: 'ALL', label: 'All Projects' },
-              ...projects.map((p) => ({ value: p.id, label: p.name })),
+              ...projects.map((p) => ({ value: p.id, label: p.code ? `${p.code} — ${p.name}` : p.name })),
             ]}
             onChange={(val) => {
+              setProjectFilter(val);
               if (val !== 'ALL') {
                 setAssignedProjectId(val);
               }
             }}
           />
           <Select
-            defaultValue="ALL"
-            style={{ width: 145 }}
+            value={teamFilter}
+            style={{ width: 155 }}
             options={[
               { value: 'ALL', label: 'All Teams' },
               ...Array.from(new Set(projects.map((p: any) => p.assignedTeam).filter(Boolean))).map((t) => ({
@@ -1061,12 +1118,58 @@ export const TaskResourceManagementPage: React.FC = () => {
                 label: t,
               })),
             ]}
+            onChange={(val) => setTeamFilter(val)}
           />
           <Tag color="green" style={{ padding: '5px 14px', borderRadius: 20, fontWeight: 700, fontSize: 12.5, margin: 0 }}>
             IT Projects
           </Tag>
         </Space>
       </div>
+
+      {/* Stat Cards */}
+      <Row gutter={[14, 14]} style={{ marginBottom: 16 }}>
+        {[
+          { label: 'Total Projects', val: topStats.totalProjects, iconBg: '#0EA5E9', bg: 'linear-gradient(135deg, #F0F9FF 0%, #E0F2FE 100%)', border: '#BAE6FD', icon: '◫' },
+          { label: 'Total Tasks', val: topStats.totalTasks, iconBg: '#2563EB', bg: 'linear-gradient(135deg, #EFF6FF 0%, #DBEAFE 100%)', border: '#BFDBFE', icon: '✓' },
+          { label: 'To Do', val: topStats.todo, iconBg: '#64748B', bg: 'linear-gradient(135deg, #F8FAFC 0%, #F1F5F9 100%)', border: '#CBD5E1', icon: '○' },
+          { label: 'In Progress', val: topStats.inProgress, iconBg: '#7C3AED', bg: 'linear-gradient(135deg, #F5F3FF 0%, #EDE9FE 100%)', border: '#DDD6FE', icon: '◷' },
+          { label: 'Completed', val: topStats.completed, iconBg: '#10B981', bg: 'linear-gradient(135deg, #ECFDF5 0%, #D1FAE5 100%)', border: '#A7F3D0', icon: '✔' },
+          { label: 'Overdue', val: topStats.overdue, iconBg: '#EF4444', bg: 'linear-gradient(135deg, #FFF1F2 0%, #FFE4E6 100%)', border: '#FECDD3', icon: '!' },
+        ].map((k) => (
+          <Col xs={12} sm={8} lg={4} key={k.label}>
+            <Card
+              variant="borderless"
+              style={{ borderRadius: 16, background: k.bg, border: `1px solid ${k.border}`, boxShadow: '0 4px 14px rgba(15, 23, 42, 0.04)' }}
+              styles={{ body: { padding: '14px 16px', background: k.bg, borderRadius: 16 } }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <div
+                  style={{
+                    width: 38,
+                    height: 38,
+                    borderRadius: '50%',
+                    background: k.iconBg,
+                    color: '#FFFFFF',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontWeight: 800,
+                    fontSize: 15,
+                    flexShrink: 0,
+                    boxShadow: '0 4px 10px rgba(15, 23, 42, 0.14)',
+                  }}
+                >
+                  {k.icon}
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: '#475569', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{k.label}</div>
+                  <div style={{ fontSize: 24, fontWeight: 800, color: '#0F172A', lineHeight: 1.15, marginTop: 2 }}>{k.val}</div>
+                </div>
+              </div>
+            </Card>
+          </Col>
+        ))}
+      </Row>
 
       <Tabs
         activeKey={activeTab}
@@ -1075,7 +1178,7 @@ export const TaskResourceManagementPage: React.FC = () => {
         items={[
           {
             key: 'projects',
-            label: `Projects (${projects.length})`,
+            label: `Projects (${filteredProjects.length})`,
             children: (
               <Card variant="borderless" style={{ borderRadius: 14, border: '1px solid #E2E8F0' }}>
                 <div style={{ marginBottom: 14 }}>
@@ -1157,8 +1260,8 @@ export const TaskResourceManagementPage: React.FC = () => {
               <ItTaskManagementSection
                 externalProjectId={assignedProjectId}
                 openCreateTrigger={openCreateTrigger}
-                dbProjects={projects}
-                dbTasks={tasks}
+                dbProjects={topFilteredProjects}
+                dbTasks={topFilteredTasks}
                 dbEmployees={employees}
                 onReload={loadData}
               />

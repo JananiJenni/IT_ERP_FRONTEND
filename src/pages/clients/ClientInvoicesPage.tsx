@@ -18,13 +18,14 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import { Eye, Plus, Search, Trash2 } from 'lucide-react';
+import { Download, Eye, Plus, Search, Trash2 } from 'lucide-react';
 import dayjs from 'dayjs';
 import {
   clientInvoiceService,
   type ClientInvoiceRecord,
 } from '../../services/clientInvoiceService';
 import { clientService } from '../../services/clientService';
+import { companyProfileService, type CompanyProfileData } from '../../services/companyProfileService';
 import { projectService, type BackendProject } from '../../services/projectService';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -67,7 +68,7 @@ export const ClientInvoicesPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [dueDateManual, setDueDateManual] = useState(false);
   const [defaultTermsDays, setDefaultTermsDays] = useState(30);
-  const [defaultGstRate, setDefaultGstRate] = useState<number>(0);
+  const [companyProfile, setCompanyProfile] = useState<CompanyProfileData | null>(null);
 
   const [form] = Form.useForm();
   const watchedClientId = Form.useWatch('clientId', form);
@@ -100,19 +101,18 @@ export const ClientInvoicesPage: React.FC = () => {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [invRes, clientRes, projRes, invoiceDefaults] = await Promise.all([
+      const [invRes, clientRes, projRes, invoiceDefaults, profileRes] = await Promise.all([
         clientInvoiceService.getAll(),
         clientService.getAll({ limit: 100 }),
         projectService.getAll({ limit: 100 }),
         clientInvoiceService.getDefaults().catch(() => null),
+        companyProfileService.get().catch(() => null),
       ]);
       setInvoices(invRes);
       setClients(clientRes.items ?? []);
       setProjects(projRes.items ?? []);
       setDefaultTermsDays(invoiceDefaults?.paymentTermsDays ?? 30);
-      if (typeof invoiceDefaults?.defaultGstRate === 'number') {
-        setDefaultGstRate(invoiceDefaults.defaultGstRate);
-      }
+      setCompanyProfile(profileRes);
     } catch (err: unknown) {
       const msg = (err as { message?: string })?.message || 'Failed to load invoices';
       message.error(msg);
@@ -126,9 +126,45 @@ export const ClientInvoicesPage: React.FC = () => {
   }, [loadData]);
 
   const filteredProjects = useMemo(() => {
-    if (!watchedClientId) return projects;
-    return projects.filter((p) => p.clientId === watchedClientId);
+    if (!watchedClientId) return [];
+    return projects.filter((p) => (p.clientId || p.client?.id) === watchedClientId);
   }, [projects, watchedClientId]);
+
+  const applyProjectDefaults = useCallback(
+    (projectId: string) => {
+      const proj = projects.find((p) => p.id === projectId);
+      const projValue = Number(proj?.projectValue || 0);
+      const earlierSubtotals = invoices
+        .filter(
+          (inv) =>
+            inv.projectId === projectId &&
+            inv.status !== 'Cancelled' &&
+            inv.recordStatus !== 'Cancelled',
+        )
+        .reduce((sum, inv) => sum + Number(inv.subtotal || 0), 0);
+      const remainingSubtotal = Math.max(
+        0,
+        Number((projValue - earlierSubtotals).toFixed(2)),
+      );
+      form.setFieldsValue({
+        projectId,
+        subtotal: remainingSubtotal,
+      });
+      const issue = form.getFieldValue('issueDate');
+      if (issue) {
+        if (dueDateManual) {
+          message.info('Due Date was manually selected and kept unchanged.');
+        } else {
+          const termDays = parsePaymentTermsDays(
+            proj?.paymentTerms,
+            defaultTermsDays,
+          );
+          form.setFieldValue('dueDate', issue.add(termDays, 'day'));
+        }
+      }
+    },
+    [projects, invoices, form, dueDateManual, defaultTermsDays, message],
+  );
 
   const stats = useMemo(() => {
     const active = invoices.filter((inv) => inv.recordStatus !== 'Cancelled');
@@ -154,6 +190,124 @@ export const ClientInvoicesPage: React.FC = () => {
     });
   }, [invoices, searchText, statusFilter]);
 
+  const handleDownloadInvoice = async (r: ClientInvoiceRecord) => {
+    try {
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+        import('html2canvas'),
+        import('jspdf'),
+      ]);
+
+      const esc = (v: string) =>
+        v
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+
+      const companyName = companyProfile?.companyName?.trim() || '';
+      const companyAddress = [
+        companyProfile?.address,
+        companyProfile?.city,
+        companyProfile?.state,
+        companyProfile?.pincode,
+      ]
+        .filter((x): x is string => Boolean(x && x.trim()))
+        .join(', ');
+      const companyGstin = companyProfile?.gstin?.trim() || '';
+      const companyLogo =
+        (companyProfile as (CompanyProfileData & { logoUrl?: string; logo?: string }) | null)?.logoUrl ||
+        (companyProfile as (CompanyProfileData & { logoUrl?: string; logo?: string }) | null)?.logo ||
+        '';
+
+      const gstPct =
+        r.gstRate !== undefined
+          ? Number(r.gstRate)
+          : r.subtotal > 0
+            ? Number(((r.taxAmount / r.subtotal) * 100).toFixed(2))
+            : 0;
+
+      const fmtINR = (n: number) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
+
+      const rows: Array<[string, string]> = [
+        ['Invoice Number', r.invoiceNumber],
+        ['Issue Date', dayjs(r.issueDate).format('DD-MM-YYYY')],
+        ['Due Date', dayjs(r.dueDate).format('DD-MM-YYYY')],
+        ['Project', r.projectName],
+        ['Subtotal', fmtINR(r.subtotal)],
+        ['GST (%)', `${gstPct}%`],
+        ['Tax Amount', fmtINR(r.taxAmount)],
+        ['Total Amount', fmtINR(r.totalAmount)],
+        ['Paid Amount', fmtINR(r.paidAmount)],
+        ['Pending Amount', fmtINR(r.pendingAmount)],
+        ['Status', r.status],
+      ];
+      if (r.notes && r.notes.trim()) {
+        rows.push(['Notes', r.notes.trim()]);
+      }
+
+      const container = document.createElement('div');
+      container.style.position = 'fixed';
+      container.style.left = '-10000px';
+      container.style.top = '0';
+      container.style.width = '760px';
+      container.style.background = '#ffffff';
+      container.style.padding = '36px';
+      container.style.fontFamily = 'Inter, Arial, sans-serif';
+      container.style.color = '#0f172a';
+
+      container.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #1d4ed8;padding-bottom:16px;margin-bottom:20px;">
+          <div style="display:flex;gap:14px;align-items:flex-start;">
+            ${companyLogo ? `<img src="${esc(companyLogo)}" crossorigin="anonymous" style="max-height:54px;max-width:120px;object-fit:contain;" />` : ''}
+            <div>
+              ${companyName ? `<div style="font-size:20px;font-weight:800;color:#1d4ed8;">${esc(companyName)}</div>` : ''}
+              ${companyAddress ? `<div style="font-size:12px;color:#475569;margin-top:4px;max-width:360px;">${esc(companyAddress)}</div>` : ''}
+              ${companyGstin ? `<div style="font-size:12px;color:#334155;margin-top:3px;"><strong>GSTIN:</strong> ${esc(companyGstin)}</div>` : ''}
+            </div>
+          </div>
+          <div style="text-align:right;">
+            <div style="font-size:18px;font-weight:800;color:#0f172a;">TAX INVOICE</div>
+            <div style="font-size:13px;font-weight:700;color:#1d4ed8;margin-top:4px;">${esc(r.invoiceNumber)}</div>
+          </div>
+        </div>
+        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px 16px;margin-bottom:18px;">
+          <div style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:4px;">Bill To</div>
+          <div style="font-size:14px;font-weight:700;color:#0f172a;">${esc(r.clientName)}</div>
+          ${r.clientAddress ? `<div style="font-size:12px;color:#475569;margin-top:3px;">${esc(r.clientAddress)}</div>` : ''}
+          ${r.clientGstin ? `<div style="font-size:12px;color:#334155;margin-top:3px;"><strong>GSTIN:</strong> ${esc(r.clientGstin)}</div>` : ''}
+        </div>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;">
+          ${rows
+            .map(
+              ([label, val]) => `
+            <tr>
+              <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;color:#64748b;width:36%;">${esc(label)}</td>
+              <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;color:#0f172a;font-weight:600;">${esc(val)}</td>
+            </tr>`,
+            )
+            .join('')}
+        </table>
+      `;
+
+      document.body.appendChild(container);
+      try {
+        const canvas = await html2canvas(container, { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
+        const imgData = canvas.toDataURL('image/png');
+        const doc = new jsPDF('p', 'mm', 'a4');
+        const pageWidth = doc.internal.pageSize.getWidth();
+        const imgWidth = pageWidth - 20;
+        const imgHeight = (canvas.height * imgWidth) / canvas.width;
+        doc.addImage(imgData, 'PNG', 10, 10, imgWidth, imgHeight);
+        doc.save(`${r.invoiceNumber}.pdf`);
+        message.success(`Downloaded ${r.invoiceNumber}.pdf`);
+      } finally {
+        document.body.removeChild(container);
+      }
+    } catch {
+      message.error('Failed to download invoice PDF');
+    }
+  };
+
   const handleSave = async (values: any) => {
     if (values.dueDate && values.issueDate && values.dueDate.isBefore(values.issueDate, 'day')) {
       message.error('Due date must be on or after issue date');
@@ -162,7 +316,7 @@ export const ClientInvoicesPage: React.FC = () => {
     setSaving(true);
     try {
       const subtotal = Number(Number(values.subtotal).toFixed(2));
-      const gstRate = Number(values.gstRate ?? 0);
+      const gstRate = Number(values.gstRate);
       const taxAmount = Number(((subtotal * gstRate) / 100).toFixed(2));
       const created = await clientInvoiceService.create({
         clientId: values.clientId,
@@ -221,7 +375,6 @@ export const ClientInvoicesPage: React.FC = () => {
                 form.setFieldsValue({
                   issueDate: todayIst,
                   dueDate: todayIst.add(defaultTermsDays, 'day'),
-                  gstRate: defaultGstRate,
                   taxAmount: 0,
                 });
                 setModalOpen(true);
@@ -294,6 +447,7 @@ export const ClientInvoicesPage: React.FC = () => {
               render: (_: any, r: ClientInvoiceRecord) => (
                 <Space>
                   <Button size="small" icon={<Eye size={13} />} onClick={() => setViewing(r)}>View</Button>
+                  <Button size="small" type="primary" icon={<Download size={13} />} onClick={() => void handleDownloadInvoice(r)}>Download</Button>
                   {canWrite && r.recordStatus !== 'Cancelled' && (
                     <Popconfirm
                       title="Cancel this invoice?"
@@ -312,6 +466,7 @@ export const ClientInvoicesPage: React.FC = () => {
       </Card>
 
       <Modal
+        forceRender
         title="Create Client Invoice"
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
@@ -327,7 +482,19 @@ export const ClientInvoicesPage: React.FC = () => {
                   showSearch
                   optionFilterProp="label"
                   placeholder="Select Client"
-                  onChange={() => form.setFieldValue('projectId', undefined)}
+                  onChange={(clientId) => {
+                    form.setFieldsValue({
+                      projectId: undefined,
+                      subtotal: undefined,
+                      taxAmount: 0,
+                    });
+                    const clientProjs = projects.filter(
+                      (p) => (p.clientId || p.client?.id) === clientId,
+                    );
+                    if (clientProjs.length === 1) {
+                      applyProjectDefaults(clientProjs[0].id);
+                    }
+                  }}
                   options={clients.map((c) => ({ value: c.id, label: c.name }))}
                 />
               </Form.Item>
@@ -336,24 +503,12 @@ export const ClientInvoicesPage: React.FC = () => {
               <Form.Item name="projectId" label="Project" rules={[{ required: true, message: 'Select a project' }]}>
                 <Select
                   showSearch
+                  disabled={!watchedClientId}
                   optionFilterProp="label"
-                  placeholder="Select Project"
+                  placeholder={watchedClientId ? 'Select Project' : 'Select a client first'}
+                  notFoundContent={watchedClientId ? 'No projects found for this client' : 'Select a client first'}
                   options={filteredProjects.map((p) => ({ value: p.id, label: p.name }))}
-                  onChange={(projectId) => {
-                    const proj = projects.find((p) => p.id === projectId);
-                    const issue = form.getFieldValue('issueDate');
-                    if (issue) {
-                      if (dueDateManual) {
-                        message.info('Due Date was manually selected and kept unchanged.');
-                      } else {
-                        const termDays = parsePaymentTermsDays(
-                          proj?.paymentTerms,
-                          defaultTermsDays,
-                        );
-                        form.setFieldValue('dueDate', issue.add(termDays, 'day'));
-                      }
-                    }
-                  }}
+                  onChange={(projectId) => applyProjectDefaults(projectId)}
                 />
               </Form.Item>
             </Col>
@@ -415,13 +570,49 @@ export const ClientInvoicesPage: React.FC = () => {
               </Form.Item>
             </Col>
             <Col span={8}>
-              <Form.Item name="subtotal" label="Subtotal (₹)" rules={[{ required: true }]}>
-                <InputNumber min={1} style={{ width: '100%' }} />
+              <Form.Item
+                name="subtotal"
+                label="Subtotal (₹)"
+                rules={[
+                  { required: true, message: 'Enter subtotal' },
+                  {
+                    validator: (_, val) =>
+                      Number(val) > 0
+                        ? Promise.resolve()
+                        : Promise.reject(new Error('Subtotal must be greater than 0')),
+                  },
+                ]}
+              >
+                <InputNumber min={0} precision={2} style={{ width: '100%' }} />
               </Form.Item>
             </Col>
             <Col span={8}>
-              <Form.Item name="gstRate" label="GST (%)" rules={[{ required: true, message: 'Enter GST %' }]}>
-                <InputNumber min={0} max={40} precision={2} style={{ width: '100%' }} />
+              <Form.Item
+                name="gstRate"
+                label="GST (%)"
+                rules={[
+                  { required: true, message: 'Enter GST %' },
+                  {
+                    validator: (_, val) => {
+                      if (val === undefined || val === null || val === '') {
+                        return Promise.reject(new Error('Enter GST %'));
+                      }
+                      const n = Number(val);
+                      if (!Number.isFinite(n) || n < 0 || n > 100) {
+                        return Promise.reject(new Error('GST % must be between 0 and 100'));
+                      }
+                      return Promise.resolve();
+                    },
+                  },
+                ]}
+              >
+                <InputNumber
+                  min={0}
+                  max={100}
+                  precision={2}
+                  placeholder="e.g. 18 or 0"
+                  style={{ width: '100%' }}
+                />
               </Form.Item>
             </Col>
             <Col span={8}>
@@ -451,6 +642,18 @@ export const ClientInvoicesPage: React.FC = () => {
         open={!!viewing}
         onClose={() => setViewing(null)}
         size={480}
+        extra={
+          viewing ? (
+            <Button
+              size="small"
+              type="primary"
+              icon={<Download size={13} />}
+              onClick={() => void handleDownloadInvoice(viewing)}
+            >
+              Download
+            </Button>
+          ) : null
+        }
       >
         {viewing && (
           <Space orientation="vertical" size={12} style={{ width: '100%' }}>
@@ -460,7 +663,12 @@ export const ClientInvoicesPage: React.FC = () => {
             <div><Text type="secondary">Issue Date:</Text> <strong>{dayjs(viewing.issueDate).format('DD-MM-YYYY')}</strong></div>
             <div><Text type="secondary">Due Date:</Text> <strong>{dayjs(viewing.dueDate).format('DD-MM-YYYY')}</strong></div>
             <div><Text type="secondary">Subtotal:</Text> <strong>₹{viewing.subtotal.toLocaleString('en-IN')}</strong></div>
-            <div><Text type="secondary">Tax:</Text> <strong>₹{viewing.taxAmount.toLocaleString('en-IN')}</strong></div>
+            <div>
+              <Text type="secondary">Tax:</Text>{' '}
+              <strong>
+                ₹{viewing.taxAmount.toLocaleString('en-IN')} ({viewing.gstRate ?? (viewing.subtotal > 0 ? Number(((viewing.taxAmount / viewing.subtotal) * 100).toFixed(2)) : 0)}%)
+              </strong>
+            </div>
             <div><Text type="secondary">Total Amount:</Text> <strong>₹{viewing.totalAmount.toLocaleString('en-IN')}</strong></div>
             <div><Text type="secondary">Paid:</Text> <strong style={{ color: '#059669' }}>₹{viewing.paidAmount.toLocaleString('en-IN')}</strong></div>
             <div><Text type="secondary">Pending:</Text> <strong style={{ color: '#DC2626' }}>₹{viewing.pendingAmount.toLocaleString('en-IN')}</strong></div>

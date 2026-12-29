@@ -6,6 +6,7 @@ import {
   Col,
   Empty,
   Input,
+  Rate,
   Row,
   Select,
   Space,
@@ -15,6 +16,7 @@ import {
 } from 'antd';
 import {
   AlertTriangle,
+  Award,
   CheckCircle2,
   Clock,
   FolderKanban,
@@ -23,6 +25,7 @@ import {
 } from 'lucide-react';
 import dayjs from 'dayjs';
 import { taskService, type BackendTask } from '../../services/taskService';
+import { performanceService, type MyPerformanceReview } from '../../services/performanceService';
 import { useAppNotification } from '../../context/NotificationContext';
 
 const { Title, Text } = Typography;
@@ -39,6 +42,8 @@ export const EmployeeProjectsTasksPage: React.FC = () => {
   const [searchText, setSearchText] = useState('');
   const [projectFilter, setProjectFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<StatusFilterKey>('ALL');
+  const [myReview, setMyReview] = useState<MyPerformanceReview | null>(null);
+  const [reviewLoading, setReviewLoading] = useState(true);
 
   const loadMyTasks = useCallback(async () => {
     setLoading(true);
@@ -58,6 +63,15 @@ export const EmployeeProjectsTasksPage: React.FC = () => {
   useEffect(() => {
     void loadMyTasks();
   }, [loadMyTasks]);
+
+  useEffect(() => {
+    setReviewLoading(true);
+    performanceService
+      .getMyReview()
+      .then((res) => setMyReview(res))
+      .catch(() => setMyReview(null))
+      .finally(() => setReviewLoading(false));
+  }, []);
 
   const isTaskOverdue = (t: BackendTask): boolean =>
     Boolean(t.dueDate && t.status !== 'Done' && dayjs(t.dueDate).isBefore(dayjs(), 'day'));
@@ -177,6 +191,114 @@ export const EmployeeProjectsTasksPage: React.FC = () => {
           );
         })}
       </Row>
+
+      {/* My Review */}
+      <Card
+        loading={reviewLoading}
+        style={{
+          borderRadius: 14,
+          marginBottom: 16,
+          boxShadow: '0 4px 14px rgba(15, 23, 42, 0.04)',
+        }}
+        styles={{ body: { padding: '16px 18px' } }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 12,
+            marginBottom: myReview?.status === 'Completed' ? 12 : 0,
+          }}
+        >
+          <Space align="center" size={12}>
+            <div
+              style={{
+                background: '#4F46E5',
+                color: '#FFFFFF',
+                borderRadius: 12,
+                width: 40,
+                height: 40,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                boxShadow: '0 4px 10px #4F46E540',
+              }}
+            >
+              <Award size={18} />
+            </div>
+            <div>
+              <Space size={8} align="center">
+                <Text style={{ fontSize: 15, fontWeight: 700, color: '#0F172A' }}>
+                  My Review
+                </Text>
+                {myReview?.reviewCycle ? (
+                  <Tag color="blue" style={{ margin: 0 }}>
+                    {myReview.reviewCycle}
+                  </Tag>
+                ) : null}
+              </Space>
+              <div>
+                <Text type="secondary" style={{ fontSize: 12, display: 'block' }}>
+                  Current cycle performance review
+                </Text>
+                <Text style={{ fontSize: 12.5, color: '#334155', fontWeight: 500 }}>
+                  <strong>Project:</strong>{' '}
+                  {myReview?.projects && myReview.projects.length > 0
+                    ? myReview.projects.join(', ')
+                    : '—'}
+                </Text>
+              </div>
+            </div>
+          </Space>
+
+          {myReview?.status === 'Completed' ? (
+            <Tag color="green" style={{ margin: 0, fontWeight: 600 }}>
+              Completed
+            </Tag>
+          ) : (
+            <Tag color="orange" style={{ margin: 0, fontWeight: 600 }}>
+              Review pending
+            </Tag>
+          )}
+        </div>
+
+        {myReview?.status === 'Completed' ? (
+          <Row gutter={[16, 12]} align="middle">
+            <Col xs={24} sm={8} md={6}>
+              <Text style={{ fontSize: 12, fontWeight: 700, color: '#475569', display: 'block' }}>
+                Rating
+              </Text>
+              <Rate disabled value={myReview.rating ?? 0} style={{ fontSize: 16 }} />
+            </Col>
+            <Col xs={24} sm={8} md={6}>
+              <Text style={{ fontSize: 12, fontWeight: 700, color: '#475569', display: 'block' }}>
+                Reviewed By
+              </Text>
+              <Text style={{ color: '#0F172A', fontWeight: 600 }}>
+                {myReview.reviewedBy || '—'}
+              </Text>
+            </Col>
+            <Col xs={24} sm={8} md={4}>
+              <Text style={{ fontSize: 12, fontWeight: 700, color: '#475569', display: 'block' }}>
+                Date
+              </Text>
+              <Text style={{ color: '#0F172A', fontWeight: 600 }}>
+                {myReview.reviewedAt ? dayjs(myReview.reviewedAt).format('DD-MM-YYYY') : '—'}
+              </Text>
+            </Col>
+            <Col xs={24} md={8}>
+              <Text style={{ fontSize: 12, fontWeight: 700, color: '#475569', display: 'block' }}>
+                Notes
+              </Text>
+              <Text style={{ color: '#334155' }}>
+                {myReview.kpiSummary || '—'}
+              </Text>
+            </Col>
+          </Row>
+        ) : null}
+      </Card>
 
       {/* Filters */}
       <Card style={{ borderRadius: 14, marginBottom: 16 }} styles={{ body: { padding: '14px 18px' } }}>

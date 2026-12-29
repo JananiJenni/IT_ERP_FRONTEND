@@ -1,5 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import dayjs from 'dayjs';
 import { assetService } from '../../services/assetService';
+import { taskService, type BackendTask } from '../../services/taskService';
+import { eventService } from '../../services/eventService';
+import apiClient from '../../services/apiClient';
 import {
   Alert,
   Avatar,
@@ -117,21 +121,41 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
     ]),
   );
 
-  const assignedProjects = useMemo(
-    () => [
-      { id: 'PRJ-102', name: 'Patient Telemetry Portal', client: 'Nova HealthCloud', role: 'Full Stack Developer', progress: 62, dueDate: '2026-12-15', status: 'Active' },
-      { id: 'PRJ-104', name: 'Omnichannel Checkout Engine', client: 'Kinetix Retail Corp', role: 'Frontend Contributor', progress: 54, dueDate: '2027-01-30', status: 'Active' },
-    ],
-    [],
-  );
+  const [dashboardData, setDashboardData] = useState<{
+    employee: { name: string; employeeCode: string; jobRole: string; team: string; branch: string } | null;
+    attendanceToday: { status: string; checkIn: string | null; checkOut: string | null; workMinutes: number | null; breakMinutes: number | null } | null;
+    leaveSummary: { remainingDays: number | null; pendingRequests: number } | null;
+    latestPayslip: { month: number; year: number; netSalary: number; status: string } | null;
+    pendingClaimsCount: number;
+    projectsCount: number;
+  } | null>(null);
+  const [myTasks, setMyTasks] = useState<BackendTask[]>([]);
+  const [upcomingEvents, setUpcomingEvents] = useState<Array<{ id: string; title: string; category: string; eventDate: string; startTime: string }>>([]);
+  const [dashboardLoading, setDashboardLoading] = useState(false);
 
-  const assignedTasks = useMemo(
-    () => [
-      { id: 'TSK-204', title: 'Multi-currency Cart Validation', project: 'Omnichannel Checkout Engine', priority: 'High', dueDate: '2026-12-15', status: 'In Progress' },
-      { id: 'TSK-207', title: 'Telemetry Alert Threshold UI', project: 'Patient Telemetry Portal', priority: 'Medium', dueDate: '2026-12-12', status: 'In Progress' },
-    ],
-    [],
-  );
+  const loadDashboard = useCallback(async () => {
+    setDashboardLoading(true);
+    try {
+      const [dashRes, tasksRes, eventsRes] = await Promise.all([
+        apiClient.get('/employee/dashboard').then((r) => r.data?.data ?? r.data).catch(() => null),
+        taskService.getMyTasks().catch(() => []),
+        eventService.getUpcomingEvents().catch(() => []),
+      ]);
+      if (dashRes) setDashboardData(dashRes);
+      setMyTasks(Array.isArray(tasksRes) ? tasksRes : []);
+      setUpcomingEvents(Array.isArray(eventsRes) ? eventsRes : []);
+    } finally {
+      setDashboardLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (section === 'dashboard') {
+      void loadDashboard();
+    }
+  }, [section, loadDashboard]);
+
+  const assignedProjects = useMemo(() => [], []);
 
   const [assignedAssets, setAssignedAssets] = useState<
     Array<{
@@ -230,8 +254,15 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
     message.success('Support ticket submitted');
   };
 
+  const empHeader = dashboardData?.employee;
   const headerMap: Record<EmployeePortalSection, { eyebrow: string; title: string; subtitle: string }> = {
-    dashboard: { eyebrow: 'EMPLOYEE PORTAL / OVERVIEW', title: `Welcome back, ${profile.fullName}`, subtitle: `${profile.designation} · ${profile.department} (${profile.location})` },
+    dashboard: {
+      eyebrow: 'EMPLOYEE PORTAL / OVERVIEW',
+      title: `Welcome back, ${empHeader?.name || user?.name || 'Employee'}`,
+      subtitle: empHeader
+        ? `${empHeader.jobRole} · ${empHeader.team} · ${empHeader.branch}`
+        : '—',
+    },
     profile: { eyebrow: 'EMPLOYEE SELF-SERVICE', title: 'My Profile', subtitle: 'View and update your personal contact details, emergency contact, and technical skills.' },
     projects: { eyebrow: 'EMPLOYEE PORTAL / WORK', title: 'My Projects', subtitle: 'Active IT delivery engagements and project milestones assigned to you.' },
     team: { eyebrow: 'EMPLOYEE PORTAL / COLLABORATION', title: 'Team & Collaboration', subtitle: 'Connect with your engineering pod, reporting manager, and cross-functional leads.' },
@@ -260,52 +291,80 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
         </Space>
       </div>
 
-      {section === 'dashboard' && (
+      {section === 'dashboard' && (() => {
+        const att = dashboardData?.attendanceToday;
+        const workMins = att?.workMinutes ?? null;
+        const workFormatted =
+          workMins !== null ? `${Math.floor(workMins / 60)}h ${workMins % 60}m` : '—';
+        const breakFormatted =
+          att?.breakMinutes !== null && att?.breakMinutes !== undefined
+            ? `Break: ${att.breakMinutes}m`
+            : 'No attendance today';
+
+        const leave = dashboardData?.leaveSummary;
+        const leaveBalanceText =
+          leave && leave.remainingDays !== null ? `${leave.remainingDays} Days` : '—';
+        const pendingLeaves = leave?.pendingRequests ?? 0;
+
+        const payslip = dashboardData?.latestPayslip;
+        const payslipMonthLabel = payslip
+          ? ` (${dayjs(new Date(payslip.year, payslip.month - 1, 1)).format('MMM')})`
+          : '';
+        const pendingClaims = dashboardData?.pendingClaimsCount ?? 0;
+
+        const activeTasksCount = myTasks.filter(
+          (t) => !['done', 'completed'].includes((t.status || '').trim().toLowerCase()),
+        ).length;
+        const projectsCount = dashboardData?.projectsCount ?? 0;
+
+        return (
         <Space orientation="vertical" size="large" style={{ width: '100%' }}>
           <Row gutter={[14, 14]}>
             <Col xs={24} sm={12} lg={6}>
-              <Card variant='borderless' className="reports-kpi-card">
+              <Card variant='borderless' className="reports-kpi-card" loading={dashboardLoading}>
                 <Space style={{ width: '100%', justifyContent: 'space-between' }}>
                   <div>
                     <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Working Hours Today</Text>
-                    <Title level={3} style={{ margin: '4px 0 0', color: '#0b1b3f' }}>7h 45m</Title>
-                    <Text type="secondary" style={{ fontSize: 12 }}>Break: 45m</Text>
+                    <Title level={3} style={{ margin: '4px 0 0', color: '#0b1b3f' }}>{workFormatted}</Title>
+                    <Text type="secondary" style={{ fontSize: 12 }}>{breakFormatted}</Text>
                   </div>
                   <div className="reports-kpi-card__icon" style={{ color: '#2f5bea' }}><Clock size={18} /></div>
                 </Space>
               </Card>
             </Col>
             <Col xs={24} sm={12} lg={6}>
-              <Card variant='borderless' className="reports-kpi-card" onClick={() => navigate('/app/hr/leaves')} style={{ cursor: 'pointer' }}>
+              <Card variant='borderless' className="reports-kpi-card" loading={dashboardLoading} onClick={() => navigate('/app/hr/leaves')} style={{ cursor: 'pointer' }}>
                 <Space style={{ width: '100%', justifyContent: 'space-between' }}>
                   <div>
                     <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Leave Balance</Text>
-                    <Title level={3} style={{ margin: '4px 0 0', color: '#16a34a' }}>14 Days</Title>
-                    <Text type="secondary" style={{ fontSize: 12 }}>1 pending request</Text>
+                    <Title level={3} style={{ margin: '4px 0 0', color: '#16a34a' }}>{leaveBalanceText}</Title>
+                    <Text type="secondary" style={{ fontSize: 12 }}>{pendingLeaves} pending {pendingLeaves === 1 ? 'request' : 'requests'}</Text>
                   </div>
                   <div className="reports-kpi-card__icon" style={{ color: '#16a34a' }}><Calendar size={18} /></div>
                 </Space>
               </Card>
             </Col>
             <Col xs={24} sm={12} lg={6}>
-              <Card variant='borderless' className="reports-kpi-card" onClick={() => navigate('/app/hr/employee-payslips')} style={{ cursor: 'pointer' }}>
+              <Card variant='borderless' className="reports-kpi-card" loading={dashboardLoading} onClick={() => navigate('/app/hr/employee-payslips')} style={{ cursor: 'pointer' }}>
                 <Space style={{ width: '100%', justifyContent: 'space-between' }}>
                   <div>
-                    <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Latest Payslip (Nov)</Text>
-                    <Title level={3} style={{ margin: '4px 0 0', color: '#0b1b3f' }}>₹84,500</Title>
-                    <Text type="secondary" style={{ fontSize: 12 }}>1 claim pending</Text>
+                    <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Latest Payslip{payslipMonthLabel}</Text>
+                    <Title level={3} style={{ margin: '4px 0 0', color: '#0b1b3f' }}>
+                      {payslip ? `₹${payslip.netSalary.toLocaleString('en-IN')}` : 'No data'}
+                    </Title>
+                    <Text type="secondary" style={{ fontSize: 12 }}>{pendingClaims} {pendingClaims === 1 ? 'claim' : 'claims'} pending</Text>
                   </div>
                   <div className="reports-kpi-card__icon" style={{ color: '#4f46e5' }}><Receipt size={18} /></div>
                 </Space>
               </Card>
             </Col>
             <Col xs={24} sm={12} lg={6}>
-              <Card variant='borderless' className="reports-kpi-card" onClick={() => navigate('/app/hr/tasks')} style={{ cursor: 'pointer' }}>
+              <Card variant='borderless' className="reports-kpi-card" loading={dashboardLoading} onClick={() => navigate('/app/employee/projects')} style={{ cursor: 'pointer' }}>
                 <Space style={{ width: '100%', justifyContent: 'space-between' }}>
                   <div>
                     <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Assigned Tasks</Text>
-                    <Title level={3} style={{ margin: '4px 0 0', color: '#2f5bea' }}>{assignedTasks.length} Active</Title>
-                    <Text type="secondary" style={{ fontSize: 12 }}>{assignedProjects.length} projects · {assignedAssets.length} assets</Text>
+                    <Title level={3} style={{ margin: '4px 0 0', color: '#2f5bea' }}>{activeTasksCount} Active</Title>
+                    <Text type="secondary" style={{ fontSize: 12 }}>{projectsCount} projects · {assignedAssets.length} assets</Text>
                   </div>
                   <div className="reports-kpi-card__icon" style={{ color: '#0891b2' }}><CheckCircle2 size={18} /></div>
                 </Space>
@@ -318,48 +377,56 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
               <Card title="My Assigned Tasks & Deadlines" variant='borderless' className="reports-panel-card">
                 <Table
                   rowKey="id"
+                  loading={dashboardLoading}
+                  locale={{ emptyText: 'No data' }}
                   pagination={false}
                   size="small"
-                  dataSource={assignedTasks}
+                  dataSource={myTasks}
                   columns={[
                     { title: 'Task', dataIndex: 'title', key: 'title' },
-                    { title: 'Project', dataIndex: 'project', key: 'project' },
-                    { title: 'Priority', dataIndex: 'priority', key: 'priority', render: (p: string) => <Tag color={p === 'High' ? 'orange' : 'blue'}>{p}</Tag> },
-                    { title: 'Due Date', dataIndex: 'dueDate', key: 'dueDate' },
-                    { title: 'Status', dataIndex: 'status', key: 'status', render: (s: string) => <Tag color="blue">{s}</Tag> },
+                    { title: 'Project', key: 'project', render: (_: unknown, r: BackendTask) => r.project?.name || '—' },
+                    { title: 'Priority', dataIndex: 'priority', key: 'priority', render: (p: string) => <Tag color={p === 'High' || p === 'Critical' ? 'orange' : 'blue'}>{p || 'Medium'}</Tag> },
+                    { title: 'Due Date', dataIndex: 'dueDate', key: 'dueDate', render: (d: string | null) => (d ? dayjs(d).format('DD MMM YYYY') : '—') },
+                    { title: 'Status', dataIndex: 'status', key: 'status', render: (s: string) => <Tag color={s === 'Done' || s === 'Completed' ? 'green' : 'blue'}>{s || 'To Do'}</Tag> },
                   ]}
                 />
               </Card>
             </Col>
             <Col xs={24} lg={10}>
-              <Card title="Upcoming Meetings & Announcements" variant='borderless' className="reports-panel-card">
-                <div>
-                  {[
-                    { title: 'Sprint 14 Code Review · 11:00 AM Today', tag: 'Meeting' },
-                    { title: 'Q4 Engineering Town Hall · 18 Dec 2026', tag: 'Announcement' },
-                    { title: 'Annual Security Awareness Renewal · 19 Dec', tag: 'Compliance' },
-                  ].map((item, idx, arr) => (
-                    <div
-                      key={item.title}
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        padding: '8px 0',
-                        borderBottom: idx < arr.length - 1 ? '1px solid #f0f0f0' : 'none',
-                        gap: 8,
-                      }}
-                    >
-                      <Text strong style={{ fontSize: 13 }}>{item.title}</Text>
-                      <Tag color="blue">{item.tag}</Tag>
-                    </div>
-                  ))}
-                </div>
+              <Card title="Upcoming Meetings & Announcements" variant='borderless' className="reports-panel-card" loading={dashboardLoading}>
+                {upcomingEvents.length > 0 ? (
+                  <div>
+                    {upcomingEvents.slice(0, 6).map((item, idx, arr) => (
+                      <div
+                        key={item.id}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          padding: '8px 0',
+                          borderBottom: idx < arr.length - 1 ? '1px solid #f0f0f0' : 'none',
+                          gap: 8,
+                        }}
+                      >
+                        <div>
+                          <Text strong style={{ fontSize: 13, display: 'block' }}>{item.title}</Text>
+                          <Text type="secondary" style={{ fontSize: 11.5 }}>
+                            {dayjs(item.eventDate).format('DD MMM YYYY')} · {dayjs(item.startTime).format('hh:mm A')}
+                          </Text>
+                        </div>
+                        <Tag color="blue">{item.category}</Tag>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No data" />
+                )}
               </Card>
             </Col>
           </Row>
         </Space>
-      )}
+        );
+      })()}
 
       {section === 'profile' && (
         <Card variant='borderless' className="reports-panel-card" title="Personal & Job Details">

@@ -10,7 +10,6 @@ const AVAILABLE_ROLES = [
   { value: 'SUPER_ADMIN', label: 'Super Admin' },
   { value: 'HR_MANAGER', label: 'HR Manager' },
   { value: 'PROJECT_MANAGER', label: 'Project Manager' },
-  { value: 'TEAM_LEAD', label: 'Team Lead' },
   { value: 'FINANCE', label: 'Finance' },
   { value: 'EMPLOYEE', label: 'Employee' },
 ];

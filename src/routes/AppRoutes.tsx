@@ -336,11 +336,7 @@ export const AppRoutes: React.FC = () => {
           />
           <Route
             path="tax"
-            element={
-              <RoutePermissionGuard routePath="/app/settings/tax">
-                <SettingsPage section="tax" />
-              </RoutePermissionGuard>
-            }
+            element={<Navigate to="/app/settings" replace />}
           />
           <Route
             path="payments"
