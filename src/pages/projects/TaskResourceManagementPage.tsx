@@ -764,7 +764,11 @@ const ItTaskManagementSection: React.FC<{
             </Col>
           </Row>
 
-          <Form.Item label="Task Description" name="description">
+          <Form.Item
+            label="Task Description"
+            name="description"
+            rules={[{ required: true, message: 'Please enter a task description' }]}
+          >
             <Input.TextArea rows={2} placeholder="Task acceptance criteria and details..." />
           </Form.Item>
 

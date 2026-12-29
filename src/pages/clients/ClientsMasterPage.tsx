@@ -172,7 +172,10 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
       : '',
     clientStatus: (c.status as ClientItem['clientStatus']) || 'Active',
     createdAt: new Date().toISOString(),
-  });
+    totalProjects: Number((c as any).totalProjects ?? 0),
+    businessValue: Number((c as any).businessValue ?? 0),
+    outstanding: Number((c as any).outstanding ?? 0),
+  } as ClientItem);
 
   const loadClients = async () => {
     setLoading(true);
@@ -250,16 +253,14 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
 
   const enrichedClients = useMemo(() => {
     return clients.map((c) => {
-      const cProjects = projects.filter((p) => p.clientId === c.clientId);
-      const totalValue = cProjects.reduce((s, p) => s + p.projectValue, 0);
-      const totalPaid = payments
-        .filter((pay) => pay.clientId === c.clientId)
-        .reduce((s, pay) => s + pay.amountReceived, 0);
+      const totalProjects = Number((c as any).totalProjects ?? 0);
+      const totalValue = Number((c as any).businessValue ?? 0);
+      const outstanding = Number((c as any).outstanding ?? 0);
       return {
         ...c,
-        totalProjects: cProjects.length,
+        totalProjects,
         totalValue,
-        outstanding: Math.max(0, totalValue - totalPaid),
+        outstanding,
       };
     });
   }, [clients, projects, payments]);

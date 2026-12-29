@@ -47,9 +47,28 @@ export interface CreateResourceAllocationPayload {
   hourlyCost?: number;
 }
 
+export interface EmployeeWorkloadRow {
+  key: string;
+  employeeId: string;
+  employeeCode: string;
+  employeeName: string;
+  projectId: string;
+  projectName: string;
+  projectManagerName: string;
+  taskCount: number;
+  taskNames: string[];
+  allocationPercentage: number | null;
+  status: string;
+}
+
 export const resourceAllocationService = {
   getAll: async (): Promise<ResourceAllocationRecord[]> => {
     const res = await apiClient.get<ResourceAllocationRecord[]>('/resource-allocations');
+    return Array.isArray(res.data) ? res.data : [];
+  },
+
+  getEmployeeWorkload: async (): Promise<EmployeeWorkloadRow[]> => {
+    const res = await apiClient.get<EmployeeWorkloadRow[]>('/resource-allocations/employee-workload');
     return Array.isArray(res.data) ? res.data : [];
   },
 

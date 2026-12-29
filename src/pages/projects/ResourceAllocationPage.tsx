@@ -25,10 +25,12 @@ import dayjs from 'dayjs';
 import {
   resourceAllocationService,
   type AvailabilityStatus,
+  type EmployeeWorkloadRow,
   type ResourceAllocationRecord,
 } from '../../services/resourceAllocationService';
 import { projectService, type BackendProject } from '../../services/projectService';
 import { milestoneService, type BackendMilestone } from '../../services/milestoneService';
+import { taskService, type BackendTask } from '../../services/taskService';
 import apiClient from '../../services/apiClient';
 
 const { Title, Text } = Typography;
@@ -66,6 +68,11 @@ export const ResourceAllocationPage: React.FC = () => {
   const [projects, setProjects] = useState<BackendProject[]>([]);
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
   const [milestones, setMilestones] = useState<BackendMilestone[]>([]);
+  const [tasks, setTasks] = useState<BackendTask[]>([]);
+  const [workloadRows, setWorkloadRows] = useState<EmployeeWorkloadRow[]>([]);
+  const [taskEmpFilter, setTaskEmpFilter] = useState<string>('ALL');
+  const [taskProjectFilter, setTaskProjectFilter] = useState<string>('ALL');
+  const [taskStatusFilter, setTaskStatusFilter] = useState<string>('ALL');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -80,17 +87,21 @@ export const ResourceAllocationPage: React.FC = () => {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [allocRes, projRes, empRes, msRes] = await Promise.all([
+      const [allocRes, projRes, empRes, msRes, taskRes, workloadRes] = await Promise.all([
         resourceAllocationService.getAll(),
         projectService.getAll({ limit: 100 }),
         apiClient.get<{ data?: EmployeeOption[] } | EmployeeOption[]>('/employees?limit=200'),
         milestoneService.getAll(),
+        taskService.getAll(),
+        resourceAllocationService.getEmployeeWorkload(),
       ]);
       setAllocations(allocRes);
       setProjects(projRes.items ?? []);
       const empRaw = empRes.data;
       setEmployees(Array.isArray(empRaw) ? empRaw : empRaw?.data ?? []);
       setMilestones(msRes);
+      setTasks(Array.isArray(taskRes) ? taskRes : []);
+      setWorkloadRows(Array.isArray(workloadRes) ? workloadRes : []);
     } catch (err: unknown) {
       const msg = (err as { message?: string })?.message || 'Failed to load resource allocations';
       message.error(msg);
@@ -363,52 +374,138 @@ export const ResourceAllocationPage: React.FC = () => {
                 <Table
                   className="deep-purple-table"
                   loading={loading}
-                  dataSource={Array.from(
-                    activeAllocations.reduce((map, a) => {
-                      const cur = map.get(a.employeeId) || {
-                        employeeName: a.employeeName,
-                        employeeCode: a.employeeCode,
-                        department: a.department,
-                        projects: [] as string[],
-                        totalPct: 0,
-                        totalCost: 0,
-                      };
-                      if (!cur.projects.includes(a.projectName)) cur.projects.push(a.projectName);
-                      cur.totalPct += a.allocationPercentage || 0;
-                      cur.totalCost += a.resourceCost || 0;
-                      map.set(a.employeeId, cur);
-                      return map;
-                    }, new Map<string, any>()).values(),
-                  )}
-                  rowKey="employeeCode"
+                  dataSource={workloadRows}
+                  rowKey="key"
                   columns={[
-                    { title: 'Emp ID', dataIndex: 'employeeCode', render: (v: string) => <Text strong style={{ color: '#2563EB' }}>{v}</Text> },
                     { title: 'Employee', dataIndex: 'employeeName', render: (v: string) => <strong>{v}</strong> },
-                    { title: 'Department', dataIndex: 'department' },
+                    { title: 'Project', dataIndex: 'projectName' },
+                    { title: 'Project Manager', dataIndex: 'projectManagerName' },
                     {
-                      title: 'Working Projects',
-                      dataIndex: 'projects',
-                      render: (projs: string[]) => (
-                        <Space wrap size={4}>
-                          {projs.map((p) => (
-                            <Tag key={p} color="blue" style={{ margin: 0 }}>{p}</Tag>
-                          ))}
-                        </Space>
+                      title: 'Tasks',
+                      key: 'tasks',
+                      render: (_: unknown, r: EmployeeWorkloadRow) => (
+                        <div>
+                          <Text strong>{r.taskCount}</Text>
+                          {r.taskNames.length > 0 && (
+                            <div style={{ fontSize: 12, color: '#6b7280' }}>
+                              {r.taskNames.join(', ')}
+                            </div>
+                          )}
+                        </div>
                       ),
                     },
-                    { title: 'Total Allocation %', dataIndex: 'totalPct', render: (v: number) => <strong>{v}%</strong> },
                     {
-                      title: 'Workload Band',
-                      dataIndex: 'totalPct',
-                      render: (v: number) => (
-                        <Tag color={v > 100 ? 'red' : v >= 80 ? 'orange' : v >= 50 ? 'blue' : 'green'}>
-                          {v > 100 ? 'Overallocated' : v >= 80 ? 'High Workload' : v >= 50 ? 'Balanced' : 'Low Workload'}
-                        </Tag>
-                      ),
+                      title: 'Allocation %',
+                      dataIndex: 'allocationPercentage',
+                      render: (v: number | null) => (v !== null && v !== undefined ? <strong>{v}%</strong> : '—'),
                     },
-                    { title: 'Est. Cost', dataIndex: 'totalCost', render: (v: number) => `₹${(v || 0).toLocaleString('en-IN')}` },
+                    {
+                      title: 'Status',
+                      dataIndex: 'status',
+                      render: (s: string) => <Tag color={s === 'Active' ? 'green' : 'default'}>{s}</Tag>,
+                    },
                   ]}
                 />
+              ),
+            },
+            {
+              key: 'task-assignments',
+              label: 'Task Assignments',
+              children: (
+                <>
+                  <Space wrap style={{ marginBottom: 16 }}>
+                    <Select
+                      value={taskEmpFilter}
+                      onChange={setTaskEmpFilter}
+                      style={{ width: 200 }}
+                      options={[
+                        { value: 'ALL', label: 'All Employees' },
+                        ...employees.map((e) => ({
+                          value: e.id,
+                          label: `${e.firstName} ${e.lastName}`.trim(),
+                        })),
+                      ]}
+                    />
+                    <Select
+                      value={taskProjectFilter}
+                      onChange={setTaskProjectFilter}
+                      style={{ width: 220 }}
+                      options={[
+                        { value: 'ALL', label: 'All Projects' },
+                        ...projects.map((p) => ({
+                          value: p.id,
+                          label: p.name,
+                        })),
+                      ]}
+                    />
+                    <Select
+                      value={taskStatusFilter}
+                      onChange={setTaskStatusFilter}
+                      style={{ width: 160 }}
+                      options={[
+                        { value: 'ALL', label: 'All Statuses' },
+                        ...['To Do', 'In Progress', 'Review', 'Done'].map((s) => ({
+                          value: s,
+                          label: s,
+                        })),
+                      ]}
+                    />
+                  </Space>
+                  <Table
+                    className="deep-purple-table"
+                    loading={loading}
+                    rowKey="id"
+                    dataSource={tasks.filter((t) => {
+                      if (taskEmpFilter !== 'ALL' && t.assignedEmployeeId !== taskEmpFilter) return false;
+                      if (taskProjectFilter !== 'ALL' && t.projectId !== taskProjectFilter) return false;
+                      if (taskStatusFilter !== 'ALL' && t.status !== taskStatusFilter) return false;
+                      return true;
+                    })}
+                    columns={[
+                      {
+                        title: 'Employee',
+                        key: 'employee',
+                        render: (_: unknown, r: BackendTask) =>
+                          r.assignedEmployee
+                            ? `${r.assignedEmployee.firstName} ${r.assignedEmployee.lastName}`.trim()
+                            : 'Unassigned',
+                      },
+                      {
+                        title: 'Project',
+                        key: 'project',
+                        render: (_: unknown, r: BackendTask) => r.project?.name || '—',
+                      },
+                      {
+                        title: 'Task',
+                        dataIndex: 'title',
+                        key: 'title',
+                        render: (v: string) => <strong>{v}</strong>,
+                      },
+                      {
+                        title: 'Assigned By',
+                        dataIndex: 'assignedByName',
+                        key: 'assignedByName',
+                        render: (v: string | null | undefined) => v || '—',
+                      },
+                      {
+                        title: 'Status',
+                        dataIndex: 'status',
+                        key: 'status',
+                        render: (s: string) => (
+                          <Tag color={s === 'Done' ? 'green' : s === 'Review' ? 'purple' : s === 'In Progress' ? 'blue' : 'default'}>
+                            {s}
+                          </Tag>
+                        ),
+                      },
+                      {
+                        title: 'Due Date',
+                        dataIndex: 'dueDate',
+                        key: 'dueDate',
+                        render: (v: string | null | undefined) => (v ? dayjs(v).format('YYYY-MM-DD') : '—'),
+                      },
+                    ]}
+                  />
+                </>
               ),
             },
           ]}
