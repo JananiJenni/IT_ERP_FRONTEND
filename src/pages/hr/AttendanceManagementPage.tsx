@@ -1999,15 +1999,16 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
         const empPerms = leaves.filter(
           (l) =>
             (l.empId === r.empId || (r.email && l.empEmail === r.email)) &&
-            l.leaveType.startsWith('Permission') &&
-            l.status === 'Approved' &&
+            String(l.leaveType || '').startsWith('Permission') &&
+            (l.status === 'Approved' || l.status === 'Pending') &&
             (!rowMonth || String(l.startDate || '').slice(0, 7) === rowMonth)
         );
+        const approvedCount = empPerms.filter((l) => l.status === 'Approved').length;
         const latest = empPerms[0];
         return (
           <div>
-            <Tag color={empPerms.length >= 4 ? 'red' : 'purple'} style={{ fontWeight: 700, borderRadius: 8, margin: 0 }}>
-              {empPerms.length} / 4 Used
+            <Tag color={approvedCount >= 4 ? 'red' : 'purple'} style={{ fontWeight: 700, borderRadius: 8, margin: 0 }}>
+              {approvedCount} / 4 Used
             </Tag>
             {latest && (
               <div style={{ fontSize: 10.5, color: '#64748B', marginTop: 2 }}>
@@ -2210,15 +2211,16 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
         const empPerms = leaves.filter(
           (l) =>
             (l.empId === r.empId || (r.email && l.empEmail === r.email)) &&
-            l.leaveType.startsWith('Permission') &&
-            l.status === 'Approved' &&
+            String(l.leaveType || '').startsWith('Permission') &&
+            (l.status === 'Approved' || l.status === 'Pending') &&
             (!rowMonth || String(l.startDate || '').slice(0, 7) === rowMonth)
         );
+        const approvedCount = empPerms.filter((l) => l.status === 'Approved').length;
         const latest = empPerms[0];
         return (
           <div>
-            <Tag color={empPerms.length >= 4 ? 'red' : 'purple'} style={{ fontWeight: 700, borderRadius: 8, margin: 0 }}>
-              {empPerms.length} / 4 Used
+            <Tag color={approvedCount >= 4 ? 'red' : 'purple'} style={{ fontWeight: 700, borderRadius: 8, margin: 0 }}>
+              {approvedCount} / 4 Used
             </Tag>
             {latest && (
               <div style={{ fontSize: 10.5, color: '#64748B', marginTop: 2 }}>
@@ -2368,9 +2370,9 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
       render: (_: any, r: AttendanceRecord) => {
         const perm = leaves.find(
           (l: any) =>
-            l.isPermissionApi &&
-            l.startDate === r.date &&
-            (l.empId === r.empId || l.empEmail === r.email),
+            (l.isPermissionApi || String(l.leaveType || '').startsWith('Permission')) &&
+            String(l.startDate || '').slice(0, 10) === String(r.date || '').slice(0, 10) &&
+            (l.empId === r.empId || (r.email && l.empEmail === r.email)),
         );
         if (!perm) return <Text type="secondary">—</Text>;
         const color =
@@ -4062,7 +4064,15 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
               <strong>Employee:</strong> {selectedPermModal.empName} ({selectedPermModal.empId})
             </div>
             <div>
-              <strong>Department / Role:</strong> {selectedPermModal.department || '—'} / {selectedPermModal.role || '—'}
+              <strong>Department / Role:</strong>{' '}
+              {(() => {
+                const match = records.find(
+                  (rec) => rec.empId === selectedPermModal.empId || (selectedPermModal.empEmail && rec.email === selectedPermModal.empEmail),
+                );
+                const dept = selectedPermModal.department || match?.department || '—';
+                const role = selectedPermModal.role || match?.designation || (match as any)?.role || '—';
+                return `${dept} / ${role}`;
+              })()}
             </div>
             <div>
               <strong>Date:</strong> {selectedPermModal.startDate}
