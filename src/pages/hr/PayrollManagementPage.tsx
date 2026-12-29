@@ -1565,7 +1565,7 @@ export const PayrollManagementPage: React.FC = () => {
               title={viewRecord ? `Payroll Details — ${viewRecord.name || viewRecord.employeeName || ''}` : 'Payroll Details'}
               open={!!viewRecord}
               onClose={() => setViewRecord(null)}
-              width={640}
+              size={640}
             >
               {viewRecord && (
                 <Space direction="vertical" size="middle" style={{ width: '100%' }}>

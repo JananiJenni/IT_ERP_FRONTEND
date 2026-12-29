@@ -845,7 +845,7 @@ export const ProjectOperationsHubPage: React.FC = () => {
       <Drawer
         open={Boolean(selectedTask)}
         title={selectedTask ? `Task: ${selectedTask.name}` : ''}
-        width={620}
+        size={620}
         onClose={() => setSelectedTask(null)}
         extra={<Button size="small" onClick={() => setQueryModalOpen(true)}>Raise Query</Button>}
       >

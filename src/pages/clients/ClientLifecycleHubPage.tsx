@@ -1114,7 +1114,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
       <Drawer
         open={Boolean(profileClient)}
         title={profileClient ? `360° Client Profile — ${profileClient.clientName}` : ''}
-        width={680}
+        size={680}
         onClose={() => setProfileClient(null)}
       >
         {profileClient && (

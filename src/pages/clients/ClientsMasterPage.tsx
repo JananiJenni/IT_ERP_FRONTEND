@@ -286,9 +286,6 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
       enquirySource: 'Direct',
     });
     setModalOpen(true);
-    setTimeout(() => {
-      void form.validateFields().catch(() => {});
-    }, 0);
   };
 
   const openEditModal = (record: ClientItem) => {

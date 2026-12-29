@@ -627,7 +627,7 @@ export const ResourceAllocationPage: React.FC = () => {
         title={viewing ? `Allocation Details – ${viewing.id.slice(0, 8).toUpperCase()}` : 'Allocation Details'}
         open={!!viewing}
         onClose={() => setViewing(null)}
-        width={520}
+        size={520}
       >
         {viewing && (
           <div>

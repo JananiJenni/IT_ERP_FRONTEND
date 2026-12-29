@@ -573,7 +573,7 @@ export const ItModuleWorkspacePage: React.FC<{ moduleKey: WorkspaceModuleKey }> 
       <Drawer
         open={Boolean(viewing)}
         title={viewing?.title}
-        width={460}
+        size={460}
         onClose={() => setViewing(null)}
         extra={<FileText size={16} color="#2f5bea" />}
       >
