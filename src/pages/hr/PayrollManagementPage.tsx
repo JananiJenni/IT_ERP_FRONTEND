@@ -27,7 +27,6 @@ import {
   Descriptions,
   Alert,
   DatePicker,
-  Dropdown,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
@@ -2316,6 +2315,8 @@ export const PayrollManagementPage: React.FC = () => {
           />
         </Space>
 
+        {activeTab === 'payslips' ? (
+          <div>
             <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
               <Space wrap>
                 <Select value={monthFilter} onChange={setMonthFilter} options={MONTH_OPTIONS} style={{ width: 150 }} />
@@ -3969,7 +3970,6 @@ export const PayrollManagementPage: React.FC = () => {
               />
             </Modal>
     </div>
-    </ConfigProvider>
   );
 };
 
