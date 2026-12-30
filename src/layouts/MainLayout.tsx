@@ -78,12 +78,12 @@ export const MainLayout: React.FC = () => {
           placement="left"
           open={mobileDrawerOpen}
           onClose={() => setMobileDrawerOpen(false)}
-          closable={false}
+          closable
           styles={{
             body: { padding: 0, height: '100%', overflow: 'hidden', backgroundColor: '#0b1b3f' },
             header: { display: 'none' },
           }}
-          size={270}
+          size={260}
           style={{ padding: 0 }}
         >
           <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
