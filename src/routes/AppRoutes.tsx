@@ -20,7 +20,6 @@ const AddEmployeePage = lazyNamed(() => import('../pages/hr/AddEmployeePage'), '
 const AttendanceManagementPage = lazyNamed(() => import('../pages/hr/AttendanceManagementPage'), 'AttendanceManagementPage');
 const PayrollManagementPage = lazyNamed(() => import('../pages/hr/PayrollManagementPage'), 'PayrollManagementPage');
 const HrRecruitmentPage = lazyNamed(() => import('../pages/hr/HrRecruitmentPage'), 'HrRecruitmentPage');
-const ExpenseManagementPage = lazyNamed(() => import('../pages/hr/ExpenseManagementPage'), 'ExpenseManagementPage');
 const PerformanceManagementPage = lazyNamed(() => import('../pages/hr/PerformanceManagementPage'), 'PerformanceManagementPage');
 const EmployeeExitManagementPage = lazyNamed(() => import('../pages/hr/EmployeeExitManagementPage'), 'EmployeeExitManagementPage');
 const TaskManagementPage = lazyNamed(() => import('../pages/hr/TaskManagementPage'), 'TaskManagementPage');
@@ -65,6 +64,7 @@ const ProjectOperationsHubPage = lazyNamed(() => import('../pages/projects/Proje
 const ProjectCreationAutomationPage = lazyNamed(() => import('../pages/projects/ProjectCreationAutomationPage'), 'ProjectCreationAutomationPage');
 const ProjectDashboardPage = lazyNamed(() => import('../pages/projects/ProjectDashboardPage'), 'ProjectDashboardPage');
 const CreateTaskPage = lazyNamed(() => import('../pages/projects/CreateTaskPage'), 'CreateTaskPage');
+const AdminProfilePage = lazyNamed(() => import('../pages/profile/AdminProfilePage'), 'AdminProfilePage');
 
 const EMPLOYEE_ALLOWED_PREFIXES = [
   '/app/employee',
@@ -178,7 +178,7 @@ export const AppRoutes: React.FC = () => {
           <Route path="employee-attendance" element={<AttendanceManagementPage />} />
           <Route path="payroll" element={<PayrollManagementPage />} />
           <Route path="recruitment" element={<HrRecruitmentPage />} />
-          <Route path="expenses" element={<ExpenseManagementPage />} />
+          <Route path="expenses" element={<Navigate to="/app/dashboard" replace />} />
           <Route
             path="performance"
             element={
@@ -228,7 +228,7 @@ export const AppRoutes: React.FC = () => {
         </Route>
         <Route path="finance/invoicing" element={<ClientInvoicesPage />} />
         <Route path="finance/receivables" element={<AccountsReceivablePage />} />
-        <Route path="finance/expenses" element={<ExpenseManagementPage />} />
+        <Route path="finance/expenses" element={<Navigate to="/app/dashboard" replace />} />
         <Route path="finance/outstanding" element={<ItModuleWorkspacePage moduleKey="outstanding" />} />
         <Route
           path="finance/reports"
@@ -291,6 +291,7 @@ export const AppRoutes: React.FC = () => {
         <Route path="calendar" element={<CalendarPage />} />
         <Route path="calendar/meetings" element={<CalendarPage />} />
         <Route path="calendar/celebrations" element={<CalendarPage />} />
+        <Route path="profile" element={<AdminProfilePage />} />
         <Route path="employee">
           <Route index element={<Navigate to="/app/employee/dashboard" replace />} />
           <Route path="dashboard" element={<EmployeePortalPage section="dashboard" />} />

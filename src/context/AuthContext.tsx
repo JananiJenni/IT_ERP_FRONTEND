@@ -39,6 +39,7 @@ interface AuthContextType {
   allowedModules: string[];
   rolePermissions: RoleModulePermission[];
   hasPermission: (moduleKey: string, action?: keyof Omit<RoleModulePermission, 'moduleKey'>) => boolean;
+  refreshUser: () => Promise<void>;
   authLoading: boolean;
 }
 
@@ -94,7 +95,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         localStorage.removeItem('erp_it_active_role');
         setUser({
           id: u.id,
-          name: `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.email,
+          name: (u.name || `${u.firstName || ''} ${u.lastName || ''}`.trim()) || u.email,
           email: u.email,
           role: String(u.role || 'EMPLOYEE').toLowerCase() as User['role'],
           companyId: u.companyId,
@@ -342,6 +343,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const entry = rolePermissions.find((p) => p.moduleKey === moduleKey);
           return Boolean(entry?.[action]);
         },
+        refreshUser: syncSessionFromServer,
         authLoading,
       }}
     >
@@ -376,6 +378,7 @@ export const useAuth = () => {
       allowedModules: [],
       rolePermissions: [],
       hasPermission: () => false,
+      refreshUser: async () => {},
       authLoading: false,
     };
   }

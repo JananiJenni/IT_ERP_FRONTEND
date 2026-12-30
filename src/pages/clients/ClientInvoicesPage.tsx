@@ -18,7 +18,7 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import { Download, Eye, Plus, Search, Trash2 } from 'lucide-react';
+import { CheckCircle2, Clock, Download, Eye, FileText, IndianRupee, Plus, Search, Trash2 } from 'lucide-react';
 import dayjs from 'dayjs';
 import {
   clientInvoiceService,
@@ -28,6 +28,7 @@ import { clientService } from '../../services/clientService';
 import { companyProfileService, type CompanyProfileData } from '../../services/companyProfileService';
 import { projectService, type BackendProject } from '../../services/projectService';
 import { useAuth } from '../../context/AuthContext';
+import { SoftKpiCards } from '../../components/SoftKpiCards';
 import {
   getKolkataToday,
   parsePaymentTermsDays,
@@ -61,6 +62,7 @@ export const ClientInvoicesPage: React.FC = () => {
   const [clients, setClients] = useState<ClientOption[]>([]);
   const [projects, setProjects] = useState<BackendProject[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [viewing, setViewing] = useState<ClientInvoiceRecord | null>(null);
@@ -100,6 +102,7 @@ export const ClientInvoicesPage: React.FC = () => {
 
   const loadData = useCallback(async () => {
     setLoading(true);
+    setLoadError(false);
     try {
       const [invRes, clientRes, projRes, invoiceDefaults, profileRes] = await Promise.all([
         clientInvoiceService.getAll(),
@@ -114,6 +117,7 @@ export const ClientInvoicesPage: React.FC = () => {
       setDefaultTermsDays(invoiceDefaults?.paymentTermsDays ?? 30);
       setCompanyProfile(profileRes);
     } catch (err: unknown) {
+      setLoadError(true);
       const msg = (err as { message?: string })?.message || 'Failed to load invoices';
       message.error(msg);
     } finally {
@@ -386,21 +390,39 @@ export const ClientInvoicesPage: React.FC = () => {
         </Space>
       </div>
 
-      <Row gutter={[14, 14]}>
-        {[
-          { label: 'Total Invoiced', val: `₹${stats.totalInvoiced.toLocaleString('en-IN')}`, color: '#2f5bea' },
-          { label: 'Total Paid', val: `₹${stats.totalPaid.toLocaleString('en-IN')}`, color: '#16a34a' },
-          { label: 'Pending Amount', val: `₹${stats.totalPending.toLocaleString('en-IN')}`, color: '#dc2626' },
-          { label: 'Active Invoices', val: stats.count, color: '#0b1b3f' },
-        ].map((k) => (
-          <Col xs={24} sm={12} lg={6} key={k.label}>
-            <Card variant="borderless" className="reports-kpi-card">
-              <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>{k.label}</Text>
-              <Title level={3} style={{ margin: '4px 0 0', color: k.color }}>{k.val}</Title>
-            </Card>
-          </Col>
-        ))}
-      </Row>
+      <SoftKpiCards
+        loading={loading}
+        items={[
+          {
+            key: 'totalInvoices',
+            title: 'Total Invoices',
+            value: loadError ? '-' : stats.count,
+            subtitle: 'Active invoices',
+            icon: FileText,
+          },
+          {
+            key: 'totalBilled',
+            title: 'Total Billed',
+            value: loadError ? '-' : `₹${stats.totalInvoiced.toLocaleString('en-IN')}`,
+            subtitle: 'Gross invoice amount',
+            icon: IndianRupee,
+          },
+          {
+            key: 'paidAmount',
+            title: 'Paid Amount',
+            value: loadError ? '-' : `₹${stats.totalPaid.toLocaleString('en-IN')}`,
+            subtitle: 'Payments received',
+            icon: CheckCircle2,
+          },
+          {
+            key: 'pendingAmount',
+            title: 'Pending Amount',
+            value: loadError ? '-' : `₹${stats.totalPending.toLocaleString('en-IN')}`,
+            subtitle: 'Remaining balance',
+            icon: Clock,
+          },
+        ]}
+      />
 
       <div className="reports-filter-bar">
         <Space wrap size="middle">

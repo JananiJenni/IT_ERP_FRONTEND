@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { clientReportService, type ClientReportResponse } from '../../services/clientReportService';
 import apiClient from '../../services/apiClient';
+import { useAuth } from '../../context/AuthContext';
+import { SoftKpiCards } from '../../components/SoftKpiCards';
 import {
+  App as AntdApp,
   Button,
   Card,
   Col,
@@ -24,13 +27,15 @@ import {
   Timeline,
   Tooltip,
   Typography,
-  message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs, { type Dayjs } from 'dayjs';
 import {
+  Activity,
+  AlertTriangle,
   Archive,
   ArrowRightCircle,
+  CalendarClock,
   CheckCircle2,
   Clock,
   Download,
@@ -41,6 +46,7 @@ import {
   Plus,
   Printer,
   Search,
+  Sparkles,
   MoreVertical,
 } from 'lucide-react';
 import { clientStore, type ClientItem, type EnquiryFollowUpItem, type ProjectItem } from './clientStore';
@@ -171,10 +177,25 @@ const formatINR = (v: number) =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(v);
 
 export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = ({ section }) => {
+  const { message, modal } = AntdApp.useApp();
+  const { user } = useAuth();
+  const isProjectManager =
+    String(user?.role || '')
+      .trim()
+      .toUpperCase()
+      .replace(/\s+/g, '_') === 'PROJECT_MANAGER';
+  const [projectManagers, setProjectManagers] = useState<Array<{ id: string; name: string }>>([]);
+  const [convertModalTarget, setConvertModalTarget] = useState<{ uuid: string; label: string } | null>(null);
+  const [convertPmId, setConvertPmId] = useState<string | undefined>(undefined);
+  const [convertSaving, setConvertSaving] = useState(false);
   const [dbArchivedProjects, setDbArchivedProjects] = useState<any[]>([]);
   const [editingEnquiryId, setEditingEnquiryId] = useState<string | null>(null);
   const [editingEnquiryStatus, setEditingEnquiryStatus] = useState<string | null>(null);
+  const [editingEnquiryOriginalFollowUpDate, setEditingEnquiryOriginalFollowUpDate] = useState<string>('');
   const [editingFollowUpId, setEditingFollowUpId] = useState<string | null>(null);
+  const [editingFollowUpOriginalDate, setEditingFollowUpOriginalDate] = useState<string>('');
+  const [followUpEnquiryLocked, setFollowUpEnquiryLocked] = useState<boolean>(false);
+  const [viewingFollowUp, setViewingFollowUp] = useState<any | null>(null);
   const [cancelFollowUpId, setCancelFollowUpId] = useState<string | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelSaving, setCancelSaving] = useState(false);
@@ -183,6 +204,10 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
   const [viewingProject, setViewingProject] = useState<BackendProject | null>(null);
   const [viewingProjectTasks, setViewingProjectTasks] = useState<BackendTask[]>([]);
   const [viewingProjectPaid, setViewingProjectPaid] = useState<number>(0);
+  const [enquiryStats, setEnquiryStats] = useState<{ total: number; newCount: number; inProgress: number; converted: number } | null>(null);
+  const [enquiryStatsLoading, setEnquiryStatsLoading] = useState(true);
+  const [followUpStats, setFollowUpStats] = useState<{ total: number; pending: number; dueToday: number; overdue: number } | null>(null);
+  const [followUpStatsLoading, setFollowUpStatsLoading] = useState(true);
   const [viewingProjectLoading, setViewingProjectLoading] = useState(false);
   const [employeeOptions, setEmployeeOptions] = useState<Array<{ id: string; name: string; roleOrDept?: string | null }>>([]);
 
@@ -254,6 +279,10 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
   };
   const notify = useAppNotification();
   const [clients, setClients] = useState<ClientItem[]>([]);
+  const [newEnquiryClients, setNewEnquiryClients] = useState<
+    Array<{ id: string; name: string; contactPerson?: string; email?: string; phone?: string }>
+  >([]);
+  const [editingEnquiryClient, setEditingEnquiryClient] = useState<{ id: string; name: string } | null>(null);
   const [projects] = useState<ProjectItem[]>(() => clientStore.getProjects());
   const [payments] = useState(() => clientStore.getPayments());
   const [enquiries, setEnquiries] = useState<CrmEnquiry[]>([]);
@@ -262,28 +291,45 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
   const [followUpUuidMap, setFollowUpUuidMap] = useState<Record<string, string>>({});
   const [invoices, setInvoices] = useState<CrmInvoice[]>(() => safeStorage.getItem('crm_invoices_v1', SEED_CRM_INVOICES));
 
+  const formatDateIST = (value?: string | null): string => {
+    if (!value) return '';
+    const trimmed = String(value).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+    const d = new Date(trimmed);
+    if (Number.isNaN(d.getTime())) return '';
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(d);
+  };
+
   const mapBackendEnquiry = (e: BackendEnquiry): CrmEnquiry => ({
     id: e.code || e.id,
     clientId: e.clientId || '',
     clientName: e.client?.name || e.prospectName || '',
-    phone: e.client?.phone || e.phone || '',
-    date: e.createdAt ? e.createdAt.split('T')[0] : dayjs().format('YYYY-MM-DD'),
+    phone: (e.phone && e.phone.trim()) || e.client?.phone || '',
+    date: formatDateIST(e.createdAt) || formatDateIST(new Date().toISOString()),
     contactPerson: e.prospectName,
     source: e.source || 'Website',
     serviceCategory: 'Web & Cloud',
     title: e.subject,
     requirements: e.requirements || '',
     expectedBudget: 0,
-    expectedStartDate: e.followUpDate ? e.followUpDate.split('T')[0] : dayjs().format('YYYY-MM-DD'),
+    expectedStartDate: formatDateIST(e.followUpDate) || formatDateIST(new Date().toISOString()),
     expectedEndDate: dayjs().add(30, 'day').format('YYYY-MM-DD'),
-    nextFollowUpDate: e.followUpDate ? e.followUpDate.split('T')[0] : '',
+    nextFollowUpDate:
+      e.status === 'CONVERTED' || e.status === 'LOST'
+        ? ''
+        : formatDateIST(e.followUps?.[0]?.followUpDate || e.followUpDate),
     quotationAmount: 0,
     assignedEmployeeId: e.assignedEmployeeId || undefined,
     assignedEmployee: e.assignedEmployee
       ? `${e.assignedEmployee.firstName} ${e.assignedEmployee.lastName}`.trim()
       : 'Unassigned',
-    relationshipManager: (e.client as any)?.relationshipManager
-      ? `${(e.client as any).relationshipManager.firstName} ${(e.client as any).relationshipManager.lastName}`.trim()
+    relationshipManager: e.assignedEmployee
+      ? `${e.assignedEmployee.firstName} ${e.assignedEmployee.lastName}`.trim()
       : '',
     priority: 'Medium',
     status:
@@ -299,8 +345,12 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
   });
 
   const loadEnquiries = async () => {
+    setEnquiryStatsLoading(true);
     try {
-      const res = await enquiryService.getAll({ limit: 100 });
+      const [res, stats] = await Promise.all([
+        enquiryService.getAll({ limit: 100 }),
+        enquiryService.getStats().catch(() => null),
+      ]);
       const map: Record<string, string> = {};
       const mapped = res.items.map((item) => {
         const key = item.code || item.id;
@@ -309,10 +359,30 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
       });
       setEnquiryUuidMap(map);
       setEnquiries(mapped);
+      setEnquiryStats(stats);
     } catch {
       // Keep empty state on API error
+    } finally {
+      setEnquiryStatsLoading(false);
     }
   };
+
+  const loadNewEnquiryClients = useCallback(async () => {
+    try {
+      const res = await clientService.getAll({ status: 'Active', newOnly: true });
+      setNewEnquiryClients(
+        res.items.map((c) => ({
+          id: c.id,
+          name: c.name,
+          contactPerson: c.contactPerson || '',
+          email: c.email || '',
+          phone: c.phone || '',
+        })),
+      );
+    } catch {
+      setNewEnquiryClients([]);
+    }
+  }, []);
 
   React.useEffect(() => {
     void clientService.getAll({ limit: 100, status: 'Active' }).then((res) => {
@@ -364,11 +434,21 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
           );
         })
         .catch(() => {});
+
+      if (!isProjectManager) {
+        void apiClient
+          .get<Array<{ id: string; name: string }>>('/projects/managers')
+          .then((res) => {
+            setProjectManagers(Array.isArray(res.data) ? res.data : []);
+          })
+          .catch(() => {});
+      }
     }
 
     setStatusFilter('all');
     if (section === 'enquiries') {
       void loadEnquiries();
+      void loadNewEnquiryClients();
     }
     if (section === 'followups') {
       void loadEnquiries();
@@ -376,31 +456,44 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
     }
   }, [section]);
 
+  const normalizeFollowUpMode = (mode?: string) => {
+    const m = String(mode || '').toUpperCase();
+    if (m === 'EMAIL') return 'Email';
+    if (m === 'MEETING') return 'Meeting';
+    if (m === 'WHATSAPP') return 'WhatsApp';
+    if (m === 'OTHER') return 'Other';
+    return 'Call';
+  };
+
   const mapBackendFollowUp = (f: BackendFollowUp): EnquiryFollowUpItem =>
     ({
       id: f.id,
+      createdAt: f.createdAt || f.followUpDate || '',
       enquiryId: f.enquiryId || undefined,
       enquiryCode: f.enquiry?.code || '—',
-      clientId: f.clientId,
-      clientName: f.client?.name || f.enquiry?.client?.name || f.enquiry?.prospectName || '',
+      enquirySubject: f.enquiry?.subject || '',
+      enquiryManagerUserId: f.enquiry?.assignedEmployee?.userId || undefined,
+      hasRealProject: Boolean(f.enquiry?.convertedProject?.id || f.project?.id),
+      clientId: f.clientId || '',
+      clientName: f.client?.name || f.enquiry?.client?.name || f.enquiry?.prospectName || '—',
       contactPerson: f.client?.name || f.enquiry?.client?.name || f.enquiry?.prospectName || '',
       phone: f.client?.phone || f.enquiry?.client?.phone || f.enquiry?.phone || '',
       email: f.client?.email || '',
-      date: f.followUpDate ? f.followUpDate.split('T')[0] : dayjs().format('YYYY-MM-DD'),
+      date: formatDateIST(f.createdAt) || formatDateIST(new Date().toISOString()),
       mode: f.followUpType,
       asked: f.subject,
       response: f.notes || '',
-      enquiryDate: f.followUpDate ? f.followUpDate.split('T')[0] : dayjs().format('YYYY-MM-DD'),
+      enquiryDate: formatDateIST(f.createdAt) || formatDateIST(new Date().toISOString()),
       source: f.followUpType,
       subject: f.subject,
       requirementsSummary: f.notes || '',
-      nextFollowUpDate: f.followUpDate ? f.followUpDate.split('T')[0] : '',
+      nextFollowUpDate: formatDateIST(f.followUpDate),
       outcome: (f as { outcome?: string | null }).outcome || '',
       cancelReason: (f as { cancelReason?: string | null }).cancelReason || '',
       status: f.status || 'PENDING',
       statusLabel:
         f.status === 'COMPLETED'
-          ? 'Converted'
+          ? (f.enquiry?.convertedProject?.id || f.project?.id ? 'Converted' : 'Completed')
           : f.status === 'CANCELLED'
             ? 'Cancelled'
             : 'Pending',
@@ -410,7 +503,9 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
         : 'Unassigned',
       relationshipManager: (f.client as any)?.relationshipManager
         ? `${(f.client as any).relationshipManager.firstName} ${(f.client as any).relationshipManager.lastName}`.trim()
-        : '',
+        : (f.enquiry?.assignedEmployee?.firstName
+            ? `${f.enquiry.assignedEmployee.firstName} ${f.enquiry.assignedEmployee.lastName || ''}`.trim()
+            : ''),
       enquiryStatus: (() => {
         const enqStatus = (f.enquiry as any)?.status;
         if (enqStatus === 'NEW') return 'New';
@@ -424,18 +519,24 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
     }) as unknown as EnquiryFollowUpItem;
 
   const loadFollowUps = async () => {
+    setFollowUpStatsLoading(true);
     try {
-      const res = await followUpService.getAll({ limit: 100 });
+      const [res, stats] = await Promise.all([
+        followUpService.getAll({ limit: 500 }),
+        followUpService.getStats().catch(() => null),
+      ]);
       const map: Record<string, string> = {};
       const mapped = res.items.map((item) => {
-        const key = item.enquiry?.code || item.id;
-        map[key] = item.id;
+        map[item.id] = item.id;
         return mapBackendFollowUp(item);
       });
       setFollowUpUuidMap(map);
       setFollowUps(mapped);
+      setFollowUpStats(stats);
     } catch {
       // Keep empty state on API error
+    } finally {
+      setFollowUpStatsLoading(false);
     }
   };
 
@@ -446,24 +547,39 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
   const [profileClient, setProfileClient] = useState<ClientItem | null>(null);
   const [form] = Form.useForm();
 
-  const handleConvertEnquiry = async (enq: CrmEnquiry) => {
+  const runConvertEnquiry = async (uuid: string, label: string, projectManagerId?: string) => {
     try {
-      const uuid = enquiryUuidMap[enq.id] || enq.id;
-      const res = await enquiryService.convertToProject(uuid);
+      const res = await enquiryService.convertToProject(uuid, projectManagerId);
       message.success(
         res?.alreadyConverted
-          ? `Enquiry ${enq.id} was already converted`
-          : `Converted ${enq.id} into Project ${res?.project?.name || ''}`,
+          ? `Enquiry ${label} was already converted`
+          : `Converted ${label} into Project ${res?.project?.code || res?.project?.name || ''}`.trim(),
       );
-      await loadEnquiries();
-    } catch {
-      message.error('Failed to convert enquiry to project');
+      window.dispatchEvent(new CustomEvent('client-projects:refresh'));
+      await Promise.all([loadEnquiries(), loadFollowUps()]);
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.message ||
+        err?.message ||
+        'Failed to convert enquiry to project';
+      message.error(Array.isArray(msg) ? msg.join(', ') : msg);
     }
+  };
+
+  const handleConvertEnquiry = async (enq: CrmEnquiry) => {
+    const uuid = enquiryUuidMap[enq.id] || enq.id;
+    if (!isProjectManager) {
+      setConvertPmId(undefined);
+      setConvertModalTarget({ uuid, label: enq.id });
+      return;
+    }
+    await runConvertEnquiry(uuid, enq.id);
   };
 
   const handleAddEnquiry = async () => {
     const vals = await form.validateFields();
     const client = clients.find((c) => c.clientId === vals.clientId);
+    const newClientMatch = newEnquiryClients.find((c) => c.id === vals.clientId);
     try {
       if (editingEnquiryId) {
         const existingEnq = enquiries.find((e) => (e as any).backendId === editingEnquiryId);
@@ -475,8 +591,10 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
           subject: vals.title,
           requirements: vals.requirements,
           source: vals.source || existingEnq?.source || 'Website',
-          assignedEmployeeId: vals.assignedEmployeeId || undefined,
-          followUpDate: vals.expectedStartDate,
+          assignedEmployeeId: vals.assignedEmployeeId ?? null,
+          followUpDate: vals.followUpDate
+            ? vals.followUpDate.format('YYYY-MM-DD')
+            : null,
         });
         const editStatusMap: Record<string, 'NEW' | 'IN_PROGRESS' | 'FOLLOW_UP' | 'CONVERTED' | 'LOST'> = {
           New: 'NEW',
@@ -489,28 +607,38 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
         const targetEditStatus = editStatusMap[String(vals.status || 'New')] || 'NEW';
         if (vals.status !== editingEnquiryStatus) {
           if (vals.status === 'Converted' && editingEnquiryStatus !== 'Converted') {
-            await enquiryService.convertToProject(editingEnquiryId);
+            await enquiryService.convertToProject(editingEnquiryId, vals.projectManagerId);
+            window.dispatchEvent(new CustomEvent('client-projects:refresh'));
+          } else {
+            await enquiryService.updateStatus(editingEnquiryId, targetEditStatus);
           }
-          await enquiryService.updateStatus(editingEnquiryId, targetEditStatus);
         }
         message.success('Enquiry updated');
         setEditingEnquiryId(null);
         setEditingEnquiryStatus(null);
+        setEditingEnquiryOriginalFollowUpDate('');
+        setEditingEnquiryClient(null);
         setModalOpen(false);
         form.resetFields();
-        await loadEnquiries();
+        await Promise.all([loadEnquiries(), loadFollowUps(), loadNewEnquiryClients()]);
         return;
       }
       const created = await enquiryService.create({
         clientId: vals.clientId || undefined,
-        prospectName: vals.contactPerson || client?.clientName || 'Prospect',
-        email: vals.email || client?.email || undefined,
-        phone: vals.phone || client?.mobileNumber || undefined,
+        prospectName:
+          vals.contactPerson ||
+          client?.clientName ||
+          newClientMatch?.name ||
+          'Prospect',
+        email: vals.email || client?.email || newClientMatch?.email || undefined,
+        phone: vals.phone || client?.mobileNumber || newClientMatch?.phone || undefined,
         subject: vals.title,
         requirements: vals.requirements,
         source: vals.source || 'Website',
         assignedEmployeeId: vals.assignedEmployeeId || undefined,
-        followUpDate: vals.expectedStartDate,
+        followUpDate: vals.followUpDate
+          ? vals.followUpDate.format('YYYY-MM-DD')
+          : undefined,
       });
       const statusMap: Record<string, 'NEW' | 'IN_PROGRESS' | 'FOLLOW_UP' | 'CONVERTED' | 'LOST'> = {
         New: 'NEW',
@@ -522,19 +650,23 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
       const targetStatus = statusMap[String(vals.status || 'New')] || 'NEW';
       if (created?.id) {
         if (vals.status === 'Follow-up') {
-          await followUpService.create({
-            clientId: created.clientId || vals.clientId,
-            enquiryId: created.id,
-            followUpType: 'CALL',
-            subject: vals.requirements?.trim() || vals.title,
-            notes: '',
-            assignedEmployeeId: vals.assignedEmployeeId || undefined,
-            followUpDate: new Date().toISOString(),
-            enquiryStatus: 'Follow-up',
-          });
+          if (vals.followUpDate) {
+            await enquiryService.updateStatus(created.id, 'FOLLOW_UP');
+          } else {
+            await followUpService.create({
+              clientId: created.clientId || vals.clientId || undefined,
+              enquiryId: created.id,
+              followUpType: 'CALL',
+              subject: vals.requirements?.trim() || vals.title,
+              notes: '',
+              assignedEmployeeId: vals.assignedEmployeeId ?? null,
+              followUpDate: new Date().toISOString(),
+              enquiryStatus: 'Follow-up',
+            });
+          }
         } else if (vals.status === 'Converted') {
-          await enquiryService.convertToProject(created.id);
-          await enquiryService.updateStatus(created.id, 'CONVERTED');
+          await enquiryService.convertToProject(created.id, vals.projectManagerId);
+          window.dispatchEvent(new CustomEvent('client-projects:refresh'));
         } else if (targetStatus !== 'NEW') {
           await enquiryService.updateStatus(created.id, targetStatus);
         }
@@ -542,10 +674,13 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
       message.success('Enquiry created');
       setModalOpen(false);
       form.resetFields();
-      await loadEnquiries();
+      await Promise.all([loadEnquiries(), loadFollowUps(), loadNewEnquiryClients()]);
       return;
     } catch (err: any) {
-      const msg = err?.message || (editingEnquiryId ? 'Failed to update enquiry' : 'Failed to create enquiry');
+      const msg =
+        err?.response?.data?.message ||
+        err?.message ||
+        (editingEnquiryId ? 'Failed to update enquiry' : 'Failed to create enquiry');
       message.error(Array.isArray(msg) ? msg.join(', ') : msg);
       await loadEnquiries();
       return;
@@ -577,20 +712,28 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
     message.success('Enquiry logged');
   };
 
+  const findLatestPendingFollowUp = (enquiryKey?: string) => {
+    if (!enquiryKey) return undefined;
+    const matchedEnq = enquiries.find(
+      (e) => (e as any).backendId === enquiryKey || e.id === enquiryKey,
+    );
+    const backendId = (matchedEnq as any)?.backendId || enquiryKey;
+    const code = matchedEnq?.id || enquiryKey;
+    return [...followUps]
+      .filter(
+        (f: any) =>
+          f.status === 'PENDING' &&
+          (f.enquiryId === backendId || f.enquiryCode === code),
+      )
+      .sort(
+        (a: any, b: any) =>
+          new Date(b.createdAt || b.nextFollowUpDate || 0).getTime() -
+          new Date(a.createdAt || a.nextFollowUpDate || 0).getTime(),
+      )[0] as any;
+  };
+
   const handleAddFollowUp = async () => {
     const vals = await form.validateFields();
-    const next: EnquiryFollowUpItem = {
-      id: `FU-${Math.floor(100 + Math.random() * 900)}`,
-      clientId: vals.clientId,
-      date: dayjs().format('YYYY-MM-DD'),
-      time: dayjs().format('hh:mm A'),
-      mode: vals.mode,
-      asked: vals.asked,
-      response: vals.response,
-      outcome: vals.outcome || 'Scheduled',
-      nextFollowUpDate: vals.nextFollowUpDate,
-      reminderNote: vals.reminderNote,
-    };
     try {
       const modeMap: Record<string, string> = {
         Call: 'CALL',
@@ -599,38 +742,100 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
         WhatsApp: 'WHATSAPP',
         Other: 'OTHER',
       };
-      const parsedDate = vals.nextFollowUpDate
-        ? dayjs(vals.nextFollowUpDate, ['YYYY-MM-DD', 'DD/MM/YYYY', 'MM/DD/YYYY'])
-        : dayjs();
-      const enquiryUuid = enquiryUuidMap[vals.enquiryId] || vals.enquiryId;
+      const parsedDate = dayjs.isDayjs(vals.nextFollowUpDate)
+        ? vals.nextFollowUpDate
+        : vals.nextFollowUpDate
+          ? dayjs(vals.nextFollowUpDate, ['YYYY-MM-DD', 'DD/MM/YYYY', 'MM/DD/YYYY'])
+          : null;
+      const dateStr =
+        parsedDate && parsedDate.isValid() ? parsedDate.format('YYYY-MM-DD') : '';
+      const nextFollowUpIso = dateStr
+        ? new Date(`${dateStr}T00:00:00+05:30`).toISOString()
+        : undefined;
       const isCancelled = vals.enquiryStatus === 'Cancelled';
-      const payload = {
-        clientId: vals.clientId,
-        enquiryId: enquiryUuid,
+      const skipDate =
+        isCancelled ||
+        vals.enquiryStatus === 'Converted' ||
+        vals.enquiryStatus === 'Lost';
+      const sharedFields = {
         followUpType: modeMap[String(vals.mode || 'Call')] || 'CALL',
         subject: vals.asked,
         notes: vals.response,
-        followUpDate: (parsedDate.isValid() ? parsedDate : dayjs()).toISOString(),
+        ...(nextFollowUpIso && !skipDate ? { followUpDate: nextFollowUpIso } : {}),
         outcome: vals.outcome,
         enquiryStatus: vals.enquiryStatus,
+        ...(vals.enquiryStatus === 'Converted' && vals.projectManagerId
+          ? { projectManagerId: vals.projectManagerId }
+          : {}),
         ...(isCancelled
           ? { status: 'CANCELLED', cancelReason: vals.cancelReason?.trim() }
           : {}),
       };
+
+      const resolvedEnquiryUuid = vals.enquiryId
+        ? enquiryUuidMap[vals.enquiryId] || vals.enquiryId
+        : undefined;
+
       if (editingFollowUpId) {
-        const { clientId: _omitClientId, ...updatePayload } = payload;
-        await followUpService.update(editingFollowUpId, updatePayload);
+        await followUpService.update(editingFollowUpId, {
+          ...(resolvedEnquiryUuid ? { enquiryId: resolvedEnquiryUuid } : {}),
+          ...sharedFields,
+        });
         notify.success('Follow-up updated');
       } else {
-        await followUpService.create(payload);
-        notify.success('Follow-up logged');
+        const isNewContact = vals.followUpContactKey === '__NEW_CONTACT__';
+        const existingPending = !isNewContact
+          ? findLatestPendingFollowUp(vals.enquiryId)
+          : undefined;
+
+        if (existingPending) {
+          await followUpService.update(existingPending.id, {
+            ...(resolvedEnquiryUuid ? { enquiryId: resolvedEnquiryUuid } : {}),
+            ...sharedFields,
+          });
+          notify.success('Follow-up updated');
+        } else {
+          let enquiryUuid = enquiryUuidMap[vals.enquiryId] || vals.enquiryId;
+          let resolvedClientId = vals.clientId || undefined;
+          let resolvedEmployeeId = vals.assignedEmployeeId || undefined;
+          if (isNewContact) {
+            const createdEnq = await enquiryService.create({
+              prospectName: String(vals.clientNameReadonly || '').trim(),
+              phone: vals.clientPhoneReadonly ? String(vals.clientPhoneReadonly).trim() : undefined,
+              subject: String(vals.newContactSubject || vals.asked || '').trim(),
+              requirements: vals.asked ? String(vals.asked).trim() : undefined,
+              assignedEmployeeId: vals.newContactManagerId || undefined,
+            });
+            enquiryUuid = createdEnq.id;
+            resolvedClientId = createdEnq.clientId || undefined;
+            resolvedEmployeeId = createdEnq.assignedEmployeeId || vals.newContactManagerId || undefined;
+          }
+          await followUpService.create({
+            clientId: resolvedClientId,
+            enquiryId: enquiryUuid,
+            ...(resolvedEmployeeId ? { assignedEmployeeId: resolvedEmployeeId } : {}),
+            ...sharedFields,
+            followUpDate:
+              sharedFields.followUpDate ||
+              new Date(`${dayjs().format('YYYY-MM-DD')}T00:00:00+05:30`).toISOString(),
+          });
+          notify.success('Follow-up logged');
+        }
+      }
+      if (vals.enquiryStatus === 'Converted') {
+        window.dispatchEvent(new CustomEvent('client-projects:refresh'));
       }
       setEditingFollowUpId(null);
+      setEditingFollowUpOriginalDate('');
+      setFollowUpEnquiryLocked(false);
       setModalOpen(false);
       form.resetFields();
       await Promise.all([loadFollowUps(), loadEnquiries()]);
     } catch (err: any) {
-      const msg = err?.message || (editingFollowUpId ? 'Failed to update follow-up' : 'Failed to log follow-up');
+      const msg =
+        err?.response?.data?.message ||
+        err?.message ||
+        (editingFollowUpId ? 'Failed to update follow-up' : 'Failed to log follow-up');
       notify.error(Array.isArray(msg) ? msg.join(', ') : msg);
     }
   };
@@ -726,7 +931,8 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
           <div className="reports-hero__eyebrow">{meta.eyebrow}</div>
           <Title level={2} className="reports-hero__title">{meta.title}</Title>
           <div className="reports-hero__subtitle">{meta.subtitle}</div>
-        </div>
+    
+    </div>
         <Space className="reports-hero__actions">
           {section === 'reports' && (
             <>
@@ -745,8 +951,15 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
               onClick={() => {
                 setEditingEnquiryId(null);
                 setEditingEnquiryStatus(null);
+                setEditingEnquiryOriginalFollowUpDate('');
+                setEditingEnquiryClient(null);
                 setEditingFollowUpId(null);
+                setEditingFollowUpOriginalDate('');
+                setFollowUpEnquiryLocked(false);
                 form.resetFields();
+                if (section === 'enquiries') {
+                  void loadNewEnquiryClients();
+                }
                 setModalOpen(true);
               }}
             >
@@ -754,7 +967,32 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
             </Button>
           )}
         </Space>
-      </div>
+  
+    </div>
+
+      {section === 'enquiries' && (
+        <SoftKpiCards
+          loading={enquiryStatsLoading}
+          items={[
+            { key: 'total', title: 'Total', value: enquiryStats ? enquiryStats.total : '-', subtitle: 'All enquiries', icon: FileText },
+            { key: 'new', title: 'New', value: enquiryStats ? enquiryStats.newCount : '-', subtitle: 'New leads', icon: Sparkles },
+            { key: 'inProgress', title: 'In Progress', value: enquiryStats ? enquiryStats.inProgress : '-', subtitle: 'Active discussions', icon: Activity },
+            { key: 'converted', title: 'Converted', value: enquiryStats ? enquiryStats.converted : '-', subtitle: 'Converted to projects', icon: CheckCircle2 },
+          ]}
+        />
+      )}
+
+      {section === 'followups' && (
+        <SoftKpiCards
+          loading={followUpStatsLoading}
+          items={[
+            { key: 'total', title: 'Total', value: followUpStats ? followUpStats.total : '-', subtitle: 'All follow-ups', icon: PhoneCall },
+            { key: 'pending', title: 'Pending', value: followUpStats ? followUpStats.pending : '-', subtitle: 'Open follow-ups', icon: Clock },
+            { key: 'dueToday', title: 'Due Today', value: followUpStats ? followUpStats.dueToday : '-', subtitle: 'Scheduled today (IST)', icon: CalendarClock },
+            { key: 'overdue', title: 'Overdue', value: followUpStats ? followUpStats.overdue : '-', subtitle: 'Past due date', icon: AlertTriangle },
+          ]}
+        />
+      )}
 
       <div className="reports-filter-bar">
         <Space wrap size="middle">
@@ -768,7 +1006,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
                 ? [
                     { value: 'all', label: 'All Statuses' },
                     { value: 'PENDING', label: 'Pending' },
-                    { value: 'COMPLETED', label: 'Converted' },
+                    { value: 'COMPLETED', label: 'Completed / Converted' },
                     { value: 'CANCELLED', label: 'Cancelled' },
                   ]
                 : [
@@ -781,7 +1019,8 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
           />
           <RangePicker value={dateRange} onChange={(v) => setDateRange(v)} />
         </Space>
-      </div>
+  
+    </div>
 
       {section === 'enquiries' && (
         <Card variant='borderless' className="reports-panel-card">
@@ -789,6 +1028,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
             rowKey="id"
             dataSource={enquiries.filter((e) => (statusFilter === 'all' || e.status === statusFilter) && (!search || e.title.toLowerCase().includes(search.toLowerCase()) || e.clientName.toLowerCase().includes(search.toLowerCase())))}
             pagination={{ pageSize: 8 }}
+            scroll={{ x: 'max-content' }}
             columns={[
               { title: 'Enquiry No', dataIndex: 'id', key: 'id', width: 110 },
               {
@@ -809,10 +1049,21 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
               },
               { title: 'Enquiry / Project Name', dataIndex: 'title', key: 'title' },
               { title: 'Requirement', dataIndex: 'requirements', key: 'requirements', render: (v: string) => v || '—' },
+              { title: 'Date', dataIndex: 'date', key: 'date', width: 120, render: (v: string) => v || '-' },
+              {
+                title: 'Next Follow-up',
+                dataIndex: 'nextFollowUpDate',
+                key: 'nextFollowUpDate',
+                width: 130,
+                render: (v: string, rec: any) =>
+                  rec.status === 'Converted' || rec.status === 'Lost' || !v ? '-' : v,
+              },
               { title: 'Status', dataIndex: 'status', key: 'status', render: (s: string) => <Tag color={s === 'Converted' ? 'green' : s === 'Lost' ? 'red' : 'blue'}>{s}</Tag> },
               {
                 title: 'Actions',
                 key: 'actions',
+                fixed: 'right',
+                width: 80,
                 render: (_, rec) => (
                   <Dropdown
                       trigger={['click']}
@@ -825,16 +1076,22 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
                               form.resetFields();
                               setEditingEnquiryId((rec as any).backendId);
                               setEditingEnquiryStatus(rec.status || 'New');
+                              setEditingEnquiryOriginalFollowUpDate(rec.nextFollowUpDate || '');
+                              setEditingEnquiryClient(
+                                rec.clientId
+                                  ? { id: rec.clientId, name: rec.clientName || 'Client' }
+                                  : null,
+                              );
                               form.setFieldsValue({
                                 clientId: rec.clientId || undefined,
                                 title: rec.title,
                                 requirements: rec.requirements,
                                 expectedBudget: rec.expectedBudget,
+                                followUpDate: rec.nextFollowUpDate
+                                  ? dayjs(rec.nextFollowUpDate, 'YYYY-MM-DD')
+                                  : undefined,
                                 status: rec.status || 'New',
-                                assignedEmployeeId:
-                                  (rec as any).assignedEmployeeId ||
-                                  (clients.find((c) => c.clientId === rec.clientId) as any)?.relationshipManagerId ||
-                                  undefined,
+                                assignedEmployeeId: (rec as any).assignedEmployeeId || undefined,
                               });
                               setModalOpen(true);
                             },
@@ -853,7 +1110,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
                             label: 'Delete',
                             danger: true,
                             onClick: () => {
-                              Modal.confirm({
+                              modal.confirm({
                                 title: 'Delete this enquiry?',
                                 okText: 'Delete',
                                 okButtonProps: { danger: true },
@@ -887,21 +1144,53 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
           {followUps.length ? (
             <Table
               rowKey="id"
-              dataSource={followUps.filter((f) => {
-                if (!f.nextFollowUpDate) return false;
-                const st = (f as any).status;
-                if (statusFilter !== 'all' && st !== statusFilter) return false;
-                if (search) {
-                  const q = search.toLowerCase();
-                  return (
-                    ((f as any).clientName || '').toLowerCase().includes(q) ||
-                    f.asked.toLowerCase().includes(q) ||
-                    ((f as any).enquiryCode || '').toLowerCase().includes(q)
-                  );
-                }
-                return true;
-              })}
+              dataSource={(() => {
+                const filtered = followUps.filter((f) => {
+                  if (!f.nextFollowUpDate) return false;
+                  const st = (f as any).status;
+                  if (statusFilter !== 'all' && st !== statusFilter) return false;
+                  if (search) {
+                    const q = search.toLowerCase();
+                    return (
+                      ((f as any).clientName || '').toLowerCase().includes(q) ||
+                      f.asked.toLowerCase().includes(q) ||
+                      ((f as any).enquiryCode || '').toLowerCase().includes(q)
+                    );
+                  }
+                  return true;
+                });
+
+                const getGroupKey = (f: any) =>
+                  f.clientId
+                    ? `client:${f.clientId}`
+                    : f.enquiryId
+                      ? `prospect:${f.enquiryId}`
+                      : `row:${f.id}`;
+                const getActivityMs = (f: any) =>
+                  new Date(f.createdAt || f.nextFollowUpDate || 0).getTime() || 0;
+
+                const groupLatest = new Map<string, number>();
+                filtered.forEach((f) => {
+                  const key = getGroupKey(f);
+                  const ms = getActivityMs(f);
+                  if (!groupLatest.has(key) || ms > (groupLatest.get(key) || 0)) {
+                    groupLatest.set(key, ms);
+                  }
+                });
+
+                return [...filtered].sort((a, b) => {
+                  const keyA = getGroupKey(a);
+                  const keyB = getGroupKey(b);
+                  if (keyA !== keyB) {
+                    const diff = (groupLatest.get(keyB) || 0) - (groupLatest.get(keyA) || 0);
+                    if (diff !== 0) return diff;
+                    return keyA.localeCompare(keyB);
+                  }
+                  return getActivityMs(b) - getActivityMs(a);
+                });
+              })()}
               pagination={{ pageSize: 8 }}
+              scroll={{ x: 'max-content' }}
               columns={[
                 { title: 'Enquiry No', dataIndex: 'enquiryCode', key: 'enquiryCode', width: 110, render: (v: string) => v || '-' },
                 { title: 'Client', dataIndex: 'clientName', key: 'clientName', render: (v: string) => v || '-' },
@@ -913,8 +1202,50 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
                 },
                 { title: 'Date', dataIndex: 'date', key: 'date', render: (v: string) => v || '-' },
                 { title: 'Mode', dataIndex: 'mode', key: 'mode', render: (m: string) => <Tag color="blue">{m || '-'}</Tag> },
-                { title: 'Client Asked', dataIndex: 'asked', key: 'asked', render: (v: string) => v || '-' },
-                { title: 'Our Response', dataIndex: 'response', key: 'response', render: (v: string) => v || '-' },
+                {
+                  title: 'Client Asked',
+                  dataIndex: 'asked',
+                  key: 'asked',
+                  width: 160,
+                  render: (v: string) =>
+                    v ? (
+                      <Tooltip title={v}>
+                        <div
+                          style={{
+                            maxWidth: 140,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {v}
+                        </div>
+                      </Tooltip>
+                    ) : (
+                      '-'
+                    ),
+                },
+                {
+                  title: 'Our Response',
+                  dataIndex: 'response',
+                  key: 'response',
+                  width: 180,
+                  render: (v: string) =>
+                    v ? (
+                      <div
+                        style={{
+                          maxWidth: 165,
+                          whiteSpace: 'normal',
+                          wordBreak: 'break-word',
+                          lineHeight: 1.4,
+                        }}
+                      >
+                        {v}
+                      </div>
+                    ) : (
+                      '-'
+                    ),
+                },
                 { title: 'Next Follow-up', dataIndex: 'nextFollowUpDate', key: 'nextFollowUpDate', render: (v: string) => v || '-' },
                 {
                   title: 'Status',
@@ -937,93 +1268,163 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
                             }}
                           >
                             {rec.cancelReason || 'No reason recorded'}
-                          </div>
+                      
+    </div>
                         </Tooltip>
                       ) : null}
-                    </div>
+                
+    </div>
                   ),
                 },
                 {
                   title: 'Actions',
                   key: 'actions',
-                  width: 80,
-                  render: (_: unknown, rec: EnquiryFollowUpItem) => (
-                    <Dropdown
-                      trigger={['click']}
-                      menu={{
-                        items: [
-                          {
-                            key: 'edit',
-                            label: 'Edit',
-                            onClick: () => {
-                              form.resetFields();
-                              setEditingFollowUpId(followUpUuidMap[rec.id] || rec.id);
-                              const rawEnqId = (rec as any).enquiryId;
-                              const matchedEnq = rawEnqId
-                                ? enquiries.find((e) => (e as any).backendId === rawEnqId || e.id === rawEnqId)
-                                : undefined;
-                              const matchedClient = clients.find((c) => c.clientId === rec.clientId);
-                              form.setFieldsValue({
-                                enquiryId: matchedEnq ? matchedEnq.id : (rawEnqId || undefined),
-                                clientId: rec.clientId,
-                                clientNameReadonly:
-                                  (rec as any).clientName ||
-                                  matchedEnq?.clientName ||
-                                  matchedClient?.clientName ||
-                                  '',
-                                clientPhoneReadonly:
-                                  (rec as any).phone ||
-                                  (matchedEnq as any)?.phone ||
-                                  matchedClient?.mobileNumber ||
-                                  '',
-                                mode: rec.mode,
-                                asked: rec.asked,
-                                response: rec.response,
-                                nextFollowUpDate: rec.nextFollowUpDate,
-                                outcome: (rec as unknown as { outcome?: string }).outcome,
-                                cancelReason: (rec as any).cancelReason || '',
-                                enquiryStatus:
-                                  (rec as any).status === 'CANCELLED'
-                                    ? 'Cancelled'
-                                    : (rec as any).enquiryStatus,
-                              });
-                              setModalOpen(true);
+                  fixed: 'right',
+                  width: 90,
+                  render: (_: unknown, rec: EnquiryFollowUpItem) => {
+                    const r = rec as any;
+                    const isConverted = Boolean(r.hasRealProject) || r.statusLabel === 'Converted';
+                    const isCancelled = r.status === 'CANCELLED';
+
+                    const items: any[] = [
+                      {
+                        key: 'view',
+                        label: 'View',
+                        onClick: () => setViewingFollowUp(r),
+                      },
+                    ];
+
+                    if (!isConverted && !isCancelled) {
+                      items.push({
+                        key: 'edit',
+                        label: 'Edit',
+                        onClick: () => {
+                          form.resetFields();
+                          setEditingFollowUpId(followUpUuidMap[rec.id] || rec.id);
+                          setEditingFollowUpOriginalDate(rec.nextFollowUpDate || '');
+                          setFollowUpEnquiryLocked(true);
+                          const rawEnqId = r.enquiryId;
+                          const matchedEnq = rawEnqId
+                            ? enquiries.find((e) => (e as any).backendId === rawEnqId || e.id === rawEnqId)
+                            : undefined;
+                          const matchedClient = clients.find((c) => c.clientId === rec.clientId);
+                          form.setFieldsValue({
+                            enquiryId: matchedEnq ? matchedEnq.id : (rawEnqId || undefined),
+                            enquiryCodeReadonly: r.enquiryCode || matchedEnq?.id || '—',
+                            clientId: rec.clientId,
+                            clientNameReadonly:
+                              r.clientName ||
+                              matchedEnq?.clientName ||
+                              matchedClient?.clientName ||
+                              '',
+                            clientPhoneReadonly:
+                              r.phone ||
+                              (matchedEnq as any)?.phone ||
+                              matchedClient?.mobileNumber ||
+                              '',
+                            relationshipManagerReadonly:
+                              (matchedEnq as any)?.relationshipManager ||
+                              r.relationshipManager ||
+                              '—',
+                            mode: normalizeFollowUpMode(rec.mode),
+                            asked: rec.asked,
+                            response: rec.response,
+                            nextFollowUpDate: rec.nextFollowUpDate
+                              ? dayjs(rec.nextFollowUpDate, 'YYYY-MM-DD')
+                              : undefined,
+                            outcome: (rec as unknown as { outcome?: string }).outcome,
+                            cancelReason: r.cancelReason || '',
+                            enquiryStatus:
+                              r.status === 'CANCELLED' ? 'Cancelled' : r.enquiryStatus,
+                          });
+                          setModalOpen(true);
+                        },
+                      });
+
+                      items.push({
+                        key: 'log-followup',
+                        label: 'Log Follow-up',
+                        onClick: () => {
+                          setEditingFollowUpId(null);
+                          setFollowUpEnquiryLocked(true);
+                          form.resetFields();
+                          const rawEnqId = r.enquiryId;
+                          const matchedEnq = rawEnqId
+                            ? enquiries.find((e) => (e as any).backendId === rawEnqId || e.id === rawEnqId)
+                            : undefined;
+                          const matchedClient = clients.find((c) => c.clientId === rec.clientId);
+                          const contactKey = rec.clientId
+                            ? `client:${rec.clientId}`
+                            : rawEnqId
+                              ? `prospect:${rawEnqId}`
+                              : undefined;
+                          const pendingFu = findLatestPendingFollowUp(
+                            matchedEnq ? matchedEnq.id : rawEnqId,
+                          );
+                          const sourceFu = pendingFu || r;
+                          setEditingFollowUpOriginalDate('');
+                          form.setFieldsValue({
+                            followUpContactKey: contactKey,
+                            enquiryId: matchedEnq ? matchedEnq.id : (rawEnqId || undefined),
+                            enquiryCodeReadonly: r.enquiryCode || matchedEnq?.id || '—',
+                            clientId: rec.clientId || undefined,
+                            assignedEmployeeId:
+                              (matchedEnq as any)?.assignedEmployeeId ||
+                              (rec as any).assignedEmployeeId ||
+                              undefined,
+                            clientNameReadonly:
+                              r.clientName ||
+                              matchedEnq?.clientName ||
+                              matchedClient?.clientName ||
+                              '',
+                            clientPhoneReadonly:
+                              r.phone ||
+                              (matchedEnq as any)?.phone ||
+                              matchedClient?.mobileNumber ||
+                              '',
+                            relationshipManagerReadonly:
+                              (matchedEnq as any)?.relationshipManager ||
+                              r.relationshipManager ||
+                              '—',
+                            mode: undefined,
+                            asked: '',
+                            response: '',
+                            enquiryStatus:
+                              sourceFu.enquiryStatus && sourceFu.enquiryStatus !== '—'
+                                ? sourceFu.enquiryStatus
+                                : 'Follow-up',
+                            nextFollowUpDate: undefined,
+                          });
+                          setModalOpen(true);
+                        },
+                      });
+
+                      items.push({
+                        key: 'cancel',
+                        label: 'Cancel',
+                        danger: true,
+                        onClick: () => {
+                          const uuid = followUpUuidMap[rec.id] || rec.id;
+                          modal.confirm({
+                            title: 'Cancel Follow-up?',
+                            content: 'Are you sure you want to cancel this follow-up?',
+                            okText: 'Yes, Cancel',
+                            okButtonProps: { danger: true },
+                            onOk: () => {
+                              setCancelFollowUpId(uuid);
+                              setCancelReason('');
                             },
-                          },
-                          ...((rec as any).status === 'PENDING'
-                            ? [
-                                {
-                                  key: 'complete',
-                                  label: 'Mark Converted',
-                                  onClick: async () => {
-                                    try {
-                                      const uuid = followUpUuidMap[rec.id] || rec.id;
-                                      await followUpService.complete(uuid);
-                                      notify.success('Follow-up marked as converted');
-                                      await loadFollowUps();
-                                    } catch (err: any) {
-                                      notify.error(err?.message || 'Failed to convert follow-up');
-                                    }
-                                  },
-                                },
-                                {
-                                  key: 'cancel',
-                                  label: 'Cancel Follow-up',
-                                  danger: true,
-                                  onClick: () => {
-                                    const uuid = followUpUuidMap[rec.id] || rec.id;
-                                    setCancelFollowUpId(uuid);
-                                    setCancelReason('');
-                                  },
-                                },
-                              ]
-                            : []),
-                        ],
-                      }}
-                    >
-                      <Button type="text" size="small" icon={<MoreVertical size={16} />} />
-                    </Dropdown>
-                  ),
+                          });
+                        },
+                      });
+                    }
+
+                    return (
+                      <Dropdown trigger={['click']} menu={{ items }}>
+                        <Button type="text" size="small" icon={<MoreVertical size={16} />} />
+                      </Dropdown>
+                    );
+                  },
                 },
               ]}
             />
@@ -1071,6 +1472,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
                 );
               })}
               pagination={{ pageSize: 8 }}
+              scroll={{ x: 'max-content' }}
               columns={[
                 { title: 'Project ID', dataIndex: 'code', key: 'code', render: (c: string | null, r: any) => c || r.id.slice(0, 8).toUpperCase() },
                 { title: 'Project Name', dataIndex: 'name', key: 'name' },
@@ -1123,6 +1525,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
                 return r.clientName.toLowerCase().includes(q);
               })}
               pagination={{ pageSize: 8 }}
+              scroll={{ x: 'max-content' }}
               columns={[
                 { title: 'Client', dataIndex: 'clientName', key: 'clientName' },
                 { title: 'Projects', dataIndex: 'projectsCount', key: 'projectsCount' },
@@ -1149,8 +1552,12 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
         onCancel={() => {
           setModalOpen(false);
           setEditingFollowUpId(null);
+          setEditingFollowUpOriginalDate('');
+          setFollowUpEnquiryLocked(false);
           setEditingEnquiryId(null);
           setEditingEnquiryStatus(null);
+          setEditingEnquiryOriginalFollowUpDate('');
+          setEditingEnquiryClient(null);
           form.resetFields();
         }}
         onOk={() => {
@@ -1163,25 +1570,52 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
         <Form form={form} layout="vertical">
           {section === 'enquiries' && (
             <>
-              <Form.Item name="clientId" label="Client">
-                <Select
-                  allowClear
-                  showSearch
-                  optionFilterProp="label"
-                  placeholder="Select client (optional for new prospect)"
-                  options={clients.map((c) => ({ value: c.clientId, label: c.clientName }))}
-                  onChange={(clientId) => {
-                    const matched = clients.find((c) => c.clientId === clientId) as
-                      | (ClientItem & { relationshipManagerId?: string })
-                      | undefined;
-                    form.setFieldValue(
-                      'assignedEmployeeId',
-                      matched?.relationshipManagerId || undefined,
-                    );
-                  }}
-                />
-              </Form.Item>
-              <Form.Item name="assignedEmployeeId" label="Relationship Manager / Assigned To">
+              {editingEnquiryId && editingEnquiryClient ? (
+                <>
+                  <Form.Item name="clientId" hidden>
+                    <Input />
+                  </Form.Item>
+                  <Form.Item label="Client">
+                    <div
+                      style={{
+                        padding: '6px 11px',
+                        minHeight: 32,
+                        borderRadius: 8,
+                        backgroundColor: '#f5f5f5',
+                        border: '1px solid #d9d9d9',
+                        color: 'rgba(0, 0, 0, 0.45)',
+                        cursor: 'not-allowed',
+                        userSelect: 'none',
+                        lineHeight: '20px',
+                      }}
+                    >
+                      {editingEnquiryClient.name}
+                
+    </div>
+                  </Form.Item>
+                </>
+              ) : (
+                <Form.Item name="clientId" label="Client">
+                  <Select
+                    allowClear
+                    showSearch
+                    optionFilterProp="label"
+                    placeholder="Select client (optional for new prospect)"
+                    options={
+                      editingEnquiryId
+                        ? clients.map((c) => ({
+                            value: c.clientId,
+                            label: c.clientName,
+                          }))
+                        : newEnquiryClients.map((c) => ({
+                            value: c.id,
+                            label: c.name,
+                          }))
+                    }
+                  />
+                </Form.Item>
+              )}
+              <Form.Item name="assignedEmployeeId" label="Relationship Manager">
                 <Select
                   allowClear
                   showSearch
@@ -1195,117 +1629,448 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
               </Form.Item>
               <Form.Item name="title" label="Enquiry Title" rules={[{ required: true }]}><Input /></Form.Item>
               <Form.Item name="requirements" label="Requirements"><Input.TextArea rows={2} /></Form.Item>
-              <Form.Item name="status" label="Status" initialValue="New">
-                <Select options={['New', 'In Progress', 'Follow-up', 'Converted', 'Lost'].map((s) => ({ value: s, label: s }))} />
+              <Form.Item
+                name="followUpDate"
+                label="Next Follow-up Date"
+                rules={[
+                  {
+                    validator: async (_, val) => {
+                      if (!val) return;
+                      const d = val.format('YYYY-MM-DD');
+                      const today = dayjs().format('YYYY-MM-DD');
+                      if (d !== editingEnquiryOriginalFollowUpDate && d < today) {
+                        throw new Error('Next Follow-up Date cannot be in the past');
+                      }
+                    },
+                  },
+                ]}
+              >
+                <DatePicker
+                  style={{ width: '100%' }}
+                  format="YYYY-MM-DD"
+                  disabledDate={(current) => {
+                    if (!current) return false;
+                    const d = current.format('YYYY-MM-DD');
+                    const today = dayjs().format('YYYY-MM-DD');
+                    return d < today && d !== editingEnquiryOriginalFollowUpDate;
+                  }}
+                />
               </Form.Item>
+              {editingEnquiryId && editingEnquiryStatus === 'Converted' ? (
+                <>
+                  <Form.Item name="status" hidden>
+                    <Input />
+                  </Form.Item>
+                  <Form.Item label="Status">
+                    <div
+                      style={{
+                        padding: '6px 11px',
+                        minHeight: 32,
+                        borderRadius: 8,
+                        backgroundColor: '#f5f5f5',
+                        border: '1px solid #d9d9d9',
+                        color: 'rgba(0, 0, 0, 0.45)',
+                        cursor: 'not-allowed',
+                        userSelect: 'none',
+                        lineHeight: '20px',
+                      }}
+                    >
+                      Converted
+                
+    </div>
+                  </Form.Item>
+                </>
+              ) : (
+                <Form.Item name="status" label="Status" initialValue="New">
+                  <Select options={['New', 'In Progress', 'Follow-up', 'Converted', 'Lost'].map((s) => ({ value: s, label: s }))} />
+                </Form.Item>
+              )}
+              {!isProjectManager && (
+                <Form.Item noStyle shouldUpdate={(prev, cur) => prev.status !== cur.status}>
+                  {({ getFieldValue }) =>
+                    getFieldValue('status') === 'Converted' && editingEnquiryStatus !== 'Converted' ? (
+                      <Form.Item
+                        name="projectManagerId"
+                        label="Project Manager"
+                        rules={[{ required: true, message: 'Please select a Project Manager' }]}
+                      >
+                        <Select
+                          showSearch
+                          optionFilterProp="label"
+                          placeholder="Select Project Manager"
+                          options={projectManagers.map((m) => ({ value: m.id, label: m.name }))}
+                        />
+                      </Form.Item>
+                    ) : null
+                  }
+                </Form.Item>
+              )}
             </>
           )}
           {section === 'followups' && (
             <>
-              <Form.Item name="enquiryId" label="Enquiry" rules={[{ required: true, message: 'Please select an enquiry' }]}>
-                <Select
-                  showSearch
-                  optionFilterProp="label"
-                  placeholder="Select Enquiry (No - Client - Subject)"
-                  options={enquiries
-                    .filter((e) => Boolean(e.nextFollowUpDate) && (editingFollowUpId || (e.status !== 'Converted' && e.status !== 'Lost')))
-                    .map((e) => ({
-                      value: e.id,
-                      label: `${e.id} - ${e.clientName} - ${e.title}`,
-                    }))}
-                  onChange={(val) => {
-                    const selected = enquiries.find((e) => e.id === val);
-                    if (selected) {
-                      const matchedClient = clients.find((c) => c.clientId === selected.clientId);
-                      form.setFieldsValue({
-                        clientId: selected.clientId,
-                        clientNameReadonly: selected.clientName || matchedClient?.clientName || '',
-                        clientPhoneReadonly:
-                          matchedClient?.mobileNumber || (selected as any).phone || '',
-                      });
-                    }
-                  }}
-                />
-              </Form.Item>
+              {!editingFollowUpId && !followUpEnquiryLocked ? (
+                <>
+                  <Form.Item name="followUpContactKey" hidden><Input /></Form.Item>
+                  <Form.Item
+                    name="enquiryId"
+                    label="Enquiry No"
+                    rules={[{ required: true, message: 'Please select an enquiry' }]}
+                  >
+                    <Select
+                      showSearch
+                      optionFilterProp="label"
+                      placeholder="Select Enquiry (e.g. ENQ-0027)"
+                      options={[
+                        ...enquiries
+                          .filter((e) => e.status !== 'Converted' && e.status !== 'Lost')
+                          .map((e) => ({
+                            value: e.id,
+                            label: e.id,
+                          })),
+                        { value: '__NEW_CONTACT__', label: '+ Add New Contact' },
+                      ]}
+                      onChange={(val: string) => {
+                        form.setFieldsValue({
+                          clientNameReadonly: '',
+                          clientPhoneReadonly: '',
+                          relationshipManagerReadonly: '',
+                        });
+                        if (val === '__NEW_CONTACT__') {
+                          setEditingFollowUpOriginalDate('');
+                          form.setFieldsValue({
+                            followUpContactKey: '__NEW_CONTACT__',
+                            clientId: undefined,
+                            assignedEmployeeId: undefined,
+                            clientNameReadonly: '',
+                            clientPhoneReadonly: '',
+                            relationshipManagerReadonly: '',
+                            newContactSubject: '',
+                            newContactManagerId: undefined,
+                            mode: undefined,
+                            asked: '',
+                            response: '',
+                            enquiryStatus: 'Follow-up',
+                            nextFollowUpDate: undefined,
+                          });
+                          return;
+                        }
+                        const selected = enquiries.find((e) => e.id === val);
+                        if (selected) {
+                          const matchedClient = selected.clientId
+                            ? clients.find((c) => c.clientId === selected.clientId)
+                            : undefined;
+                          const enqBackendId = (selected as any).backendId || selected.id;
+                          const latestFu = [...followUps]
+                            .filter(
+                              (f: any) =>
+                                f.enquiryId === enqBackendId ||
+                                f.enquiryCode === selected.id,
+                            )
+                            .sort(
+                              (a: any, b: any) =>
+                                new Date(b.createdAt || b.nextFollowUpDate || 0).getTime() -
+                                new Date(a.createdAt || a.nextFollowUpDate || 0).getTime(),
+                            )[0] as any;
+                          setEditingFollowUpOriginalDate('');
+                          const resolvedPhone =
+                            ((selected as any).phone || matchedClient?.mobileNumber || '').trim() ||
+                            '-';
+                          form.setFieldsValue({
+                            followUpContactKey: selected.clientId
+                              ? `client:${selected.clientId}`
+                              : `prospect:${enqBackendId}`,
+                            clientId: selected.clientId || undefined,
+                            assignedEmployeeId:
+                              (selected as any).assignedEmployeeId || undefined,
+                            clientNameReadonly:
+                              selected.clientName ||
+                              matchedClient?.clientName ||
+                              (selected as any).contactPerson ||
+                              '',
+                            clientPhoneReadonly: resolvedPhone,
+                            relationshipManagerReadonly:
+                              (selected as any).relationshipManager ||
+                              (matchedClient as any)?.relationshipManager ||
+                              '—',
+                            mode: undefined,
+                            asked: '',
+                            response: '',
+                            enquiryStatus:
+                              latestFu?.enquiryStatus && latestFu.enquiryStatus !== '—'
+                                ? latestFu.enquiryStatus
+                                : selected.status && selected.status !== 'New'
+                                  ? selected.status
+                                  : 'Follow-up',
+                            nextFollowUpDate: undefined,
+                          });
+                        }
+                      }}
+                    />
+                  </Form.Item>
+
+                  <Form.Item
+                    noStyle
+                    shouldUpdate={(prev, cur) => prev.enquiryId !== cur.enquiryId}
+                  >
+                    {({ getFieldValue }) => {
+                      if (getFieldValue('enquiryId') === '__NEW_CONTACT__') {
+                        return (
+                          <>
+                            <Row gutter={12}>
+                              <Col xs={24} sm={12}>
+                                <Form.Item
+                                  name="clientNameReadonly"
+                                  label="Contact / Client Name"
+                                  rules={[
+                                    { required: true, message: 'Contact name is required' },
+                                  ]}
+                                >
+                                  <Input placeholder="Enter contact name" />
+                                </Form.Item>
+                              </Col>
+                              <Col xs={24} sm={12}>
+                                <Form.Item name="clientPhoneReadonly" label="Phone">
+                                  <Input placeholder="Enter phone number" />
+                                </Form.Item>
+                              </Col>
+                            </Row>
+                            <Row gutter={12}>
+                              <Col xs={24} sm={12}>
+                                <Form.Item
+                                  name="newContactSubject"
+                                  label="Enquiry Subject"
+                                  rules={[
+                                    { required: true, message: 'Enquiry subject is required' },
+                                  ]}
+                                >
+                                  <Input placeholder="e.g. Website Redesign" />
+                                </Form.Item>
+                              </Col>
+                              <Col xs={24} sm={12}>
+                                <Form.Item
+                                  name="newContactManagerId"
+                                  label="Relationship Manager"
+                                >
+                                  <Select
+                                    allowClear
+                                    showSearch
+                                    optionFilterProp="label"
+                                    placeholder="Select manager"
+                                    options={employeeOptions.map((e) => ({
+                                      value: e.id,
+                                      label: e.roleOrDept
+                                        ? `${e.name} (${e.roleOrDept})`
+                                        : e.name,
+                                    }))}
+                                  />
+                                </Form.Item>
+                              </Col>
+                            </Row>
+                          </>
+                        );
+                      }
+
+                      return (
+                        <Row gutter={12}>
+                          <Col xs={24} sm={8}>
+                            <Form.Item
+                              name="clientNameReadonly"
+                              label="Client Name"
+                              rules={[
+                                { required: true, message: 'Client Name is required' },
+                              ]}
+                            >
+                              <Input disabled />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} sm={8}>
+                            <Form.Item name="clientPhoneReadonly" label="Phone">
+                              <Input disabled />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} sm={8}>
+                            <Form.Item
+                              name="relationshipManagerReadonly"
+                              label="Relationship Manager"
+                            >
+                              <Input disabled />
+                            </Form.Item>
+                          </Col>
+                        </Row>
+                      );
+                    }}
+                  </Form.Item>
+                </>
+              ) : (
+                <>
+                  <Form.Item name="followUpContactKey" hidden><Input /></Form.Item>
+                  <Form.Item name="enquiryId" hidden><Input /></Form.Item>
+                  <Form.Item name="enquiryCodeReadonly" label="Enquiry No">
+                    <Input disabled />
+                  </Form.Item>
+                  <Row gutter={12}>
+                    <Col xs={24} sm={8}>
+                      <Form.Item
+                        name="clientNameReadonly"
+                        label="Client Name"
+                        rules={[{ required: true, message: 'Client Name is required' }]}
+                      >
+                        <Input disabled />
+                      </Form.Item>
+                    </Col>
+                    <Col xs={24} sm={8}>
+                      <Form.Item name="clientPhoneReadonly" label="Phone">
+                        <Input disabled />
+                      </Form.Item>
+                    </Col>
+                    <Col xs={24} sm={8}>
+                      <Form.Item
+                        name="relationshipManagerReadonly"
+                        label="Relationship Manager"
+                      >
+                        <Input disabled />
+                      </Form.Item>
+                    </Col>
+                  </Row>
+                </>
+              )}
               <Form.Item name="clientId" hidden><Input /></Form.Item>
-              <Row gutter={12}>
-                <Col span={12}>
-                  <Form.Item
-                    name="clientNameReadonly"
-                    label="Client Name"
-                    rules={[{ required: true, message: 'Client Name is required' }]}
-                  >
-                    <Input />
-                  </Form.Item>
-                </Col>
-                <Col span={12}>
-                  <Form.Item
-                    name="clientPhoneReadonly"
-                    label="Phone"
-                    rules={[{ required: true, message: 'Phone is required' }]}
-                  >
-                    <Input />
-                  </Form.Item>
-                </Col>
-              </Row>
-              <Form.Item name="mode" label="Mode" initialValue="Call" rules={[{ required: true }]}>
-                <Select options={['Call', 'WhatsApp', 'Meeting', 'Email'].map((m) => ({ value: m, label: m }))} />
-              </Form.Item>
-              <Form.Item name="asked" label="What Client Asked" rules={[{ required: true }]}><Input /></Form.Item>
-              <Form.Item name="response" label="Our Response" rules={[{ required: true }]}><Input /></Form.Item>
-              <Form.Item name="enquiryStatus" label="Status" initialValue="Follow-up" rules={[{ required: true }]}>
-                <Select options={['In Progress', 'Follow-up', 'Converted', 'Lost', 'Cancelled'].map((s) => ({ value: s, label: s }))} />
-              </Form.Item>
-              <Form.Item noStyle shouldUpdate={(prev, cur) => prev.enquiryStatus !== cur.enquiryStatus}>
+              <Form.Item name="assignedEmployeeId" hidden><Input /></Form.Item>
+              <Form.Item
+                noStyle
+                shouldUpdate={(prev, cur) =>
+                  prev.enquiryStatus !== cur.enquiryStatus
+                }
+              >
                 {({ getFieldValue }) => {
                   const st = getFieldValue('enquiryStatus');
-                  if (st === 'Cancelled') {
-                    return (
-                      <Form.Item
-                        name="cancelReason"
-                        label="Cancel Reason"
-                        rules={[
-                          { required: true, message: 'Cancel reason is required' },
-                          {
-                            validator: (_, v) =>
-                              String(v || '').trim()
-                                ? Promise.resolve()
-                                : Promise.reject(new Error('Cancel reason is required')),
-                          },
-                        ]}
-                      >
-                        <Input.TextArea rows={3} placeholder="Enter cancel reason..." />
-                      </Form.Item>
-                    );
-                  }
-                  if (st === 'Converted' || st === 'Lost') {
-                    return null;
-                  }
                   return (
-                    <Form.Item
-                      name="nextFollowUpDate"
-                      label="Next Follow-up Date"
-                      rules={[
-                        {
-                          required: st === 'Follow-up',
-                          message: 'Next Follow-up Date is required',
-                        },
-                        {
-                          validator: async (_, value) => {
-                            if (!value) return;
-                            const parsed = dayjs(value, 'YYYY-MM-DD', true);
-                            if (!parsed.isValid()) {
-                              throw new Error('Use YYYY-MM-DD format');
+                    <>
+                      <Form.Item
+                        name="mode"
+                        label="Mode"
+                        rules={[{ required: true }]}
+                      >
+                        <Select
+                          placeholder="Select mode"
+                          options={['Call', 'WhatsApp', 'Meeting', 'Email'].map((m) => ({
+                            value: m,
+                            label: m,
+                          }))}
+                        />
+                      </Form.Item>
+                      <Form.Item
+                        name="asked"
+                        label="What Client Asked"
+                        rules={[{ required: true }]}
+                      >
+                        <Input />
+                      </Form.Item>
+                      <Form.Item
+                        name="response"
+                        label="Our Response"
+                        rules={[{ required: true }]}
+                      >
+                        <Input />
+                      </Form.Item>
+                      <Form.Item
+                        name="enquiryStatus"
+                        label="Status"
+                        initialValue="Follow-up"
+                        rules={[{ required: true }]}
+                      >
+                        <Select
+                          options={[
+                            'In Progress',
+                            'Follow-up',
+                            'Converted',
+                            'Lost',
+                            'Cancelled',
+                          ].map((s) => ({ value: s, label: s }))}
+                        />
+                      </Form.Item>
+                      {st === 'Converted' && !isProjectManager ? (
+                        <Form.Item
+                          name="projectManagerId"
+                          label="Project Manager"
+                          rules={[
+                            { required: true, message: 'Please select a Project Manager' },
+                          ]}
+                        >
+                          <Select
+                            showSearch
+                            optionFilterProp="label"
+                            placeholder="Select Project Manager"
+                            options={projectManagers.map((m) => ({
+                              value: m.id,
+                              label: m.name,
+                            }))}
+                          />
+                        </Form.Item>
+                      ) : st === 'Cancelled' ? (
+                        <Form.Item
+                          name="cancelReason"
+                          label="Cancel Reason"
+                          rules={[
+                            { required: true, message: 'Cancel reason is required' },
+                            {
+                              validator: (_, v) =>
+                                String(v || '').trim()
+                                  ? Promise.resolve()
+                                  : Promise.reject(new Error('Cancel reason is required')),
+                            },
+                          ]}
+                        >
+                          <Input.TextArea rows={3} placeholder="Enter cancel reason..." />
+                        </Form.Item>
+                      ) : st === 'Converted' || st === 'Lost' ? null : (
+                        <Form.Item
+                          name="nextFollowUpDate"
+                          label="Next Follow-up Date"
+                          rules={[
+                            {
+                              required: st === 'Follow-up',
+                              message: 'Next Follow-up Date is required',
+                            },
+                            {
+                              validator: async (_, value) => {
+                                if (!value) return;
+                                const parsed = dayjs.isDayjs(value)
+                                  ? value
+                                  : dayjs(value, 'YYYY-MM-DD', true);
+                                if (!parsed.isValid()) {
+                                  throw new Error('Select a valid date');
+                                }
+                                if (
+                                  editingFollowUpOriginalDate &&
+                                  parsed.format('YYYY-MM-DD') ===
+                                    editingFollowUpOriginalDate
+                                ) {
+                                  return;
+                                }
+                                if (parsed.isBefore(dayjs().startOf('day'))) {
+                                  throw new Error('Date must be today or later');
+                                }
+                              },
+                            },
+                          ]}
+                        >
+                          <DatePicker
+                            format="YYYY-MM-DD"
+                            style={{ width: '100%' }}
+                            disabledDate={(d) =>
+                              Boolean(
+                                d &&
+                                  d.format('YYYY-MM-DD') !==
+                                    editingFollowUpOriginalDate &&
+                                  d.isBefore(dayjs().startOf('day')),
+                              )
                             }
-                            if (!editingFollowUpId && parsed.isBefore(dayjs().startOf('day'))) {
-                              throw new Error('Date must be today or later');
-                            }
-                          },
-                        },
-                      ]}
-                    >
-                      <Input placeholder="YYYY-MM-DD" />
-                    </Form.Item>
+                          />
+                        </Form.Item>
+                      )}
+                    </>
                   );
                 }}
               </Form.Item>
@@ -1475,7 +2240,8 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
                   },
                 ]}
               />
-            </div>
+        
+    </div>
           </Space>
         )}
       </Drawer>
@@ -1514,7 +2280,8 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
       >
         <div style={{ marginBottom: 8, fontWeight: 500 }}>
           Reason <span style={{ color: '#ff4d4f' }}>*</span>
-        </div>
+    
+    </div>
         <Input.TextArea
           rows={3}
           placeholder="Enter cancel reason..."
@@ -1522,6 +2289,86 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
           onChange={(e) => setCancelReason(e.target.value)}
         />
       </Modal>
+
+      <Modal
+        title={`Convert ${convertModalTarget?.label || ''} to Project`}
+        open={Boolean(convertModalTarget)}
+        onCancel={() => {
+          setConvertModalTarget(null);
+          setConvertPmId(undefined);
+        }}
+        okText="Convert to Project"
+        okButtonProps={{ loading: convertSaving, disabled: !convertPmId }}
+        onOk={async () => {
+          if (!convertModalTarget || !convertPmId) return;
+          setConvertSaving(true);
+          try {
+            await runConvertEnquiry(
+              convertModalTarget.uuid,
+              convertModalTarget.label,
+              convertPmId,
+            );
+            setConvertModalTarget(null);
+            setConvertPmId(undefined);
+          } finally {
+            setConvertSaving(false);
+          }
+        }}
+      >
+        <div style={{ marginBottom: 8 }}>Select Project Manager:</div>
+        <Select
+          style={{ width: '100%' }}
+          showSearch
+          optionFilterProp="label"
+          placeholder="Select Project Manager"
+          value={convertPmId}
+          onChange={setConvertPmId}
+          options={projectManagers.map((m) => ({ value: m.id, label: m.name }))}
+        />
+      </Modal>
+      <Drawer
+        title={viewingFollowUp ? `Follow-up Details — ${viewingFollowUp.enquiryCode || ''}` : 'Follow-up Details'}
+        open={Boolean(viewingFollowUp)}
+        onClose={() => setViewingFollowUp(null)}
+        size={480}
+      >
+        {viewingFollowUp && (
+          <Descriptions bordered column={1} size="small">
+            <Descriptions.Item label="Enquiry No">{viewingFollowUp.enquiryCode || '—'}</Descriptions.Item>
+            <Descriptions.Item label="Client">{viewingFollowUp.clientName || '—'}</Descriptions.Item>
+            <Descriptions.Item label="Phone">{viewingFollowUp.phone || '—'}</Descriptions.Item>
+            <Descriptions.Item label="Relationship Manager">
+              {viewingFollowUp.relationshipManager ||
+                (viewingFollowUp.assignedTo && viewingFollowUp.assignedTo !== 'Unassigned'
+                  ? viewingFollowUp.assignedTo
+                  : '—')}
+            </Descriptions.Item>
+            <Descriptions.Item label="Date">{viewingFollowUp.date || '—'}</Descriptions.Item>
+            <Descriptions.Item label="Mode">{viewingFollowUp.mode || '—'}</Descriptions.Item>
+            <Descriptions.Item label="Client Asked">{viewingFollowUp.asked || '—'}</Descriptions.Item>
+            <Descriptions.Item label="Our Response">{viewingFollowUp.response || '—'}</Descriptions.Item>
+            <Descriptions.Item label="Next Follow-up">{viewingFollowUp.nextFollowUpDate || '—'}</Descriptions.Item>
+            <Descriptions.Item label="Status">
+              <Tag
+                color={
+                  viewingFollowUp.status === 'COMPLETED'
+                    ? 'green'
+                    : viewingFollowUp.status === 'CANCELLED'
+                      ? 'red'
+                      : 'gold'
+                }
+              >
+                {viewingFollowUp.statusLabel || 'Pending'}
+              </Tag>
+            </Descriptions.Item>
+            {viewingFollowUp.status === 'CANCELLED' && (
+              <Descriptions.Item label="Cancel Reason">
+                {viewingFollowUp.cancelReason || 'No reason recorded'}
+              </Descriptions.Item>
+            )}
+          </Descriptions>
+        )}
+      </Drawer>
     </div>
   );
 };

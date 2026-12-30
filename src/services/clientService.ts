@@ -33,6 +33,7 @@ export const clientService = {
     limit?: number;
     search?: string;
     status?: string;
+    newOnly?: boolean;
   }): Promise<{ items: BackendClient[]; meta: Record<string, number> }> => {
     const res = await apiClient.get('/clients', { params });
     const raw = res.data?.data ?? res.data;
@@ -60,6 +61,22 @@ export const clientService = {
   updateStatus: async (id: string, status: string): Promise<BackendClient> => {
     const res = await apiClient.patch(`/clients/${id}/status`, { status });
     return res.data?.data ?? res.data;
+  },
+
+  getStats: async (): Promise<{
+    total: number;
+    active: number;
+    inactive: number;
+    newThisMonth: number;
+  }> => {
+    const res = await apiClient.get('/clients/stats');
+    const raw = res.data?.data ?? res.data;
+    return {
+      total: Number(raw?.total ?? 0),
+      active: Number(raw?.active ?? 0),
+      inactive: Number(raw?.inactive ?? 0),
+      newThisMonth: Number(raw?.newThisMonth ?? 0),
+    };
   },
 
   archive: async (id: string): Promise<BackendClient> => {

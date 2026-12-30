@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Alert,
+  App as AntdApp,
   Button,
   Card,
   Col,
@@ -18,7 +19,6 @@ import {
   Tag,
   Timeline,
   Typography,
-  message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
@@ -249,6 +249,7 @@ const SEED_OPS: OpsStore = {
 };
 
 export const ProjectOperationsHubPage: React.FC = () => {
+  const { message } = AntdApp.useApp();
   const { user } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();

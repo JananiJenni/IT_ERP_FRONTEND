@@ -30,18 +30,22 @@ import {
   Save,
   Search,
   Shield,
+  ShieldCheck,
   Trash2,
   UserCheck,
+  Users,
+  UserX,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { safeStorage } from '../../utils/safeStorage';
 import { companyProfileService, type CompanyProfileData } from '../../services/companyProfileService';
 import { roleService, type RoleRecord } from '../../services/roleService';
-import { userService, type BackendUserItem, type BranchOption } from '../../services/userService';
+import { userService, type BackendUserItem, type BranchOption, type UserStats } from '../../services/userService';
 import { taxSettingsService, type TaxSettingsData } from '../../services/taxSettingsService';
 import { paymentSettingsService, type PaymentSettingsData } from '../../services/paymentSettingsService';
 import { notificationSettingsService, type NotificationSettingsData } from '../../services/notificationSettingsService';
 import { auditLogService, type AuditLogItem } from '../../services/auditLogService';
+import { SoftKpiCards } from '../../components/SoftKpiCards';
 import '../reports/ReportsAnalyticsPage.css';
 
 const { Title, Text } = Typography;
@@ -161,6 +165,8 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
   const [auditSearch, setAuditSearch] = useState('');
   const [branchModalOpen, setBranchModalOpen] = useState(false);
   const [userModalOpen, setUserModalOpen] = useState(false);
+  const [userStats, setUserStats] = useState<UserStats | null>(null);
+  const [userStatsLoading, setUserStatsLoading] = useState(false);
   const [companyLoading, setCompanyLoading] = useState(false);
   const [companySaving, setCompanySaving] = useState(false);
   const [taxLoading, setTaxLoading] = useState(false);
@@ -294,6 +300,7 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
     if (section !== 'users') return;
     let active = true;
     setUsersLoading(true);
+    setUserStatsLoading(true);
     const extractError = (reason: unknown, fallback: string): string => {
       const err = reason as { response?: { data?: { message?: string | string[] } }; message?: string };
       const apiMsg = err?.response?.data?.message;
@@ -302,8 +309,8 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
       return err?.message || fallback;
     };
 
-    Promise.allSettled([userService.list(), roleService.listRoles(), userService.listBranches()])
-      .then(([usersRes, rolesRes, branchesRes]) => {
+    Promise.allSettled([userService.list(), roleService.listRoles(), userService.listBranches(), userService.getStats()])
+      .then(([usersRes, rolesRes, branchesRes, statsRes]) => {
         if (!active) return;
         if (usersRes.status === 'fulfilled') {
           setUsers(usersRes.value);
@@ -320,9 +327,15 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
         } else {
           message.error(extractError(branchesRes.reason, 'Failed to load branches'));
         }
+        if (statsRes.status === 'fulfilled') {
+          setUserStats(statsRes.value);
+        }
       })
       .finally(() => {
-        if (active) setUsersLoading(false);
+        if (active) {
+          setUsersLoading(false);
+          setUserStatsLoading(false);
+        }
       });
     return () => {
       active = false;
@@ -366,8 +379,8 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
           companyForm.setFieldsValue({
             companyName: profile.companyName,
             legalName: profile.legalName,
-            gstin: profile.gstin,
-            pan: profile.pan,
+            gstin: profile.gstin ?? '',
+            pan: profile.pan ?? '',
             website: profile.website ?? '',
             email: profile.email,
             phone: profile.phone,
@@ -461,6 +474,15 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
     message.success('Branch added successfully');
   };
 
+  const refreshUserStats = async () => {
+    try {
+      const stats = await userService.getStats();
+      setUserStats(stats);
+    } catch {
+      setUserStats(null);
+    }
+  };
+
   const handleAddUser = async () => {
     const vals = await userForm.validateFields();
     setUserSaving(true);
@@ -490,6 +512,7 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
       setUserModalOpen(false);
       setEditingUser(null);
       userForm.resetFields();
+      void refreshUserStats();
     } catch (err: unknown) {
       message.error((err as { message?: string })?.message || 'Failed to save user');
     } finally {
@@ -503,6 +526,7 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
       const updated = await userService.updateStatus(rec.id, nextStatus);
       setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
       message.success(`User "${updated.name}" is now ${updated.status}`);
+      void refreshUserStats();
     } catch (err: unknown) {
       message.error((err as { message?: string })?.message || 'Failed to update user status');
     }
@@ -662,9 +686,15 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
               onFinish={async (vals: CompanyProfileData) => {
                 setCompanySaving(true);
                 try {
-                  const saved = await companyProfileService.upsert(vals);
+                  const saved = await companyProfileService.upsert({
+                    ...vals,
+                    gstin: vals.gstin?.trim() ? vals.gstin.trim().toUpperCase() : null,
+                    pan: vals.pan?.trim() ? vals.pan.trim().toUpperCase() : null,
+                  });
                   companyForm.setFieldsValue({
                     ...saved,
+                    gstin: saved?.gstin ?? '',
+                    pan: saved?.pan ?? '',
                     website: saved?.website ?? '',
                     city: saved?.city ?? '',
                     state: saved?.state ?? '',
@@ -695,13 +725,43 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
                   </Form.Item>
                 </Col>
                 <Col xs={24} md={8}>
-                  <Form.Item name="gstin" label="GSTIN" rules={[{ required: true }]}>
-                    <Input />
+                  <Form.Item
+                    name="gstin"
+                    label="GSTIN"
+                    rules={[
+                      {
+                        validator: (_, value) => {
+                          const v = String(value || '').trim().toUpperCase();
+                          if (!v) return Promise.resolve();
+                          if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(v)) {
+                            return Promise.reject(new Error('GSTIN must be a valid 15-character code'));
+                          }
+                          return Promise.resolve();
+                        },
+                      },
+                    ]}
+                  >
+                    <Input placeholder="Optional (15 characters)" />
                   </Form.Item>
                 </Col>
                 <Col xs={24} md={8}>
-                  <Form.Item name="pan" label="PAN Number" rules={[{ required: true }]}>
-                    <Input />
+                  <Form.Item
+                    name="pan"
+                    label="PAN Number"
+                    rules={[
+                      {
+                        validator: (_, value) => {
+                          const v = String(value || '').trim().toUpperCase();
+                          if (!v) return Promise.resolve();
+                          if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(v)) {
+                            return Promise.reject(new Error('PAN must be 10 characters (e.g. AAAAA9999A)'));
+                          }
+                          return Promise.resolve();
+                        },
+                      },
+                    ]}
+                  >
+                    <Input placeholder="Optional (e.g. AAAAA9999A)" />
                   </Form.Item>
                 </Col>
                 <Col xs={24} md={8}>
@@ -751,7 +811,41 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
       )}
 
       {section === 'users' && (
-        <Card variant='borderless' className="reports-panel-card" title="ERP User Accounts">
+        <>
+          <SoftKpiCards
+            loading={userStatsLoading}
+            items={[
+              {
+                key: 'total',
+                title: 'Total Users',
+                value: userStats ? userStats.total : '-',
+                subtitle: 'All company accounts',
+                icon: Users,
+              },
+              {
+                key: 'active',
+                title: 'Active Users',
+                value: userStats ? userStats.active : '-',
+                subtitle: 'Enabled accounts',
+                icon: UserCheck,
+              },
+              {
+                key: 'inactive',
+                title: 'Inactive Users',
+                value: userStats ? userStats.inactive : '-',
+                subtitle: 'Suspended accounts',
+                icon: UserX,
+              },
+              {
+                key: 'admins',
+                title: 'Admins',
+                value: userStats ? userStats.admins : '-',
+                subtitle: 'Admin & Super Admin',
+                icon: ShieldCheck,
+              },
+            ]}
+          />
+          <Card variant='borderless' className="reports-panel-card" title="ERP User Accounts">
           <Space wrap style={{ marginBottom: 16 }}>
             <Input
               allowClear
@@ -780,6 +874,7 @@ export const SettingsPage: React.FC<{ section: SettingsSectionKey }> = ({ sectio
           </Space>
           <Table rowKey="id" loading={usersLoading} columns={userCols} dataSource={filteredUsers} pagination={{ pageSize: 8 }} />
         </Card>
+        </>
       )}
 
       {section === 'roles' && (

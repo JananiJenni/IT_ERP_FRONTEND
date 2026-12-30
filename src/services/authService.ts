@@ -45,4 +45,9 @@ export const authService = {
     const res = await apiClient.get<any>('/auth/me');
     return res.data?.data || res.data;
   },
+
+  updateProfile: async (payload: { name?: string; phone?: string }) => {
+    const res = await apiClient.patch<any>('/auth/profile', payload);
+    return res.data?.data || res.data;
+  },
 };

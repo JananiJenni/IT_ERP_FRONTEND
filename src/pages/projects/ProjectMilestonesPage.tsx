@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { App, Card, Table, Button, Input, Select, Modal, Form, DatePicker, Tag, Progress, Space, Typography, Alert, Row, Col, Popconfirm, Tooltip } from 'antd';
-import { Plus, Search, Eye, Edit, Trash2 } from 'lucide-react';
+import { Plus, Search, Eye, Edit, Trash2, Target, Activity, CheckCircle2, AlertTriangle } from 'lucide-react';
 import dayjs from 'dayjs';
 import { colors } from '../../theme/colors';
 import { milestoneService, type BackendMilestone } from '../../services/milestoneService';
 import { projectService, type BackendProject } from '../../services/projectService';
+import { SoftKpiCards } from '../../components/SoftKpiCards';
 
 const { Title, Text } = Typography;
 
@@ -164,12 +165,15 @@ export const ProjectMilestonesPage: React.FC = () => {
 
       {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
 
-      <Row gutter={[16, 16]} style={{ marginBottom: 20 }}>
-        <Col xs={12} md={6}><Card style={{ borderRadius: 12 }}><Text type="secondary">Total Milestones</Text><Title level={3} style={{ margin: 0 }}>{totalCount}</Title></Card></Col>
-        <Col xs={12} md={6}><Card style={{ borderRadius: 12 }}><Text type="secondary">In Progress</Text><Title level={3} style={{ margin: 0, color: '#2563EB' }}>{inProgressCount}</Title></Card></Col>
-        <Col xs={12} md={6}><Card style={{ borderRadius: 12 }}><Text type="secondary">Completed</Text><Title level={3} style={{ margin: 0, color: '#16A34A' }}>{completedCount}</Title></Card></Col>
-        <Col xs={12} md={6}><Card style={{ borderRadius: 12 }}><Text type="secondary">Overdue</Text><Title level={3} style={{ margin: 0, color: '#DC2626' }}>{overdueCount}</Title></Card></Col>
-      </Row>
+      <SoftKpiCards
+        loading={loading}
+        items={[
+          { key: 'total', title: 'Total Milestones', value: totalCount, subtitle: 'All project milestones', icon: Target },
+          { key: 'inProgress', title: 'In Progress', value: inProgressCount, subtitle: 'Active milestones', icon: Activity },
+          { key: 'completed', title: 'Completed', value: completedCount, subtitle: 'Finished milestones', icon: CheckCircle2 },
+          { key: 'overdue', title: 'Overdue', value: overdueCount, subtitle: 'Past due date', icon: AlertTriangle },
+        ]}
+      />
 
       <Card style={{ borderRadius: 14 }}>
         <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
