@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
+  App as AntdApp,
   Button,
   Card,
   Col,
@@ -20,7 +21,6 @@ import {
   Tag,
   Typography,
   Upload,
-  message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs, { type Dayjs } from 'dayjs';
@@ -245,6 +245,7 @@ const calcDeductions = (s: SalaryMonthRecord) =>
 const calcNet = (s: SalaryMonthRecord) => calcGross(s) - calcDeductions(s);
 
 export const EmployeeSalaryFinancePage: React.FC = () => {
+  const { message } = AntdApp.useApp();
   const { user } = useAuth();
   const storageKey = `emp_salary_finance_${user?.id || 'self'}_v1`;
   const [bundle, setBundle] = useState<EmployeeFinanceBundle>(() => safeStorage.getItem(storageKey, SEED_BUNDLE));

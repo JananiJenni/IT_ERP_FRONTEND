@@ -5,6 +5,7 @@ import { taskService, type BackendTask } from '../../services/taskService';
 import { eventService } from '../../services/eventService';
 import {
   Alert,
+  App as AntdApp,
   Avatar,
   Badge,
   Button,
@@ -22,7 +23,6 @@ import {
   Table,
   Tag,
   Typography,
-  message,
 } from 'antd';
 import {
   Bell,
@@ -43,7 +43,6 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { apiClient } from '../../services/apiClient';
 import { safeStorage } from '../../utils/safeStorage';
 import '../reports/ReportsAnalyticsPage.css';
 
@@ -77,6 +76,7 @@ interface EmployeeNotification {
 }
 
 export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = ({ section }) => {
+  const { message } = AntdApp.useApp();
   const { user } = useAuth();
   const navigate = useNavigate();
   const [profileForm] = Form.useForm();
@@ -117,21 +117,19 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
     safeStorage.getItem<string | null>('emp_portal_punch_out_v1', null),
   );
 
-  const [profile, setProfile] = useState(() =>
-    safeStorage.getItem('emp_portal_profile_v1', {
-      fullName: user?.name || 'Divya Menon',
-      employeeCode: 'EMP-1042',
-      email: user?.email || 'divya@techerp.in',
-      phone: '+91 98401 22490',
-      emergencyContact: '+91 98401 99100',
-      department: 'Web & Cloud Engineering',
-      designation: 'Full Stack Developer',
-      manager: 'Priya Nair',
-      location: 'Chennai ODC',
-      address: '42, OMR Tech Corridor, Thoraipakkam, Chennai 600097',
-      skills: 'React, TypeScript, Node.js, PostgreSQL, AWS',
-    }),
-  );
+  const [profile, setProfile] = useState({
+    fullName: user?.name || '',
+    employeeCode: '',
+    email: user?.email || '',
+    phone: '',
+    emergencyContact: '',
+    department: '-',
+    designation: '-',
+    manager: '',
+    location: '',
+    address: '',
+    skills: '',
+  });
 
   const [tickets, setTickets] = useState<SupportTicket[]>(() =>
     safeStorage.getItem('emp_portal_tickets_v1', [
@@ -442,10 +440,17 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
                   locale={{ emptyText: 'No data' }}
                   pagination={false}
                   size="small"
+                  scroll={{ x: 'max-content' }}
                   dataSource={myTasks}
                   columns={[
                     { title: 'Task', dataIndex: 'title', key: 'title' },
                     { title: 'Project', key: 'project', render: (_: unknown, r: BackendTask) => r.project?.name || '—' },
+                    {
+                      title: 'Description',
+                      dataIndex: 'description',
+                      key: 'description',
+                      render: (v: string | null | undefined) => (v && v.trim() ? v : '-'),
+                    },
                     { title: 'Priority', dataIndex: 'priority', key: 'priority', render: (p: string) => <Tag color={p === 'High' || p === 'Critical' ? 'orange' : 'blue'}>{p || 'Medium'}</Tag> },
                     { title: 'Due Date', dataIndex: 'dueDate', key: 'dueDate', render: (d: string | null) => (d ? dayjs(d).format('DD MMM YYYY') : '—') },
                     { title: 'Status', dataIndex: 'status', key: 'status', render: (s: string) => <Tag color={s === 'Done' || s === 'Completed' ? 'green' : 'blue'}>{s || 'To Do'}</Tag> },
@@ -507,9 +512,17 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
                 const res = await apiClient.patch('/employees/my-profile', {
                   phone: vals.phone,
                   address: vals.address,
+                  skills: vals.skills ?? '',
                 });
-                profileForm.setFieldsValue(res.data);
-                setProfile(res.data);
+                const data = res.data || {};
+                const mapped = {
+                  ...data,
+                  department: data.department || '-',
+                  designation: data.designation || '-',
+                  skills: data.skills || '',
+                };
+                profileForm.setFieldsValue(mapped);
+                setProfile(mapped);
                 message.success('Profile updated');
               } catch (err: any) {
                 message.error(err?.response?.data?.message || err?.message || 'Failed to update profile');
@@ -536,7 +549,11 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
                   <Input />
                 </Form.Item>
               </Col>
-              <Col xs={24}><Form.Item name="skills" label="Technical Skills"><Input disabled /></Form.Item></Col>
+              <Col xs={24}>
+                <Form.Item name="skills" label="Technical Skills">
+                  <Input placeholder="e.g. React, TypeScript, Node.js (comma-separated)" />
+                </Form.Item>
+              </Col>
               <Col xs={24}><Form.Item name="address" label="Current Address"><Input.TextArea rows={2} /></Form.Item></Col>
             </Row>
             <Space>

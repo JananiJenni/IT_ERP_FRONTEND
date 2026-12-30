@@ -5,8 +5,8 @@ export interface CompanyProfileData {
   companyId?: string;
   companyName: string;
   legalName: string;
-  gstin: string;
-  pan: string;
+  gstin?: string | null;
+  pan?: string | null;
   email: string;
   phone: string;
   website?: string | null;

@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import {
+  App as AntdApp,
   Row,
   Col,
   Table,
@@ -11,7 +12,6 @@ import {
   Drawer,
   Space,
   Tooltip,
-  message,
   Divider,
   Avatar,
   Badge,
@@ -240,6 +240,7 @@ const INITIAL_PAYSLIPS: EmployeePayslipRecord[] = [
 ];
 
 export const EmployeePayslipsPage: React.FC = () => {
+  const { message } = AntdApp.useApp();
   const [payslips, setPayslips] = useState<EmployeePayslipRecord[]>(INITIAL_PAYSLIPS);
   const [searchTerm, setSearchTerm] = useState('');
   const [deptFilter, setDeptFilter] = useState('ALL');

@@ -21,7 +21,7 @@ import {
   Upload,
 } from 'antd';
 import dayjs from 'dayjs';
-import { Edit, Eye, Upload as UploadIcon } from 'lucide-react';
+import { Edit, Eye, Plus, Upload as UploadIcon } from 'lucide-react';
 import { projectService, type BackendProject } from '../../services/projectService';
 import { clientService } from '../../services/clientService';
 import { employeeService } from '../../services/employeeService';
@@ -56,6 +56,7 @@ export const ProjectCreationAutomationPage: React.FC = () => {
   const [departments, setDepartments] = useState<Array<{ id: string; name: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [formDrawerOpen, setFormDrawerOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<ProjectWithMembers | null>(null);
   const [viewingProject, setViewingProject] = useState<ProjectWithMembers | null>(null);
   const [deliverables, setDeliverables] = useState<string[]>([]);
@@ -144,39 +145,55 @@ export const ProjectCreationAutomationPage: React.FC = () => {
     }
   };
 
-  const openEdit = (record: ProjectWithMembers, shouldScroll = true) => {
+  const mapRecordToFormValues = (record: ProjectWithMembers) => ({
+    projectCode: record.code || record.id.slice(0, 8),
+    clientId: record.clientId || record.client?.id || undefined,
+    existingProjectId: record.id,
+    name: record.name,
+    projectType: record.projectType || undefined,
+    category: record.category || undefined,
+    projectValue: record.projectValue !== null && record.projectValue !== undefined ? Number(record.projectValue) : undefined,
+    advanceAmount: record.advanceAmount !== null && record.advanceAmount !== undefined ? Number(record.advanceAmount) : undefined,
+    priority: record.priority || 'Medium',
+    status: record.status || 'Active',
+    paymentStatus: record.paymentStatus || 'Pending',
+    paymentTerms: record.paymentTerms || 'Net 30',
+    paymentNotes: record.paymentNotes || '',
+    objectives: record.objectives || '',
+    scope: record.scope || '',
+    description: record.description || '',
+    techStack: record.techStack || [],
+    requiredSkills: record.requiredSkills || [],
+    memberIds: (record.projectMembers || []).map((m) => m.employeeId),
+    managerId: record.managerId || undefined,
+    teamLeaderId: record.teamLeaderId || undefined,
+    assignedTeam: record.assignedTeam || undefined,
+    startDate: record.startDate ? dayjs(record.startDate) : undefined,
+    deadline: record.deadline ? dayjs(record.deadline) : undefined,
+  });
+
+  const openCreateDrawer = () => {
+    setEditingProject(null);
+    setDeliverables([]);
+    setDeliverableInput('');
+    form.resetFields();
+    setFormDrawerOpen(true);
+  };
+
+  const openEdit = (record: ProjectWithMembers) => {
     setEditingProject(record);
-    if (shouldScroll) {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-    form.setFieldsValue({
-      projectCode: record.code || record.id.slice(0, 8),
-      clientId: record.clientId || record.client?.id || undefined,
-      existingProjectId: record.id,
-      name: record.name,
-      projectType: record.projectType || undefined,
-      category: record.category || undefined,
-      projectValue: record.projectValue !== null && record.projectValue !== undefined ? Number(record.projectValue) : undefined,
-      advanceAmount: record.advanceAmount !== null && record.advanceAmount !== undefined ? Number(record.advanceAmount) : undefined,
-      priority: record.priority || 'Medium',
-      status: record.status || 'Active',
-      paymentStatus: record.paymentStatus || 'Pending',
-      paymentTerms: record.paymentTerms || 'Net 30',
-      paymentNotes: record.paymentNotes || '',
-      objectives: record.objectives || '',
-      scope: record.scope || '',
-      description: record.description || '',
-      techStack: record.techStack || [],
-      requiredSkills: record.requiredSkills || [],
-      memberIds: (record.projectMembers || []).map((m) => m.employeeId),
-      managerId: record.managerId || undefined,
-      teamLeaderId: record.teamLeaderId || undefined,
-      assignedTeam: record.assignedTeam || undefined,
-      startDate: record.startDate ? dayjs(record.startDate) : undefined,
-      deadline: record.deadline ? dayjs(record.deadline) : undefined,
-    });
+    form.setFieldsValue(mapRecordToFormValues(record));
     setDeliverables(record.deliverables || []);
     setDeliverableInput('');
+    setFormDrawerOpen(true);
+  };
+
+  const closeFormDrawer = () => {
+    setFormDrawerOpen(false);
+    setEditingProject(null);
+    setDeliverables([]);
+    setDeliverableInput('');
+    form.resetFields();
   };
 
   const handleSave = async (values: {
@@ -268,7 +285,7 @@ export const ProjectCreationAutomationPage: React.FC = () => {
         await projectService.create(payload);
         message.success('Project created');
       }
-      clearProjectFields();
+      closeFormDrawer();
       await loadData();
     } catch (err: unknown) {
       const typedErr = err as { response?: { data?: { message?: string | string[] } }; message?: string };
@@ -279,27 +296,14 @@ export const ProjectCreationAutomationPage: React.FC = () => {
     }
   };
 
-  return (
-    <div style={{ padding: 24 }}>
-      <div style={{ marginBottom: 16 }}>
-        <Title level={3} style={{ margin: 0 }}>Create Project & Team Setup</Title>
-        <Text type="secondary">Manage project details, teams, managers, and schedules from real database projects</Text>
-      </div>
-
-      <Card
-        title={editingProject ? `Edit Project – ${editingProject.code || editingProject.name}` : 'Create / Update Project'}
-        style={{ borderRadius: 14, marginBottom: 16 }}
-        extra={
-          editingProject || selectedClientId ? (
-            <Button
-              onClick={() => clearProjectFields()}
-            >
-              Clear
-            </Button>
-          ) : null
-        }
-      >
-        <Form form={form} layout="vertical" onFinish={handleSave}>
+  const renderFormSections = (opts: {
+    isEditDrawer: boolean;
+    delivList: string[];
+    setDelivList: React.Dispatch<React.SetStateAction<string[]>>;
+    delivInput: string;
+    setDelivInput: React.Dispatch<React.SetStateAction<string>>;
+  }) => (
+    <>
           <Card size="small" title="1. Project Basic Details" style={{ marginBottom: 12, borderRadius: 10 }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
               <Form.Item name="projectCode" label="Project ID">
@@ -307,7 +311,7 @@ export const ProjectCreationAutomationPage: React.FC = () => {
               </Form.Item>
               <Form.Item name="clientId" label="Client" rules={[{ required: true, message: 'Please select a client' }]}>
                 <Select
-                  allowClear
+                  allowClear={!opts.isEditDrawer}
                   showSearch
                   optionFilterProp="label"
                   placeholder="Select client"
@@ -315,51 +319,57 @@ export const ProjectCreationAutomationPage: React.FC = () => {
                     value: c.id,
                     label: c.code ? `${c.code} — ${c.name}` : c.name,
                   }))}
-                  onChange={(val) => {
-                    clearProjectFields(val);
-                    if (val) {
-                      const clientProjects = projects.filter(
-                        (p) => (p.clientId || p.client?.id) === val,
-                      );
-                      if (clientProjects.length === 1) {
-                        openEdit(clientProjects[0], false);
+                  onChange={
+                    opts.isEditDrawer
+                      ? undefined
+                      : (val) => {
+                          clearProjectFields(val);
+                          if (val) {
+                            const clientProjects = projects.filter(
+                              (p) => (p.clientId || p.client?.id) === val,
+                            );
+                            if (clientProjects.length === 1) {
+                              openEdit(clientProjects[0]);
+                            }
+                          }
+                        }
+                  }
+                />
+              </Form.Item>
+              {!opts.isEditDrawer && (
+                <Form.Item name="existingProjectId" label="Existing Project (Optional)">
+                  <Select
+                    allowClear
+                    showSearch
+                    disabled={!selectedClientId}
+                    optionFilterProp="label"
+                    placeholder={selectedClientId ? 'Select existing project or leave empty' : 'Select a client first'}
+                    options={projects
+                      .filter((p) => (p.clientId || p.client?.id) === selectedClientId)
+                      .map((p) => ({
+                        value: p.id,
+                        label: p.code ? `${p.code} — ${p.name}` : p.name,
+                      }))}
+                    onChange={(projId) => {
+                      if (!projId) {
+                        clearProjectFields(selectedClientId);
+                        return;
                       }
-                    }
-                  }}
-                />
-              </Form.Item>
-              <Form.Item name="existingProjectId" label="Existing Project (Optional)">
-                <Select
-                  allowClear
-                  showSearch
-                  disabled={!selectedClientId}
-                  optionFilterProp="label"
-                  placeholder={selectedClientId ? 'Select existing project or leave empty' : 'Select a client first'}
-                  options={projects
-                    .filter((p) => (p.clientId || p.client?.id) === selectedClientId)
-                    .map((p) => ({
-                      value: p.id,
-                      label: p.code ? `${p.code} — ${p.name}` : p.name,
-                    }))}
-                  onChange={(projId) => {
-                    if (!projId) {
-                      clearProjectFields(selectedClientId);
-                      return;
-                    }
-                    const found = projects.find((p) => p.id === projId);
-                    if (found) {
-                      openEdit(found, false);
-                    }
-                  }}
-                />
-              </Form.Item>
+                      const found = projects.find((p) => p.id === projId);
+                      if (found) {
+                        openEdit(found);
+                      }
+                    }}
+                  />
+                </Form.Item>
+              )}
               <Form.Item name="name" label="Project Name" rules={[{ required: true }]}>
-                <Input />
+                <Input autoComplete="off" />
               </Form.Item>
               <Form.Item
                 name="projectType"
                 label="Project Type"
-                rules={!editingProject ? [{ required: true, message: 'Please select project type' }] : undefined}
+                rules={!opts.isEditDrawer && !editingProject ? [{ required: true, message: 'Please select project type' }] : undefined}
               >
                 <Select
                   allowClear
@@ -418,7 +428,18 @@ export const ProjectCreationAutomationPage: React.FC = () => {
                   }
                   placeholder="Select project manager"
                   notFoundContent={managerError || 'No active Project Manager users found'}
-                  options={projectManagers.map((m) => ({ value: m.id, label: m.name }))}
+                  options={(() => {
+                    const opts = projectManagers.map((m) => ({ value: m.id, label: m.name }));
+                    const savedId = editingProject?.managerId || editingProject?.manager?.id;
+                    if (savedId && !opts.some((o) => o.value === savedId)) {
+                      const mgr = editingProject?.manager;
+                      const label = mgr
+                        ? `${mgr.firstName || ''} ${mgr.lastName || ''}`.trim() || mgr.email || 'Assigned Manager'
+                        : 'Assigned Manager';
+                      opts.unshift({ value: savedId, label });
+                    }
+                    return opts;
+                  })()}
                 />
               </Form.Item>
               <Form.Item
@@ -437,7 +458,18 @@ export const ProjectCreationAutomationPage: React.FC = () => {
                   }
                   placeholder="Select team leader"
                   notFoundContent={teamLeaderError || 'No active Team Leader employees found'}
-                  options={teamLeaders.map((e) => ({ value: e.id, label: e.name }))}
+                  options={(() => {
+                    const opts = teamLeaders.map((e) => ({ value: e.id, label: e.name }));
+                    const savedId = editingProject?.teamLeaderId || editingProject?.teamLeader?.id;
+                    if (savedId && !opts.some((o) => o.value === savedId)) {
+                      const tl = editingProject?.teamLeader;
+                      const label = tl
+                        ? `${tl.firstName || ''} ${tl.lastName || ''}`.trim() || tl.employeeCode || 'Assigned Team Leader'
+                        : 'Assigned Team Leader';
+                      opts.unshift({ value: savedId, label });
+                    }
+                    return opts;
+                  })()}
                 />
               </Form.Item>
               <Form.Item
@@ -461,7 +493,20 @@ export const ProjectCreationAutomationPage: React.FC = () => {
                   showSearch
                   optionFilterProp="label"
                   placeholder="Select project team members"
-                  options={employees.map((e) => ({ value: e.id, label: e.name }))}
+                  options={(() => {
+                    const opts = employees.map((e) => ({ value: e.id, label: e.name }));
+                    (editingProject?.projectMembers || []).forEach((m) => {
+                      if (m.employeeId && !opts.some((o) => o.value === m.employeeId)) {
+                        const label = m.employee
+                          ? `${m.employee.firstName || ''} ${m.employee.lastName || ''}`.trim() ||
+                            m.employee.employeeCode ||
+                            'Assigned Member'
+                          : 'Assigned Member';
+                        opts.push({ value: m.employeeId, label });
+                      }
+                    });
+                    return opts;
+                  })()}
                 />
               </Form.Item>
             </div>
@@ -592,16 +637,16 @@ export const ProjectCreationAutomationPage: React.FC = () => {
               </Form.Item>
             </div>
             <Form.Item label="Expected Deliverables" style={{ marginBottom: 0 }}>
-              <div style={{ display: 'flex', gap: 8, marginBottom: deliverables.length ? 8 : 0, maxWidth: 520 }}>
+              <div style={{ display: 'flex', gap: 8, marginBottom: opts.delivList.length ? 8 : 0, maxWidth: 520 }}>
                 <Input
-                  value={deliverableInput}
-                  onChange={(e) => setDeliverableInput(e.target.value)}
+                  value={opts.delivInput}
+                  onChange={(e) => opts.setDelivInput(e.target.value)}
                   onPressEnter={(e) => {
                     e.preventDefault();
-                    const trimmed = deliverableInput.trim();
+                    const trimmed = opts.delivInput.trim();
                     if (trimmed) {
-                      setDeliverables((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]));
-                      setDeliverableInput('');
+                      opts.setDelivList((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]));
+                      opts.setDelivInput('');
                     }
                   }}
                   placeholder="Add deliverable..."
@@ -609,35 +654,35 @@ export const ProjectCreationAutomationPage: React.FC = () => {
                 <Button
                   htmlType="button"
                   onClick={() => {
-                    const trimmed = deliverableInput.trim();
+                    const trimmed = opts.delivInput.trim();
                     if (trimmed) {
-                      setDeliverables((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]));
-                      setDeliverableInput('');
+                      opts.setDelivList((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]));
+                      opts.setDelivInput('');
                     } else {
-                      setDeliverables((prev) => [...prev, '']);
+                      opts.setDelivList((prev) => [...prev, '']);
                     }
                   }}
                 >
                   + Add Deliverable
                 </Button>
               </div>
-              {deliverables.length > 0 && (
+              {opts.delivList.length > 0 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxWidth: 520 }}>
-                  {deliverables.map((item, idx) => (
+                  {opts.delivList.map((item, idx) => (
                     <div key={idx} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                       <Input
                         value={item}
                         placeholder={`Deliverable ${idx + 1}`}
                         onChange={(e) => {
                           const val = e.target.value;
-                          setDeliverables((prev) => prev.map((d, i) => (i === idx ? val : d)));
+                          opts.setDelivList((prev) => prev.map((d, i) => (i === idx ? val : d)));
                         }}
                       />
                       <Button
                         htmlType="button"
                         size="small"
                         danger
-                        onClick={() => setDeliverables((prev) => prev.filter((_, i) => i !== idx))}
+                        onClick={() => opts.setDelivList((prev) => prev.filter((_, i) => i !== idx))}
                       >
                         Remove
                       </Button>
@@ -653,12 +698,20 @@ export const ProjectCreationAutomationPage: React.FC = () => {
               <Button icon={<UploadIcon size={14} />}>Upload Requirement / Proposal / Reference Documents</Button>
             </Upload>
           </Card>
+    </>
+  );
 
-          <Button type="primary" htmlType="submit" loading={saving} disabled={!editingProject && !selectedClientId}>
-            {editingProject ? 'Update Project' : 'Create Project'}
-          </Button>
-        </Form>
-      </Card>
+  return (
+    <div style={{ padding: 24 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
+        <div>
+          <Title level={3} style={{ margin: 0 }}>Create Project & Team Setup</Title>
+          <Text type="secondary">Manage project details, teams, managers, and schedules from real database projects</Text>
+        </div>
+        <Button type="primary" icon={<Plus size={16} />} onClick={openCreateDrawer}>
+          Create Project
+        </Button>
+      </div>
 
       <Card title={`Created Projects (${projects.length})`} style={{ borderRadius: 14 }}>
         <Table
@@ -732,6 +785,45 @@ export const ProjectCreationAutomationPage: React.FC = () => {
           ]}
         />
       </Card>
+
+      <Drawer
+        open={formDrawerOpen}
+        placement="right"
+        size="100%"
+        styles={{ wrapper: { width: '100%', maxWidth: '100vw' } }}
+        title={
+          editingProject
+            ? `Edit Project - ${editingProject.code || editingProject.id.slice(0, 8)}`
+            : 'Create Project'
+        }
+        onClose={closeFormDrawer}
+        destroyOnHidden
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button onClick={closeFormDrawer} disabled={saving}>
+              Cancel
+            </Button>
+            <Button
+              type="primary"
+              loading={saving}
+              disabled={!editingProject && !selectedClientId}
+              onClick={() => form.submit()}
+            >
+              {editingProject ? 'Save Changes' : 'Create Project'}
+            </Button>
+          </div>
+        }
+      >
+        <Form form={form} layout="vertical" onFinish={handleSave}>
+          {renderFormSections({
+            isEditDrawer: Boolean(editingProject),
+            delivList: deliverables,
+            setDelivList: setDeliverables,
+            delivInput: deliverableInput,
+            setDelivInput: setDeliverableInput,
+          })}
+        </Form>
+      </Drawer>
 
       <Drawer
         title={viewingProject ? `Project Details – ${viewingProject.code || viewingProject.name}` : 'Project Details'}

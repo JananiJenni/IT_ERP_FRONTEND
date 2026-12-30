@@ -20,7 +20,7 @@ import {
   Typography,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { Download, Edit3, Eye, FileText, Plus, Search } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Download, Edit3, Eye, FileText, Plus, Search, Wallet } from 'lucide-react';
 import dayjs, { type Dayjs } from 'dayjs';
 import {
   accountsReceivableService,
@@ -28,6 +28,7 @@ import {
   type ReceivableSummary,
 } from '../../services/accountsReceivableService';
 import { clientInvoiceService } from '../../services/clientInvoiceService';
+import { clientPaymentService } from '../../services/clientPaymentService';
 import { clientService } from '../../services/clientService';
 import { projectService, type BackendProject } from '../../services/projectService';
 import { useAuth } from '../../context/AuthContext';
@@ -35,11 +36,22 @@ import {
   getKolkataToday,
   parsePaymentTermsDays,
 } from '../../utils/invoiceDateUtils';
+import { SoftKpiCards } from '../../components/SoftKpiCards';
 
 const { Title, Text } = Typography;
 const { RangePicker } = DatePicker;
 
 const WRITE_ROLES = new Set(['ADMIN', 'SUPER_ADMIN', 'ACCOUNTANT', 'FINANCE']);
+const PAYMENT_METHODS = ['Bank Transfer', 'UPI', 'Card', 'Cheque', 'Cash'];
+
+const REFERENCE_FIELD_META: Record<string, { label: string; required: boolean; placeholder: string }> = {
+  'Bank Transfer': { label: 'UTR Number', required: true, placeholder: 'Enter UTR number' },
+  UPI: { label: 'UPI Transaction ID', required: true, placeholder: 'Enter UPI transaction ID' },
+  Card: { label: 'Transaction ID', required: true, placeholder: 'Enter card transaction ID' },
+  Cheque: { label: 'Cheque Number', required: true, placeholder: 'Enter cheque number' },
+  Cash: { label: 'Receipt Number (optional)', required: false, placeholder: 'Optional receipt number' },
+  Other: { label: 'Reference Number (optional)', required: false, placeholder: 'Optional reference number' },
+};
 
 const formatINR = (val: number) =>
   new Intl.NumberFormat('en-IN', {
@@ -85,17 +97,6 @@ function getDueInLabel(dueDateStr?: string): string | null {
   return null;
 }
 
-const DEFAULT_SUMMARY: ReceivableSummary = {
-  totalRecords: 0,
-  paidCount: 0,
-  overdueCount: 0,
-  partiallyPaidCount: 0,
-  unpaidCount: 0,
-  totalReceivable: 0,
-  totalInvoiced: 0,
-  totalPaid: 0,
-};
-
 export const AccountsReceivablePage: React.FC = () => {
   const { message, modal } = App.useApp();
   const { user } = useAuth();
@@ -107,7 +108,7 @@ export const AccountsReceivablePage: React.FC = () => {
 
   const [items, setItems] = useState<ReceivableItem[]>([]);
   const [total, setTotal] = useState(0);
-  const [summary, setSummary] = useState<ReceivableSummary>(DEFAULT_SUMMARY);
+  const [summary, setSummary] = useState<ReceivableSummary | null>(null);
   const [loading, setLoading] = useState(false);
 
   const [search, setSearch] = useState('');
@@ -120,6 +121,17 @@ export const AccountsReceivablePage: React.FC = () => {
   const [editing, setEditing] = useState<ReceivableItem | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const [editForm] = Form.useForm();
+  const watchedEditPaymentAmount = Form.useWatch('paymentAmount', editForm);
+  const watchedEditPaymentMethod = Form.useWatch('paymentMethod', editForm);
+  const currentEditBalance = useMemo(() => {
+    if (!editing) return 0;
+    return Math.max(0, Number((editing.invoiceAmount - editing.paidAmount).toFixed(2)));
+  }, [editing]);
+  const computedEditBalanceAfter = useMemo(() => {
+    const amt = Number(watchedEditPaymentAmount ?? 0);
+    if (!Number.isFinite(amt) || amt <= 0) return currentEditBalance;
+    return Math.max(0, Number((currentEditBalance - amt).toFixed(2)));
+  }, [currentEditBalance, watchedEditPaymentAmount]);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -176,8 +188,9 @@ export const AccountsReceivablePage: React.FC = () => {
       const res = await accountsReceivableService.getAll(buildQueryParams(true));
       setItems(Array.isArray(res.items) ? res.items : []);
       setTotal(res.total ?? 0);
-      setSummary(res.summary ?? DEFAULT_SUMMARY);
+      setSummary(res.summary ?? null);
     } catch (err: any) {
+      setSummary(null);
       message.error(
         err?.response?.data?.message || 'Failed to load accounts receivable',
       );
@@ -325,35 +338,89 @@ export const AccountsReceivablePage: React.FC = () => {
     });
   };
 
+  const closeEditDrawer = () => {
+    setEditing(null);
+    editForm.resetFields();
+  };
+
   const openEditModal = (rec: ReceivableItem) => {
+    editForm.resetFields();
     setEditing(rec);
+    void accountsReceivableService
+      .getAll({ search: rec.invoiceNumber, limit: 50 })
+      .then((res) => {
+        const fresh = res.items.find((item) => item.id === rec.id);
+        if (fresh) {
+          setEditing((prev) => (prev?.id === rec.id ? fresh : prev));
+        }
+      })
+      .catch(() => {});
   };
 
   useEffect(() => {
     if (editing) {
+      editForm.resetFields();
       editForm.setFieldsValue({
         dueDate: editing.dueDate ? dayjs(editing.dueDate, 'YYYY-MM-DD') : undefined,
         collectionOwner: editing.collectionOwner ?? '',
         followUpNotes: editing.followUpNotes ?? '',
         notes: editing.notes ?? '',
+        paymentAmount: undefined,
+        paymentMethod: undefined,
+        referenceNumber: undefined,
+        paymentDate: getKolkataToday(),
+        nextPaymentDate: editing.nextPaymentDate
+          ? dayjs(editing.nextPaymentDate, 'YYYY-MM-DD')
+          : undefined,
       });
     }
   }, [editing, editForm]);
 
   const handleSaveEdit = async () => {
-    if (!editing) return;
+    if (!editing || savingEdit) return;
     const vals = await editForm.validateFields();
     setSavingEdit(true);
     try {
-      await accountsReceivableService.update(editing.id, {
-        dueDate: vals.dueDate ? vals.dueDate.format('YYYY-MM-DD') : undefined,
+      const hasPayment =
+        vals.paymentAmount !== undefined &&
+        vals.paymentAmount !== null &&
+        Number(vals.paymentAmount) > 0;
+      const balanceAfter = hasPayment
+        ? Math.max(0, Number((currentEditBalance - Number(vals.paymentAmount)).toFixed(2)))
+        : currentEditBalance;
+
+      const trimmedRef =
+        typeof vals.referenceNumber === 'string' ? vals.referenceNumber.trim() : '';
+
+      const updated = await accountsReceivableService.update(editing.id, {
         collectionOwner: vals.collectionOwner ?? '',
         followUpNotes: vals.followUpNotes ?? '',
         notes: vals.notes ?? '',
+        ...(hasPayment
+          ? {
+              paymentAmount: Number(Number(vals.paymentAmount).toFixed(2)),
+              paymentMethod: vals.paymentMethod,
+              ...(trimmedRef ? { referenceNumber: trimmedRef } : {}),
+              paymentDate: vals.paymentDate.format('YYYY-MM-DD'),
+            }
+          : {}),
+        ...(balanceAfter <= 0
+          ? { nextPaymentDate: null }
+          : vals.nextPaymentDate
+            ? { nextPaymentDate: vals.nextPaymentDate.format('YYYY-MM-DD') }
+            : editing.nextPaymentDate
+              ? { nextPaymentDate: null }
+              : {}),
       });
-      message.success('Receivable updated successfully');
+      if (updated?.warning) {
+        message.warning(updated.warning);
+      }
+      message.success(hasPayment ? 'Payment recorded and receivable updated' : 'Receivable updated successfully');
       setEditing(null);
-      await loadReceivables();
+      await Promise.all([
+        loadReceivables(),
+        clientPaymentService.getAll().catch(() => []),
+      ]);
     } catch (err: any) {
       message.error(
         err?.response?.data?.message || 'Failed to update receivable',
@@ -406,7 +473,11 @@ export const AccountsReceivablePage: React.FC = () => {
       key: 'ageingBucket',
       width: 140,
       render: (b: string, rec: ReceivableItem) => {
-        const dueInLabel = b === 'Not due' ? getDueInLabel(rec.dueDate) : null;
+        const effectiveDue =
+          rec.receivableAmount > 0 && rec.nextPaymentDate
+            ? rec.nextPaymentDate
+            : rec.dueDate;
+        const dueInLabel = b === 'Not due' ? getDueInLabel(effectiveDue) : null;
         return (
           <div>
             <Tag color={bucketColorMap[b] || 'default'}>{b}</Tag>
@@ -449,6 +520,13 @@ export const AccountsReceivablePage: React.FC = () => {
       dataIndex: 'dueDate',
       key: 'dueDate',
       width: 120,
+    },
+    {
+      title: 'Next Payment Date',
+      dataIndex: 'nextPaymentDate',
+      key: 'nextPaymentDate',
+      width: 145,
+      render: (v: string) => v || '—',
     },
     {
       title: 'Invoice Total',
@@ -531,48 +609,39 @@ export const AccountsReceivablePage: React.FC = () => {
         </Space>
       </div>
 
-      <Row gutter={[14, 14]}>
-        <Col xs={24} sm={12} lg={6}>
-          <Card variant="borderless" className="reports-kpi-card">
-            <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
-              Total Invoices
-            </Text>
-            <Title level={3} style={{ margin: '4px 0 0', color: '#0b1b3f' }}>
-              {summary.totalRecords}
-            </Title>
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} lg={6}>
-          <Card variant="borderless" className="reports-kpi-card">
-            <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
-              Unpaid / Partially Paid
-            </Text>
-            <Title level={3} style={{ margin: '4px 0 0', color: '#16a34a' }}>
-              {summary.unpaidCount} / {summary.partiallyPaidCount}
-            </Title>
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} lg={6}>
-          <Card variant="borderless" className="reports-kpi-card">
-            <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
-              Overdue
-            </Text>
-            <Title level={3} style={{ margin: '4px 0 0', color: '#dc2626' }}>
-              {summary.overdueCount}
-            </Title>
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} lg={6}>
-          <Card variant="borderless" className="reports-kpi-card">
-            <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
-              Receivable (INR)
-            </Text>
-            <Title level={3} style={{ margin: '4px 0 0', color: '#2f5bea' }}>
-              {formatINR(summary.totalReceivable)}
-            </Title>
-          </Card>
-        </Col>
-      </Row>
+      <SoftKpiCards
+        loading={loading}
+        items={[
+          {
+            key: 'totalReceivable',
+            title: 'Total Receivable',
+            value: summary ? formatINR(summary.totalInvoiced) : '-',
+            subtitle: summary ? `${summary.totalRecords} invoices` : '-',
+            icon: FileText,
+          },
+          {
+            key: 'received',
+            title: 'Received',
+            value: summary ? formatINR(summary.totalPaid) : '-',
+            subtitle: summary ? `${summary.paidCount} paid invoices` : '-',
+            icon: CheckCircle2,
+          },
+          {
+            key: 'outstanding',
+            title: 'Outstanding',
+            value: summary ? formatINR(summary.totalReceivable) : '-',
+            subtitle: summary ? `${summary.unpaidCount + summary.partiallyPaidCount} open invoices` : '-',
+            icon: Wallet,
+          },
+          {
+            key: 'overdue',
+            title: 'Overdue',
+            value: summary ? summary.overdueCount : '-',
+            subtitle: 'Past effective due date',
+            icon: AlertCircle,
+          },
+        ]}
+      />
 
       <div className="reports-filter-bar">
         <Space wrap size="middle">
@@ -637,33 +706,229 @@ export const AccountsReceivablePage: React.FC = () => {
         )}
       </Card>
 
-      <Modal
+      <Drawer
         open={Boolean(editing)}
+        placement="right"
+        size={560}
+        styles={{ wrapper: { maxWidth: '100vw' } }}
         title={editing ? `Edit Receivable — ${editing.invoiceNumber}` : 'Edit Receivable'}
-        onCancel={() => setEditing(null)}
-        onOk={handleSaveEdit}
-        confirmLoading={savingEdit}
-        okText="Save Changes"
+        onClose={closeEditDrawer}
         destroyOnHidden
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button onClick={closeEditDrawer} disabled={savingEdit}>
+              Cancel
+            </Button>
+            <Button type="primary" loading={savingEdit} onClick={handleSaveEdit}>
+              Save Changes
+            </Button>
+          </div>
+        }
       >
         <Form form={editForm} layout="vertical">
-          <Form.Item
-            name="dueDate"
-            label="Due Date"
-            rules={[{ required: true, message: 'Due date is required' }]}
-          >
-            <DatePicker
-              style={{ width: '100%' }}
-              format="YYYY-MM-DD"
-              disabledDate={(current) =>
-                Boolean(
-                  editing?.issueDate &&
-                  current &&
-                  current.format('YYYY-MM-DD') < editing.issueDate,
-                )
-              }
-            />
+          <Form.Item label="Client Name">
+            <div
+              style={{
+                padding: '6px 11px',
+                minHeight: 32,
+                borderRadius: 8,
+                backgroundColor: '#f5f5f5',
+                border: '1px solid #d9d9d9',
+                color: 'rgba(0, 0, 0, 0.45)',
+                cursor: 'not-allowed',
+                userSelect: 'none',
+                lineHeight: '20px',
+              }}
+            >
+              {editing?.clientName || '—'}
+            </div>
           </Form.Item>
+          <Row gutter={12}>
+            <Col xs={24} sm={8}>
+              <Form.Item label="Invoice Total">
+                <Input value={formatINR(editing?.invoiceAmount ?? 0)} readOnly disabled />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={8}>
+              <Form.Item label="Already Paid">
+                <Input value={formatINR(editing?.paidAmount ?? 0)} readOnly disabled />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={8}>
+              <Form.Item label="Balance">
+                <Input value={formatINR(computedEditBalanceAfter)} readOnly disabled />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={12}>
+            <Col xs={24} sm={8}>
+              <Form.Item
+                name="paymentAmount"
+                label={<span style={{ whiteSpace: 'nowrap' }}>New Payment Amount</span>}
+                rules={[
+                  {
+                    validator: (_, val) => {
+                      if (val === undefined || val === null || val === '') {
+                        return Promise.resolve();
+                      }
+                      const num = Number(val);
+                      if (!Number.isFinite(num) || num <= 0) {
+                        return Promise.reject(new Error('Must be greater than 0'));
+                      }
+                      if (num > currentEditBalance) {
+                        return Promise.reject(
+                          new Error(`Cannot exceed ${formatINR(currentEditBalance)}`),
+                        );
+                      }
+                      return Promise.resolve();
+                    },
+                  },
+                ]}
+              >
+                <InputNumber
+                  style={{ width: '100%' }}
+                  min={0.01}
+                  precision={2}
+                  placeholder="Optional"
+                  disabled={currentEditBalance <= 0}
+                />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={8}>
+              <Form.Item
+                name="paymentMethod"
+                label="Payment Method"
+                dependencies={['paymentAmount']}
+                rules={[
+                  ({ getFieldValue }) => ({
+                    validator: (_, val) => {
+                      const amt = getFieldValue('paymentAmount');
+                      if (amt !== undefined && amt !== null && Number(amt) > 0 && !val) {
+                        return Promise.reject(new Error('Select payment method'));
+                      }
+                      return Promise.resolve();
+                    },
+                  }),
+                ]}
+              >
+                <Select
+                  allowClear
+                  placeholder="Select method"
+                  disabled={currentEditBalance <= 0}
+                  options={PAYMENT_METHODS.map((m) => ({ value: m, label: m }))}
+                  onChange={() => editForm.setFieldValue('referenceNumber', undefined)}
+                />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={8}>
+              <Form.Item
+                name="paymentDate"
+                label="Payment Date"
+                dependencies={['paymentAmount']}
+                rules={[
+                  ({ getFieldValue }) => ({
+                    validator: (_, val) => {
+                      const amt = getFieldValue('paymentAmount');
+                      if (amt !== undefined && amt !== null && Number(amt) > 0 && !val) {
+                        return Promise.reject(new Error('Select payment date'));
+                      }
+                      return Promise.resolve();
+                    },
+                  }),
+                ]}
+              >
+                <DatePicker
+                  style={{ width: '100%' }}
+                  format="YYYY-MM-DD"
+                  disabled={currentEditBalance <= 0}
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+          {watchedEditPaymentMethod && currentEditBalance > 0 && (() => {
+            const meta = REFERENCE_FIELD_META[watchedEditPaymentMethod] ?? {
+              label: 'Reference Number (optional)',
+              required: false,
+              placeholder: 'Optional reference number',
+            };
+            const hasAmount =
+              watchedEditPaymentAmount !== undefined &&
+              watchedEditPaymentAmount !== null &&
+              Number(watchedEditPaymentAmount) > 0;
+            return (
+              <Form.Item
+                name="referenceNumber"
+                label={meta.label}
+                dependencies={['paymentAmount', 'paymentMethod']}
+                rules={[
+                  ({ getFieldValue }) => ({
+                    validator: (_, val) => {
+                      const amt = getFieldValue('paymentAmount');
+                      const trimmed = typeof val === 'string' ? val.trim() : '';
+                      if (
+                        amt !== undefined &&
+                        amt !== null &&
+                        Number(amt) > 0 &&
+                        meta.required &&
+                        !trimmed
+                      ) {
+                        return Promise.reject(
+                          new Error(`${meta.label} is required`),
+                        );
+                      }
+                      return Promise.resolve();
+                    },
+                  }),
+                ]}
+                required={hasAmount && meta.required}
+              >
+                <Input placeholder={meta.placeholder} />
+              </Form.Item>
+            );
+          })()}
+          <Row gutter={12}>
+            <Col xs={24} sm={computedEditBalanceAfter > 0 ? 12 : 24}>
+              <Form.Item name="dueDate" label="Due Date">
+                <DatePicker
+                  style={{ width: '100%' }}
+                  format="YYYY-MM-DD"
+                  disabled
+                />
+              </Form.Item>
+            </Col>
+            {computedEditBalanceAfter > 0 && (
+              <Col xs={24} sm={12}>
+                <Form.Item
+                  name="nextPaymentDate"
+                  label="Next Payment Date"
+                  rules={[
+                    {
+                      validator: (_, val) => {
+                        if (!val) return Promise.resolve();
+                        const chosen = val.format('YYYY-MM-DD');
+                        const todayStr = getKolkataToday().format('YYYY-MM-DD');
+                        if (chosen !== editing?.nextPaymentDate && chosen < todayStr) {
+                          return Promise.reject(new Error('Cannot be in the past'));
+                        }
+                        return Promise.resolve();
+                      },
+                    },
+                  ]}
+                >
+                  <DatePicker
+                    style={{ width: '100%' }}
+                    format="YYYY-MM-DD"
+                    disabledDate={(current) => {
+                      if (!current) return false;
+                      const d = current.format('YYYY-MM-DD');
+                      const todayStr = getKolkataToday().format('YYYY-MM-DD');
+                      return d < todayStr && d !== editing?.nextPaymentDate;
+                    }}
+                  />
+                </Form.Item>
+              </Col>
+            )}
+          </Row>
           <Form.Item name="collectionOwner" label="Owner">
             <Input placeholder="e.g. Finance Desk or owner name" />
           </Form.Item>
@@ -674,7 +939,7 @@ export const AccountsReceivablePage: React.FC = () => {
             <Input.TextArea rows={2} placeholder="Optional invoice notes..." />
           </Form.Item>
         </Form>
-      </Modal>
+      </Drawer>
 
       <Modal
         open={createOpen}
@@ -839,6 +1104,9 @@ export const AccountsReceivablePage: React.FC = () => {
             </Descriptions.Item>
             <Descriptions.Item label="Issue Date">{viewing.issueDate}</Descriptions.Item>
             <Descriptions.Item label="Due Date">{viewing.dueDate}</Descriptions.Item>
+            <Descriptions.Item label="Next Payment Date">
+              {viewing.nextPaymentDate || '—'}
+            </Descriptions.Item>
             <Descriptions.Item label="Invoice Total">
               {formatINR(viewing.invoiceAmount)}
             </Descriptions.Item>

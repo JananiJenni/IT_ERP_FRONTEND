@@ -180,7 +180,6 @@ export const SIDEBAR_NAVIGATION_CONFIG: NavSectionConfig[] = [
     children: [
       { key: 'invoicing-billing', label: 'Invoicing & Billing', route: '/app/finance/invoicing', icon: FileText, permissionKey: 'finance.view' },
       { key: 'accounts-receivable', label: 'Accounts Receivable', route: '/app/finance/receivables', icon: TrendingUp, permissionKey: 'finance.view' },
-      { key: 'expense-management', label: 'Expense Management', route: '/app/finance/expenses', icon: Receipt, permissionKey: 'finance.view' },
       { key: 'financial-reports', label: 'Financial Reports', route: '/app/finance/reports', icon: BarChart3, permissionKey: 'finance.view' },
     ],
   },
@@ -307,7 +306,7 @@ export function getFilteredNavigation(
     'hr executive': ['hr-dashboard', 'hr-employees', 'hr-attendance', 'hr-leaves', 'hr-recruitment'],
     'project manager': ['clients-master', 'client-projects', 'project-tracking', 'hr-tasks', 'project-milestones', 'resource-allocation', 'client-payments'],
     'project team member': ['hr-tasks', 'project-milestones'],
-    'finance manager': ['client-payments', 'hr-payroll', 'hr-expenses', 'set-tax', 'set-payment'],
+    'finance manager': ['client-payments', 'hr-payroll', 'set-tax', 'set-payment'],
     'accounts executive': ['client-payments'],
     'client relationship manager': ['client-dashboard', 'clients-master', 'client-followups', 'client-projects', 'project-tracking', 'client-payments'],
     'employee': ['hr-attendance', 'hr-leaves', 'hr-tasks'],

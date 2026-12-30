@@ -93,4 +93,20 @@ export const projectService = {
     const res = await apiClient.patch(`/projects/${id}/restore`);
     return res.data?.data ?? res.data;
   },
+
+  getStats: async (): Promise<{
+    total: number;
+    active: number;
+    completed: number;
+    totalValue: number;
+  }> => {
+    const res = await apiClient.get('/projects/stats');
+    const raw = res.data?.data ?? res.data;
+    return {
+      total: Number(raw?.total ?? 0),
+      active: Number(raw?.active ?? 0),
+      completed: Number(raw?.completed ?? 0),
+      totalValue: Number(raw?.totalValue ?? 0),
+    };
+  },
 };

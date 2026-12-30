@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import {
+  App as AntdApp,
   Modal,
   Form,
   Input,
@@ -15,7 +16,6 @@ import {
   Divider,
   Alert,
   Tooltip,
-  message,
   Typography,
 } from 'antd';
 import {
@@ -79,6 +79,7 @@ export const SupplierBillPaymentModal: React.FC<SupplierBillPaymentModalProps> =
   onPaymentSuccess,
   onOpenLedger,
 }) => {
+  const { message } = AntdApp.useApp();
   const [form] = Form.useForm();
   const [selectedSupplierId, setSelectedSupplierId] = useState<string | undefined>(initialSupplierId);
   const [selectedBillIds, setSelectedBillIds] = useState<string[]>([]);

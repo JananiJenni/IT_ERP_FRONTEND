@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Badge, Button, Card, List, Space, Tag, Typography, message } from 'antd';
+import { App as AntdApp, Badge, Button, Card, List, Space, Tag, Typography } from 'antd';
 import { Bell } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import apiClient from '../../services/apiClient';
@@ -31,6 +31,7 @@ function resolveNotificationRoute(item: HrNotificationItem): string {
 }
 
 export const HrNotificationsPage: React.FC = () => {
+  const { message } = AntdApp.useApp();
   const navigate = useNavigate();
   const [items, setItems] = useState<HrNotificationItem[]>([]);
   const [loading, setLoading] = useState(false);

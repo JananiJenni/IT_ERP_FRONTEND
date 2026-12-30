@@ -26,6 +26,7 @@ import {
   FolderKanban,
   PauseCircle,
 } from 'lucide-react';
+import { SoftKpiCards } from '../../components/SoftKpiCards';
 import {
   Bar,
   BarChart,
@@ -201,44 +202,17 @@ export const ProjectDashboardPage: React.FC = () => {
       {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
 
       <Spin spinning={loading}>
-        <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
-          <Col xs={12} md={4}>
-            <Card style={{ borderRadius: 12 }}>
-              <Space><FolderKanban size={18} color="#6D28D9" /><Text type="secondary">Total</Text></Space>
-              <Title level={3} style={{ margin: '4px 0 0' }}>{summary.total}</Title>
-            </Card>
-          </Col>
-          <Col xs={12} md={4}>
-            <Card style={{ borderRadius: 12 }}>
-              <Space><Activity size={18} color="#2563EB" /><Text type="secondary">Active</Text></Space>
-              <Title level={3} style={{ margin: '4px 0 0' }}>{summary.active}</Title>
-            </Card>
-          </Col>
-          <Col xs={12} md={4}>
-            <Card style={{ borderRadius: 12 }}>
-              <Space><CheckCircle2 size={18} color="#16A34A" /><Text type="secondary">Completed</Text></Space>
-              <Title level={3} style={{ margin: '4px 0 0' }}>{summary.completed}</Title>
-            </Card>
-          </Col>
-          <Col xs={12} md={4}>
-            <Card style={{ borderRadius: 12 }}>
-              <Space><PauseCircle size={18} color="#D97706" /><Text type="secondary">On Hold</Text></Space>
-              <Title level={3} style={{ margin: '4px 0 0' }}>{summary.onHold}</Title>
-            </Card>
-          </Col>
-          <Col xs={12} md={4}>
-            <Card style={{ borderRadius: 12 }}>
-              <Space><Clock size={18} color="#7C3AED" /><Text type="secondary">Upcoming</Text></Space>
-              <Title level={3} style={{ margin: '4px 0 0' }}>{summary.upcoming}</Title>
-            </Card>
-          </Col>
-          <Col xs={12} md={4}>
-            <Card style={{ borderRadius: 12 }}>
-              <Space><AlertTriangle size={18} color="#DC2626" /><Text type="secondary">Overdue</Text></Space>
-              <Title level={3} style={{ margin: '4px 0 0', color: '#DC2626' }}>{summary.overdue}</Title>
-            </Card>
-          </Col>
-        </Row>
+        <SoftKpiCards
+          loading={loading}
+          items={[
+            { key: 'total', title: 'Total', value: summary.total, subtitle: 'All projects', icon: FolderKanban },
+            { key: 'active', title: 'Active', value: summary.active, subtitle: 'Ongoing projects', icon: Activity },
+            { key: 'completed', title: 'Completed', value: summary.completed, subtitle: 'Delivered projects', icon: CheckCircle2 },
+            { key: 'onHold', title: 'On Hold', value: summary.onHold, subtitle: 'Paused projects', icon: PauseCircle },
+            { key: 'upcoming', title: 'Upcoming', value: summary.upcoming, subtitle: 'Scheduled ahead', icon: Clock },
+            { key: 'overdue', title: 'Overdue', value: summary.overdue, subtitle: 'Past deadline', icon: AlertTriangle },
+          ]}
+        />
 
         <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
           <Col xs={24} lg={10}>

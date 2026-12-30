@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  App as AntdApp,
   Modal,
   Table,
   Button,
@@ -10,7 +11,6 @@ import {
   Select,
   Row,
   Col,
-  message,
   Space,
   Tooltip,
   Divider,
@@ -52,6 +52,7 @@ export const QcInspectionModal: React.FC<QcInspectionModalProps> = ({
   onClose,
   onSaveQc,
 }) => {
+  const { message } = AntdApp.useApp();
   if (!grn) return null;
 
   // Local state for product-level inspection lines

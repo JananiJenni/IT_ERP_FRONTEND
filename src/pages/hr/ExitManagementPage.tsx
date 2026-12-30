@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Card, Table, Button, Tag, Space, Typography, Modal, Form, Input, Select, Tabs, Row, Col, Statistic, DatePicker, message, Tooltip, Divider } from 'antd';
+import { App as AntdApp, Card, Table, Button, Tag, Space, Typography, Modal, Form, Input, Select, Tabs, Row, Col, Statistic, DatePicker, Tooltip, Divider } from 'antd';
 import { History, CheckCircle, Clock, AlertTriangle, Download, Plus, FileText, UserMinus } from 'lucide-react';
 import { PageHeader } from '../../components';
 
@@ -27,6 +27,7 @@ const INITIAL_EXITS: ExitItem[] = [
 ];
 
 export const ExitManagementPage: React.FC = () => {
+  const { message } = AntdApp.useApp();
   const [exits, setExits] = useState<ExitItem[]>(INITIAL_EXITS);
   const [activeTab, setActiveTab] = useState('all');
   const [isResignModal, setIsResignModal] = useState(false);

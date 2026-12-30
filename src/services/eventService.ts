@@ -32,6 +32,18 @@ const CATEGORY_MAP: Record<string, string> = {
   Resource: 'RESOURCE',
 };
 
+const VISIBILITY_MAP: Record<string, string> = {
+  Company: 'COMPANY',
+  Department: 'DEPARTMENT',
+  Private: 'PRIVATE',
+};
+
+const REVERSE_VISIBILITY_MAP: Record<string, 'Company' | 'Department' | 'Private'> = {
+  COMPANY: 'Company',
+  DEPARTMENT: 'Department',
+  PRIVATE: 'Private',
+};
+
 const toEventPayload = (raw: Record<string, unknown>) => {
   let currentUserId = '';
   try {
@@ -41,6 +53,7 @@ const toEventPayload = (raw: Record<string, unknown>) => {
 
   const category = CATEGORY_MAP[String(raw.category || '')] || String(raw.category || 'MEETING').toUpperCase();
   const priority = String(raw.priority || 'MEDIUM').toUpperCase();
+  const visibility = VISIBILITY_MAP[String(raw.visibility || '')] || String(raw.visibility || 'DEPARTMENT').toUpperCase();
 
   return {
     title: raw.title,
@@ -52,6 +65,8 @@ const toEventPayload = (raw: Record<string, unknown>) => {
     startTime: raw.startTime,
     endTime: raw.endTime,
     organizerId: (raw.organizerId as string) || currentUserId,
+    visibility,
+    departmentId: raw.departmentId ? String(raw.departmentId) : null,
     ...(raw.location ? { location: raw.location } : {}),
     ...(raw.meetingLink && String(raw.meetingLink).startsWith('https://')
       ? { meetingLink: raw.meetingLink }
@@ -117,6 +132,7 @@ export const mapBackendEventToUi = (e: any) => ({
         p.user ? `${p.user.firstName || ''} ${p.user.lastName || ''}`.trim() : String(p.userId),
       )
     : [],
+  departmentId: e.departmentId || undefined,
   department: e.department?.name || '',
   project: e.project?.name || '',
   client: e.client?.name || '',
@@ -125,7 +141,7 @@ export const mapBackendEventToUi = (e: any) => ({
   priority: REVERSE_PRIORITY_MAP[e.priority] || 'Medium',
   reminder: '15 minutes before',
   recurrence: 'Does not repeat',
-  visibility: 'Department',
+  visibility: REVERSE_VISIBILITY_MAP[e.visibility] || 'Department',
   scope: 'Team Events',
   status: REVERSE_STATUS_MAP[e.status] || 'Scheduled',
   attachments: Array.isArray(e.attachments) ? e.attachments.map((a: any) => a.fileName) : [],

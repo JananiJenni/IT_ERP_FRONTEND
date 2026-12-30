@@ -1,8 +1,9 @@
 import React from 'react';
 import { Briefcase, Plus, ChevronLeft, ChevronRight, Eye } from 'lucide-react';
-import { message } from 'antd';
+import { App as AntdApp } from 'antd';
 
 export const DesignationsPage: React.FC = () => {
+  const { message } = AntdApp.useApp();
   const designations = [
     { code: 'DES-01', title: 'Senior Service Engineer', level: 'L3 Specialist', count: 8, minSalary: '₹40,000' },
     { code: 'DES-02', title: 'Field HVAC Technician', level: 'L2 Technician', count: 12, minSalary: '₹28,000' },

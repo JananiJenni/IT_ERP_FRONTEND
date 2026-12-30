@@ -110,7 +110,6 @@ export const SERVICE_SIDEBAR_MENU_GROUPS: MenuGroupConfig[] = [
     children: [
       { key: 'fin-dashboard', label: 'Finance Dashboard', path: '/app/finance/dashboard', iconName: 'Building2' },
       { key: 'fin-income', label: 'Service Income', path: '/app/finance/income', iconName: 'IndianRupee' },
-      { key: 'fin-expenses', label: 'Expenses', path: '/app/finance/expenses', iconName: 'Wallet' },
       { key: 'fin-customer-payments', label: 'Customer Payments', path: '/app/billing/payments-received', iconName: 'CreditCard' },
       { key: 'fin-pending-payments', label: 'Pending Payments', path: '/app/billing/outstanding-receivables', iconName: 'Clock' },
       { key: 'fin-payment-history', label: 'Payment History', path: '/app/billing/history', iconName: 'History' },

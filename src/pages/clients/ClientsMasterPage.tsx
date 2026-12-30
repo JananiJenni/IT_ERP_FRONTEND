@@ -5,17 +5,17 @@ import {
 } from '../../services/clientRequirementService';
 import dayjs from 'dayjs';
 import { Alert, App as AntdApp, Card, Table, Button, Input, Select, Tag, Modal, Form, Space, Typography, Drawer, Tabs, Row, Col, Popconfirm, Radio, Divider, Dropdown } from 'antd';
-import { Plus, Search, Eye, Edit, Trash2, Users, Phone, Mail, MoreVertical } from 'lucide-react';
+import { Plus, Search, Eye, Edit, Trash2, Users, Phone, Mail, MoreVertical, UserCheck, UserX, CalendarPlus } from 'lucide-react';
 import { clientStore, THEME, type ClientItem, type RequirementItem } from './clientStore';
 import { clientService, type BackendClient } from '../../services/clientService';
-import apiClient from '../../services/apiClient';
 import { enquiryService, type BackendEnquiry } from '../../services/enquiryService';
 import { ClientLifecycleHubPage } from './ClientLifecycleHubPage';
+import { SoftKpiCards } from '../../components/SoftKpiCards';
 
 const { Title, Text } = Typography;
 
 export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' }> = ({ defaultTab = 'clients' }) => {
-  const { message } = AntdApp.useApp();
+  const { message, modal } = AntdApp.useApp();
   const [activeTab, setActiveTab] = useState<'clients' | 'enquiries'>(defaultTab);
   useEffect(() => {
     setActiveTab(defaultTab);
@@ -23,9 +23,10 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
   const [clients, setClients] = useState<ClientItem[]>([]);
   const [clientUuidMap, setClientUuidMap] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
+  const [clientStats, setClientStats] = useState<{ total: number; active: number; inactive: number; newThisMonth: number } | null>(null);
+  const [clientStatsLoading, setClientStatsLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [employees, setEmployees] = useState<Array<{ id: string; name: string; department?: string | null; designation?: string | null }>>([]);
   const [requirements, setRequirements] = useState<RequirementItem[]>([]);
   const [dbRequirements, setDbRequirements] = useState<ClientRequirementRecord[]>([]);
   const [reqLoading, setReqLoading] = useState(false);
@@ -181,9 +182,13 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
 
   const loadClients = async () => {
     setLoading(true);
+    setClientStatsLoading(true);
     setError(null);
     try {
-      const res = await clientService.getAll({ limit: 100 });
+      const [res, stats] = await Promise.all([
+        clientService.getAll({ limit: 100 }),
+        clientService.getStats().catch(() => null),
+      ]);
       const uuidMap: Record<string, string> = {};
       const mapped = res.items.map((c) => {
         const key = c.code || c.id;
@@ -192,6 +197,7 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
       });
       setClientUuidMap(uuidMap);
       setClients(mapped);
+      setClientStats(stats);
     } catch (err: unknown) {
       const msg =
         (err as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message ||
@@ -200,38 +206,13 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
       setError(Array.isArray(msg) ? msg.join(', ') : msg);
     } finally {
       setLoading(false);
+      setClientStatsLoading(false);
     }
   };
 
   useEffect(() => {
     void loadClients();
     void enquiryService.getAll({ limit: 100 }).then((r) => setAllEnquiries(r.items || [])).catch(() => {});
-    const loadAllActiveEmployees = async () => {
-      try {
-        const res = await apiClient.get<
-          Array<{
-            id: string;
-            name?: string;
-            firstName?: string;
-            lastName?: string;
-            department?: { name?: string | null } | null;
-            designation?: { name?: string | null } | null;
-          }>
-        >('/employees/options');
-        const list = Array.isArray(res.data) ? res.data : [];
-        setEmployees(
-          list.map((e) => ({
-            id: e.id,
-            name: e.name || `${e.firstName || ''} ${e.lastName || ''}`.trim(),
-            department: e.department?.name || null,
-            designation: e.designation?.name || null,
-          })),
-        );
-      } catch (err: any) {
-        message.error(err?.response?.data?.message || err?.message || 'Failed to load active employees');
-      }
-    };
-    void loadAllActiveEmployees();
   }, []);
 
   const openViewDrawer = async (record: ClientItem) => {
@@ -297,14 +278,13 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
     setModalOpen(true);
   };
 
-  const openEditModal = (record: ClientItem & { relationshipManagerId?: string }) => {
+  const openEditModal = (record: ClientItem) => {
     setEditingClient(record);
     const uuid = clientUuidMap[record.clientId] || record.clientId;
     const latestEnq = allEnquiries.find((e) => e.clientId === uuid);
     setEditingEnquiryId(latestEnq?.id || null);
     form.setFieldsValue({
       ...record,
-      relationshipManagerId: record.relationshipManagerId || undefined,
       enquirySubject: latestEnq?.subject || '',
       enquirySource: latestEnq?.source || 'Direct',
       enquiryAssignedEmployeeId: latestEnq?.assignedEmployeeId || undefined,
@@ -333,7 +313,6 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
   };
 
   const handleSave = async (values: ClientItem & {
-    relationshipManagerId?: string;
     enquirySubject?: string;
     enquirySource?: string;
     enquiryRequirements?: string;
@@ -356,7 +335,6 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
           state: values.state?.trim(),
           country: values.country?.trim() || 'India',
           pincode: values.pincode?.trim(),
-          relationshipManagerId: values.relationshipManagerId ?? null,
           status: values.clientStatus || 'Active',
         };
         const uuid = clientUuidMap[editingClient.clientId] || editingClient.clientId;
@@ -437,7 +415,6 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
           state: values.state?.trim(),
           country: values.country?.trim() || 'India',
           pincode: values.pincode?.trim(),
-          relationshipManagerId: values.relationshipManagerId || undefined,
           status: values.clientStatus || 'Active',
         });
         savePendingClient(null);
@@ -510,6 +487,16 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
         )}
       </div>
 
+      <SoftKpiCards
+        loading={clientStatsLoading}
+        items={[
+          { key: 'total', title: 'Total Clients', value: clientStats ? clientStats.total : '-', subtitle: 'All registered clients', icon: Users },
+          { key: 'active', title: 'Active', value: clientStats ? clientStats.active : '-', subtitle: 'Active accounts', icon: UserCheck },
+          { key: 'inactive', title: 'Inactive', value: clientStats ? clientStats.inactive : '-', subtitle: 'Inactive accounts', icon: UserX },
+          { key: 'newThisMonth', title: 'New This Month', value: clientStats ? clientStats.newThisMonth : '-', subtitle: 'Added this month', icon: CalendarPlus },
+        ]}
+      />
+
       <Card style={{ borderRadius: 16, border: '1px solid #E2E8F0', boxShadow: '0 8px 24px rgba(15, 23, 42, 0.06)' }}>
         <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
           <Col xs={24} sm={12} md={8}>
@@ -524,11 +511,8 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
           <Col xs={12} sm={8} md={5}>
             <Select style={{ width: '100%' }} value={statusFilter} onChange={setStatusFilter}>
               <Select.Option value="ALL">All Status</Select.Option>
-              <Select.Option value="Enquiry">Enquiry</Select.Option>
-              <Select.Option value="Converted">Converted</Select.Option>
               <Select.Option value="Active">Active</Select.Option>
               <Select.Option value="Inactive">Inactive</Select.Option>
-              <Select.Option value="On Hold">On Hold</Select.Option>
             </Select>
           </Col>
         </Row>
@@ -573,12 +557,6 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'inline-block', maxWidth: 185 }}>{v}</span>
                 </Space>
               ),
-            },
-            {
-              title: 'Relationship Manager',
-              dataIndex: 'relationshipManager',
-              key: 'relationshipManager',
-              render: (v: string) => v || '—',
             },
             {
               title: 'Projects',
@@ -639,7 +617,7 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
                         label: 'Delete',
                         danger: true,
                         onClick: () => {
-                          Modal.confirm({
+                          modal.confirm({
                             title: 'Delete this client?',
                             okText: 'Delete',
                             okButtonProps: { danger: true },
@@ -851,27 +829,7 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
                 <Input />
               </Form.Item>
             </Col>
-            <Col span={12}>
-              <Form.Item name="relationshipManagerId" label="Relationship Manager">
-                <Select
-                  allowClear
-                  showSearch
-                  optionFilterProp="label"
-                  placeholder="Select relationship manager"
-                  filterOption={(input, option) =>
-                    String(option?.label ?? '').toLowerCase().includes(input.trim().toLowerCase())
-                  }
-                  options={employees.map((e) => {
-                    const roleOrDept = e.designation || e.department;
-                    return {
-                      value: e.id,
-                      label: roleOrDept ? `${e.name} (${roleOrDept})` : e.name,
-                    };
-                  })}
-                />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
+            <Col span={24}>
               <Form.Item
                 name="clientStatus"
                 label="Client Status"
@@ -879,10 +837,7 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
               >
                 <Select
                   options={[
-                    { value: 'Enquiry', label: 'Enquiry' },
-                    { value: 'Converted', label: 'Converted' },
                     { value: 'Active', label: 'Active' },
-                    { value: 'On Hold', label: 'On Hold' },
                     { value: 'Inactive', label: 'Inactive' },
                   ]}
                 />
@@ -912,7 +867,6 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
                     <Text><strong>Email:</strong> {viewingClient.email}</Text>
                     <Text><strong>Phone:</strong> {viewingClient.mobileNumber}</Text>
                     <Text><strong>GSTIN:</strong> {viewingClient.gstNumber || '—'}</Text>
-                    <Text><strong>Relationship Manager:</strong> {viewingClient.relationshipManager || '—'}</Text>
                     <Text><strong>Address:</strong> {viewingClient.billingAddress}</Text>
                   </Space>
                 ),
@@ -1209,10 +1163,7 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
           value={leadStatusValue}
           onChange={setLeadStatusValue}
           options={[
-            { value: 'Enquiry', label: 'Enquiry' },
-            { value: 'Converted', label: 'Converted' },
             { value: 'Active', label: 'Active' },
-            { value: 'On Hold', label: 'On Hold' },
             { value: 'Inactive', label: 'Inactive' },
           ]}
         />

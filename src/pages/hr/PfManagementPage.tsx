@@ -1,8 +1,9 @@
 import React from 'react';
 import { FileText, Plus, ChevronLeft, ChevronRight, Eye, Users, Coins, Clock, CheckCircle2 } from 'lucide-react';
-import { message, Row, Col } from 'antd';
+import { App as AntdApp, Row, Col } from 'antd';
 
 export const PfManagementPage: React.FC = () => {
+  const { message } = AntdApp.useApp();
   const pfRecords = [
     { uan: '100928172610', name: 'Suresh Kumar', pfNo: 'TN/MAS/0049281/001', employeeShare: '₹1,800', employerShare: '₹1,800', status: 'Active' },
     { uan: '100928172611', name: 'Ramesh Sundaram', pfNo: 'TN/MAS/0049281/002', employeeShare: '₹1,800', employerShare: '₹1,800', status: 'Active' },
