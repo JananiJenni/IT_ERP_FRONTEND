@@ -357,7 +357,7 @@ export const EmployeeProjectsTasksPage: React.FC = () => {
             columns={[
               { title: 'Task Name', dataIndex: 'title', render: (v: string) => <Text strong>{v}</Text> },
               { title: 'Project', render: (_: unknown, r) => r.project?.name || '—' },
-              { title: 'Description', dataIndex: 'description', render: (v: string | null) => v || '—' },
+              { title: 'Description', dataIndex: 'description', render: (v: string | null) => (v && v.trim() ? v : '-') },
               {
                 title: 'Priority',
                 dataIndex: 'priority',

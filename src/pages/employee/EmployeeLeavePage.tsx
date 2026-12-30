@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
+  App as AntdApp,
   Button,
   Card,
   Col,
@@ -16,7 +17,6 @@ import {
   Upload,
   Tag,
   Typography,
-  message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs, { type Dayjs } from 'dayjs';
@@ -170,6 +170,7 @@ const calculateWorkingLeaveDays = (from: Dayjs | null, to: Dayjs | null, duratio
 };
 
 export const EmployeeLeavePage: React.FC = () => {
+  const { message, modal } = AntdApp.useApp();
   const { user } = useAuth();
   const storageKey = `emp_leave_portal_${user?.id || 'self'}_v1`;
   const [leaves, setLeaves] = useState<LeaveApplication[]>(() => safeStorage.getItem(storageKey, SEED_LEAVES));
@@ -352,7 +353,7 @@ export const EmployeeLeavePage: React.FC = () => {
   };
 
   const handleCancelLeave = (rec: LeaveApplication) => {
-    Modal.confirm({
+    modal.confirm({
       title: `Cancel leave request ${rec.id}?`,
       content: 'Your leave request will be marked Cancelled and balance will remain intact.',
       okText: 'Cancel Leave',

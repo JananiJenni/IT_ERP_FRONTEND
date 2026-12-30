@@ -31,6 +31,7 @@ export interface CalendarEvent {
   endTime: string;
   organizer: string;
   participants: string[];
+  departmentId?: string;
   department: string;
   project: string;
   client: string;

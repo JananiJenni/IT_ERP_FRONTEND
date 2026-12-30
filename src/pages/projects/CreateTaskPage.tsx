@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  App as AntdApp,
   Button,
   Card,
   Col,
@@ -15,7 +16,6 @@ import {
   Tag,
   Typography,
   Upload,
-  message,
 } from 'antd';
 import dayjs from 'dayjs';
 import { CheckCircle2, Plus, Upload as UploadIcon } from 'lucide-react';
@@ -36,6 +36,7 @@ const EMPLOYEE_DIRECTORY = [
 ];
 
 export const CreateTaskPage: React.FC = () => {
+  const { message } = AntdApp.useApp();
   const navigate = useNavigate();
   const [form] = Form.useForm();
   const [taskId, setTaskId] = useState(() => `TSK-${Math.floor(200 + Math.random() * 799)}`);

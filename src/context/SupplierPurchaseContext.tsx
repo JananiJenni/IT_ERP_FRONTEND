@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { message } from 'antd';
+import { App as AntdApp } from 'antd';
 import { safeStorage } from '../utils/safeStorage';
 
 // ============================================================================
@@ -916,6 +916,7 @@ interface SupplierPurchaseContextType {
 const SupplierPurchaseContext = createContext<SupplierPurchaseContextType | undefined>(undefined);
 
 export const SupplierPurchaseProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { message } = AntdApp.useApp();
   const [suppliers, setSuppliers] = useState<Supplier[]>(() => {
     return safeStorage.getItem('erp_suppliers', SEED_SUPPLIERS);
   });

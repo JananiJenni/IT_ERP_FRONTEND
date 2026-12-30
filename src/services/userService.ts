@@ -22,6 +22,13 @@ export interface BranchOption {
   code?: string;
 }
 
+export interface UserStats {
+  total: number;
+  active: number;
+  inactive: number;
+  admins: number;
+}
+
 export const userService = {
   list: async (): Promise<BackendUserItem[]> => {
     const res = await apiClient.get('/users');
@@ -30,6 +37,20 @@ export const userService = {
     }
     const raw = res.data?.data ?? res.data;
     return Array.isArray(raw) ? raw : [];
+  },
+
+  getStats: async (): Promise<UserStats> => {
+    const res = await apiClient.get('/users/stats');
+    if (!res || res.status === undefined) {
+      throw new Error('Unable to reach server. Please ensure the backend is running.');
+    }
+    const raw = res.data?.data ?? res.data;
+    return {
+      total: Number(raw?.total ?? 0),
+      active: Number(raw?.active ?? 0),
+      inactive: Number(raw?.inactive ?? 0),
+      admins: Number(raw?.admins ?? 0),
+    };
   },
 
   listBranches: async (): Promise<BranchOption[]> => {

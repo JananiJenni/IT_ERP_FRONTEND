@@ -28,6 +28,7 @@ import {
   clientDashboardService,
   ClientDashboardSummary,
 } from '../../services/clientDashboardService';
+import { SoftKpiCards } from '../../components/SoftKpiCards';
 
 const { Title, Text } = Typography;
 
@@ -186,77 +187,34 @@ export const ClientDashboardPage: React.FC = () => {
       </div>
 
       {/* ROW 1: 4 Soft-Tinted KPI Cards */}
-      <Row gutter={[14, 14]} style={{ marginBottom: 16 }}>
-        {[
+      <SoftKpiCards
+        items={[
           {
             title: 'Total Clients',
-            val: stats.totalClients,
-            sub: `${stats.activeClients} Active`,
-            bg: 'linear-gradient(135deg, #EEF2FF 0%, #E0E7FF 100%)',
-            iconBg: '#6366F1',
+            value: stats.totalClients,
+            subtitle: `${stats.activeClients} Active`,
             icon: Users,
           },
           {
             title: 'Active Projects',
-            val: stats.ongoingProjects,
-            sub: `${stats.completedProjects} Completed`,
-            bg: 'linear-gradient(135deg, #ECFDF5 0%, #D1FAE5 100%)',
-            iconBg: '#10B981',
+            value: stats.ongoingProjects,
+            subtitle: `${stats.completedProjects} Completed`,
             icon: Briefcase,
           },
           {
             title: 'Total Received',
-            val: `₹${stats.totalReceived.toLocaleString('en-IN')}`,
-            sub: 'Collected payments',
-            bg: 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)',
-            iconBg: '#F59E0B',
+            value: `₹${stats.totalReceived.toLocaleString('en-IN')}`,
+            subtitle: 'Collected payments',
             icon: IndianRupee,
           },
           {
             title: 'Outstanding',
-            val: `₹${stats.outstanding.toLocaleString('en-IN')}`,
-            sub: 'Pending receivables',
-            bg: 'linear-gradient(135deg, #FFF1F2 0%, #FFE4E6 100%)',
-            iconBg: '#F43F5E',
+            value: `₹${stats.outstanding.toLocaleString('en-IN')}`,
+            subtitle: 'Pending receivables',
             icon: AlertCircle,
           },
-        ].map((k) => {
-          const KIcon = k.icon;
-          return (
-            <Col xs={24} sm={12} xl={6} key={k.title}>
-              <Card
-                variant="borderless"
-                style={{ borderRadius: 14, background: k.bg, height: '100%', boxShadow: '0 4px 12px rgba(15, 23, 42, 0.04)', overflow: 'hidden' }}
-                styles={{ body: { padding: '14px 16px', background: k.bg, borderRadius: 14 } }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                  <div
-                    style={{
-                      width: 40,
-                      height: 40,
-                      borderRadius: 12,
-                      background: k.iconBg,
-                      color: '#FFFFFF',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
-                      boxShadow: '0 4px 10px rgba(15, 23, 42, 0.12)',
-                    }}
-                  >
-                    <KIcon size={18} />
-                  </div>
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontSize: 11.5, fontWeight: 600, color: '#475569', whiteSpace: 'nowrap' }}>{k.title}</div>
-                    <div style={{ fontSize: 'clamp(15px, 1.3vw, 20px)', fontWeight: 800, color: '#0F172A', lineHeight: 1.2, whiteSpace: 'nowrap' }}>{k.val}</div>
-                    <div style={{ fontSize: 10.5, fontWeight: 600, color: '#64748B', marginTop: 2 }}>{k.sub}</div>
-                  </div>
-                </div>
-              </Card>
-            </Col>
-          );
-        })}
-      </Row>
+        ]}
+      />
 
       {/* ROW 2: Client Projects (Left) + Calendar (Right, aligned straight) */}
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>

@@ -2,6 +2,7 @@ import './CalendarPage.css';
 import React, { useEffect, useMemo, useState } from 'react';
 import { eventService } from '../../services/eventService';
 import {
+  App as AntdApp,
   Avatar,
   Badge,
   Button,
@@ -240,6 +241,7 @@ function MiniEvent({ event, onClick }: { event: CalendarEvent; onClick: (event: 
 }
 
 export const CalendarPage: React.FC = () => {
+  const { modal } = AntdApp.useApp();
   const location = useLocation();
   const navigate = useNavigate();
   const notifications = useAppNotification();
@@ -255,7 +257,9 @@ export const CalendarPage: React.FC = () => {
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [detailEvent, setDetailEvent] = useState<CalendarEvent | null>(null);
+  const [departmentOptions, setDepartmentOptions] = useState<Array<{ id: string; name: string }>>([]);
   const [form] = Form.useForm<any>();
+  const watchedVisibility = Form.useWatch('visibility', form);
 
   useEffect(() => {
     setSection(routeToSection(location.pathname));
@@ -265,13 +269,16 @@ export const CalendarPage: React.FC = () => {
     let active = true;
     const timer = setTimeout(async () => {
       try {
-        const [eventsRes] = await Promise.all([
+        const [eventsRes, , formOpts] = await Promise.all([
           eventService.getAll({ search: searchText.trim() || undefined }),
           eventService.getOverviewStats(),
           eventService.getFormOptions(),
         ]);
         if (active && Array.isArray(eventsRes?.items)) {
           setEvents(eventsRes.items);
+        }
+        if (active && Array.isArray(formOpts?.departments)) {
+          setDepartmentOptions(formOpts.departments);
         }
       } catch {
         // Keep existing state if backend is unreachable
@@ -371,7 +378,8 @@ export const CalendarPage: React.FC = () => {
       endTime: values.endTime.format('HH:mm'),
       organizer: values.organizer || 'Maya Krishnan',
       participants: values.participants || [],
-      department: values.department || '',
+      departmentId: values.departmentId || undefined,
+      department: departmentOptions.find((d) => d.id === values.departmentId)?.name || '',
       project: values.project || '',
       client: values.client || '',
       location: values.location || '',
@@ -388,7 +396,8 @@ export const CalendarPage: React.FC = () => {
       if (existing) {
         await eventService.update(existing.id, nextEvent as unknown as Record<string, unknown>);
       } else {
-        await eventService.create(nextEvent as unknown as Record<string, unknown>);
+        const created = await eventService.create(nextEvent as unknown as Record<string, unknown>);
+        if (created?.id) nextEvent.id = created.id;
       }
       setEvents((current) => existing
         ? current.map((event) => event.id === existing.id ? nextEvent : event)
@@ -402,7 +411,7 @@ export const CalendarPage: React.FC = () => {
   };
 
   const deleteEvent = (event: CalendarEvent) => {
-    Modal.confirm({
+    modal.confirm({
       title: 'Delete this event?',
       content: `${event.title} will be removed from the calendar.`,
       okText: 'Delete event',
@@ -422,7 +431,7 @@ export const CalendarPage: React.FC = () => {
   };
 
   const cancelEvent = (event: CalendarEvent) => {
-    Modal.confirm({
+    modal.confirm({
       title: 'Cancel this event?',
       content: `${event.title} will remain visible as cancelled.`,
       okText: 'Cancel event',
@@ -827,7 +836,27 @@ export const CalendarPage: React.FC = () => {
 
           <div className="calendar-form-section-title">Context & reminders</div>
           <Row gutter={16}>
-            <Col xs={24} md={8}><Form.Item name="department" label="Department"><Select allowClear showSearch options={['Engineering', 'Product', 'People & Culture', 'Sales', 'Finance', 'IT Operations', 'All departments'].map((value) => ({ value, label: value }))} /></Form.Item></Col>
+            <Col xs={24} md={8}>
+              <Form.Item
+                name="departmentId"
+                label="Department"
+                dependencies={['visibility']}
+                rules={[
+                  ({ getFieldValue }) => ({
+                    required: getFieldValue('visibility') === 'Department',
+                    message: 'Department is required when visibility is Department',
+                  }),
+                ]}
+              >
+                <Select
+                  allowClear={watchedVisibility !== 'Department'}
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="Select department"
+                  options={departmentOptions.map((d) => ({ value: d.id, label: d.name }))}
+                />
+              </Form.Item>
+            </Col>
             <Col xs={24} md={8}><Form.Item name="project" label="Related project"><Select allowClear showSearch options={['Atlas Platform', 'Northstar CRM', 'Customer Portal', 'ERP Modernization'].map((value) => ({ value, label: value }))} /></Form.Item></Col>
             <Col xs={24} md={8}><Form.Item name="client" label="Related client"><Select allowClear showSearch options={['Acme Digital', 'Northstar Group', 'Meridian Health', 'Zoho Corp'].map((value) => ({ value, label: value }))} /></Form.Item></Col>
             <Col xs={24} md={12}><Form.Item name="location" label="Meeting location"><Input prefix={<MapPin size={15} />} placeholder="Room or location" /></Form.Item></Col>

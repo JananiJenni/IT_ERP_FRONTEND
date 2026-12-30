@@ -39,7 +39,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ERP_PACKAGES } from '../config/erpPackageConfig';
 import type { ErpPackageId } from '../config/erpPackageConfig';
-import { getAuthorizedSearchItems, isEmployeeLevel, type SearchableNavItem } from '../config/navigation';
+import { canAccessRoute, getAuthorizedSearchItems, isEmployeeLevel, type SearchableNavItem } from '../config/navigation';
 
 interface NavbarProps {
   collapsed: boolean;
@@ -339,7 +339,7 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
                   item.type === 'EXPENSE_CLAIM_SUBMITTED' ||
                   item.type === 'EXPENSE_CLAIM_APPROVED'
                 ) {
-                  navigate('/app/finance/expenses');
+                  navigate('/app/dashboard');
                 } else if (item.type === 'LEAVE_REQUEST') {
                   navigate('/app/hr/leaves');
                 } else if (
@@ -480,7 +480,7 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
             : '/app/profile',
         ),
     },
-    ...(!['hr', 'hr manager', 'hr_manager'].includes(String(user?.role || '').trim().toLowerCase())
+    ...(canAccessRoute('/app/settings', user?.role, allowedModules, rolePermissions)
       ? [
           {
             key: 'settings',
@@ -508,7 +508,8 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
       label: 'Sign Out',
       onClick: () => {
         logout();
-        navigate('/login');
+        window.history.replaceState(null, '', '/login');
+        navigate('/login', { replace: true });
       },
     },
   ];

@@ -24,6 +24,7 @@ export interface ReceivableItem {
   projectName: string;
   issueDate: string;
   dueDate: string;
+  nextPaymentDate?: string;
   invoiceAmount: number;
   paidAmount: number;
   receivableAmount: number;
@@ -68,6 +69,11 @@ export interface UpdateReceivablePayload {
   collectionOwner?: string;
   followUpNotes?: string;
   notes?: string;
+  paymentAmount?: number;
+  paymentMethod?: string;
+  referenceNumber?: string;
+  paymentDate?: string;
+  nextPaymentDate?: string | null;
 }
 
 export const accountsReceivableService = {
@@ -78,8 +84,11 @@ export const accountsReceivableService = {
     return res.data;
   },
 
-  update: async (id: string, payload: UpdateReceivablePayload): Promise<ReceivableItem> => {
-    const res = await apiClient.patch<ReceivableItem>(
+  update: async (
+    id: string,
+    payload: UpdateReceivablePayload,
+  ): Promise<ReceivableItem & { warning?: string }> => {
+    const res = await apiClient.patch<ReceivableItem & { warning?: string }>(
       `/accounts-receivable/${id}`,
       payload,
     );

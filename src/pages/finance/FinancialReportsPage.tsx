@@ -22,6 +22,7 @@ import {
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import '../reports/ReportsAnalyticsPage.css';
+import { SoftKpiCards } from '../../components/SoftKpiCards';
 import {
   BarChart3,
   Download,
@@ -567,43 +568,27 @@ export const FinancialReportsPage: React.FC = () => {
   const summaryCards = [
     {
       title: 'Total Revenue',
-      value: formatINR(metrics.recognizedRevenue),
-      sub: 'Invoice subtotal (excl. GST)',
-      bg: '#E5DBFF',
-      border: '#D0BFFF',
-      color: '#1E1B4B',
-      iconBg: 'rgba(255,255,255,0.75)',
-      icon: <TrendingUp size={16} color="#5B21B6" />,
+      value: loadError ? '-' : formatINR(metrics.recognizedRevenue),
+      subtitle: 'Invoice subtotal (excl. GST)',
+      icon: TrendingUp,
     },
     {
       title: 'Net Profit (excluding payroll)',
-      value: formatINR(metrics.netProfit),
-      sub: `Margin: ${metrics.profitMargin.toFixed(1)}%`,
-      bg: '#B7F0CC',
-      border: '#86EFAC',
-      color: '#064E3B',
-      iconBg: 'rgba(255,255,255,0.75)',
-      icon: <BarChart3 size={16} color="#047857" />,
+      value: loadError ? '-' : formatINR(metrics.netProfit),
+      subtitle: `Margin: ${metrics.profitMargin.toFixed(1)}%`,
+      icon: BarChart3,
     },
     {
       title: 'Accounts Receivable',
-      value: formatINR(metrics.accountsReceivable),
-      sub: 'All unpaid balances as of today',
-      bg: '#FFE4E6',
-      border: '#FECDD3',
-      color: '#4C0519',
-      iconBg: 'rgba(255,255,255,0.75)',
-      icon: <FileText size={16} color="#BE123C" />,
+      value: loadError ? '-' : formatINR(metrics.accountsReceivable),
+      subtitle: 'All unpaid balances as of today',
+      icon: FileText,
     },
     {
       title: 'Amount Collected',
-      value: formatINR(metrics.amountCollected),
-      sub: `${metrics.paymentsCount} recorded payments (incl. GST)`,
-      bg: '#C7DCFF',
-      border: '#93C5FD',
-      color: '#0F172A',
-      iconBg: 'rgba(255,255,255,0.75)',
-      icon: <Wallet size={16} color="#1D4ED8" />,
+      value: loadError ? '-' : formatINR(metrics.amountCollected),
+      subtitle: `${metrics.paymentsCount} recorded payments (incl. GST)`,
+      icon: Wallet,
     },
   ];
 
@@ -688,30 +673,7 @@ export const FinancialReportsPage: React.FC = () => {
       </div>
 
       {/* 4 Summary Cards */}
-      <Row gutter={[14, 14]}>
-        {summaryCards.map((c) => (
-          <Col xs={24} sm={12} lg={6} key={c.title}>
-            <Card variant="borderless" className="reports-kpi-card" style={{ height: '100%' }}>
-              <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
-                {c.title}
-              </Text>
-              <Title level={3} style={{ margin: '4px 0 0', color: c.color }}>
-                {c.value}
-              </Title>
-              <Text
-                type="secondary"
-                style={{
-                  fontSize: 11.5,
-                  marginTop: 4,
-                  display: 'block',
-                }}
-              >
-                {c.sub}
-              </Text>
-            </Card>
-          </Col>
-        ))}
-      </Row>
+      <SoftKpiCards loading={loading} items={summaryCards} style={{ marginBottom: 0 }} />
 
       {/* Filters */}
       <div className="reports-filter-bar">

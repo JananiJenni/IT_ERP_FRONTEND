@@ -22,7 +22,7 @@ import {
   Typography,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { Archive, Download, Edit3, Eye, FileText, Plus, Search } from 'lucide-react';
+import { AlertTriangle, Archive, Boxes, CheckCircle2, Download, Edit3, Eye, FileText, IndianRupee, Plus, Search } from 'lucide-react';
 import dayjs, { type Dayjs } from 'dayjs';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -32,6 +32,7 @@ import {
   type AssetSummary,
 } from '../../services/assetService';
 import { employeeService } from '../../services/employeeService';
+import { SoftKpiCards } from '../../components/SoftKpiCards';
 
 const { Title, Text } = Typography;
 const { RangePicker } = DatePicker;
@@ -494,32 +495,40 @@ export const AssetManagementPage: React.FC<{ section: AssetSectionKey }> = ({ se
         </Space>
       </div>
 
-      <Row gutter={[14, 14]}>
-        <Col xs={24} sm={12} lg={6}>
-          <Card variant="borderless" className="reports-kpi-card">
-            <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Total Records</Text>
-            <Title level={3} style={{ margin: '4px 0 0', color: '#0b1b3f' }}>{summary.totalRecords}</Title>
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} lg={6}>
-          <Card variant="borderless" className="reports-kpi-card">
-            <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Healthy / Active</Text>
-            <Title level={3} style={{ margin: '4px 0 0', color: '#16a34a' }}>{summary.healthyCount}</Title>
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} lg={6}>
-          <Card variant="borderless" className="reports-kpi-card">
-            <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>Attention / Renewal Due</Text>
-            <Title level={3} style={{ margin: '4px 0 0', color: '#dc2626' }}>{summary.attentionCount}</Title>
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} lg={6}>
-          <Card variant="borderless" className="reports-kpi-card">
-            <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>{cfg.amountLabel}</Text>
-            <Title level={3} style={{ margin: '4px 0 0', color: '#2f5bea' }}>{formatINR(summary.totalValue)}</Title>
-          </Card>
-        </Col>
-      </Row>
+      <SoftKpiCards
+        loading={loading}
+        style={{ marginBottom: 0 }}
+        items={[
+          {
+            key: 'totalRecords',
+            title: 'Total Records',
+            value: summary.totalRecords,
+            subtitle: 'All asset records',
+            icon: Boxes,
+          },
+          {
+            key: 'healthyCount',
+            title: 'Healthy / Active',
+            value: summary.healthyCount,
+            subtitle: 'Active & assigned',
+            icon: CheckCircle2,
+          },
+          {
+            key: 'attentionCount',
+            title: 'Attention / Renewal Due',
+            value: summary.attentionCount,
+            subtitle: 'Requires action',
+            icon: AlertTriangle,
+          },
+          {
+            key: 'totalValue',
+            title: cfg.amountLabel,
+            value: formatINR(summary.totalValue),
+            subtitle: 'Total asset value',
+            icon: IndianRupee,
+          },
+        ]}
+      />
 
       <div className="reports-filter-bar">
         <Space wrap size="middle">

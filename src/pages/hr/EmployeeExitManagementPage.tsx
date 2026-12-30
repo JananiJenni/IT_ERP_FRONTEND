@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  App as AntdApp,
   Card,
   Row,
   Col,
@@ -18,7 +19,6 @@ import {
   Steps,
   Space,
   Divider,
-  message,
 } from 'antd';
 import {
   LogOut,
@@ -147,6 +147,7 @@ const INITIAL_EXITS: ExitRecord[] = [
 ];
 
 export const EmployeeExitManagementPage: React.FC = () => {
+  const { message } = AntdApp.useApp();
   const [exits, setExits] = useState<ExitRecord[]>(INITIAL_EXITS);
   const [searchText, setSearchText] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');

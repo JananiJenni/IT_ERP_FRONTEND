@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  App as AntdApp,
   Button,
   Card,
   Col,
@@ -17,7 +18,6 @@ import {
   Table,
   Tag,
   Typography,
-  message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs, { type Dayjs } from 'dayjs';
@@ -280,6 +280,7 @@ const formatINR = (val: number) =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(val);
 
 export const ItModuleWorkspacePage: React.FC<{ moduleKey: WorkspaceModuleKey }> = ({ moduleKey }) => {
+  const { message, modal } = AntdApp.useApp();
   const cfg = MODULE_CONFIGS[moduleKey];
   const storageKey = `tech_erp_workspace_${moduleKey}_v1`;
 
@@ -366,7 +367,7 @@ export const ItModuleWorkspacePage: React.FC<{ moduleKey: WorkspaceModuleKey }> 
   };
 
   const handleDelete = (rec: WorkspaceRecord) => {
-    Modal.confirm({
+    modal.confirm({
       title: `Delete "${rec.title}"?`,
       content: 'This action cannot be undone.',
       okText: 'Delete',

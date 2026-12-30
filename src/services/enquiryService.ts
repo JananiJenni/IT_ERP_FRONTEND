@@ -29,6 +29,11 @@ export interface BackendEnquiry {
     name: string;
     status: string;
   } | null;
+  followUps?: Array<{
+    id: string;
+    followUpDate: string;
+    status: string;
+  }>;
   createdAt: string;
 }
 
@@ -62,8 +67,15 @@ export const enquiryService = {
     return res.data?.data ?? res.data;
   },
 
-  updateStatus: async (id: string, status: BackendEnquiryStatus): Promise<BackendEnquiry> => {
-    const res = await apiClient.patch(`/enquiries/${id}/status`, { status });
+  updateStatus: async (
+    id: string,
+    status: BackendEnquiryStatus,
+    projectManagerId?: string,
+  ): Promise<BackendEnquiry> => {
+    const res = await apiClient.patch(`/enquiries/${id}/status`, {
+      status,
+      ...(projectManagerId ? { projectManagerId } : {}),
+    });
     return res.data?.data ?? res.data;
   },
 
@@ -72,8 +84,27 @@ export const enquiryService = {
     return res.data?.data ?? res.data;
   },
 
-  convertToProject: async (id: string) => {
-    const res = await apiClient.post(`/enquiries/${id}/convert-to-project`);
+  convertToProject: async (id: string, projectManagerId?: string) => {
+    const res = await apiClient.post(
+      `/enquiries/${id}/convert-to-project`,
+      projectManagerId ? { projectManagerId } : {},
+    );
     return res.data?.data ?? res.data;
+  },
+
+  getStats: async (): Promise<{
+    total: number;
+    newCount: number;
+    inProgress: number;
+    converted: number;
+  }> => {
+    const res = await apiClient.get('/enquiries/stats');
+    const raw = res.data?.data ?? res.data;
+    return {
+      total: Number(raw?.total ?? 0),
+      newCount: Number(raw?.newCount ?? 0),
+      inProgress: Number(raw?.inProgress ?? 0),
+      converted: Number(raw?.converted ?? 0),
+    };
   },
 };

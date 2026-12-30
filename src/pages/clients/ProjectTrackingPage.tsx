@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { App, AutoComplete, Card, Table, Tag, Typography, Progress, Row, Col, Tabs, Button, Modal, Form, Input, DatePicker, Select, Popconfirm, Space } from 'antd';
-import { Plus } from 'lucide-react';
+import { Plus, ListChecks, Clock, Activity, CheckCircle2, FolderKanban, CalendarCheck2, AlertTriangle, Trophy } from 'lucide-react';
 import dayjs from 'dayjs';
 import { THEME } from './clientStore';
 import { projectService, type BackendProject } from '../../services/projectService';
 import { milestoneService, type BackendMilestone } from '../../services/milestoneService';
 import { taskService, type BackendTask } from '../../services/taskService';
 import { employeeService } from '../../services/employeeService';
+import { SoftKpiCards } from '../../components/SoftKpiCards';
 
 const { Title, Text } = Typography;
 
@@ -17,6 +18,8 @@ export const ProjectTrackingPage: React.FC = () => {
   const [tasks, setTasks] = useState<BackendTask[]>([]);
   const [employees, setEmployees] = useState<Array<{ id: string; name: string }>>([]);
   const [loading, setLoading] = useState(true);
+  const [milestoneStats, setMilestoneStats] = useState<{ total: number; notStarted: number; inProgress: number; completed: number } | null>(null);
+  const [milestoneStatsLoading, setMilestoneStatsLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [msModal, setMsModal] = useState(false);
   const [taskModal, setTaskModal] = useState(false);
@@ -26,14 +29,18 @@ export const ProjectTrackingPage: React.FC = () => {
 
   const loadData = async () => {
     setLoading(true);
+    setMilestoneStatsLoading(true);
     try {
-      const [projRes, msRes, taskRes] = await Promise.allSettled([
+      const [projRes, msRes, taskRes, msStatsRes] = await Promise.allSettled([
         projectService.getAll({ limit: 100 }),
         milestoneService.getAll(),
         taskService.getAll(),
+        milestoneService.getStats(),
       ]);
       if (projRes.status === 'fulfilled') setProjects(projRes.value.items || []);
       if (msRes.status === 'fulfilled') setMilestones(msRes.value);
+      if (msStatsRes.status === 'fulfilled') setMilestoneStats(msStatsRes.value);
+      else setMilestoneStats(null);
       if (taskRes.status === 'fulfilled') {
         setTasks(taskRes.value);
       } else {
@@ -49,6 +56,7 @@ export const ProjectTrackingPage: React.FC = () => {
       }
     } finally {
       setLoading(false);
+      setMilestoneStatsLoading(false);
     }
   };
 
@@ -167,12 +175,25 @@ export const ProjectTrackingPage: React.FC = () => {
         </div>
       </div>
 
-      <Row gutter={[16, 16]} style={{ marginBottom: 20 }}>
-        <Col xs={12} md={6}><Card style={{ borderRadius: 12 }}><Text type="secondary">Ongoing Projects</Text><Title level={3} style={{ margin: 0, color: THEME.blue }}>{ongoing}</Title></Card></Col>
-        <Col xs={12} md={6}><Card style={{ borderRadius: 12 }}><Text type="secondary">On Schedule</Text><Title level={3} style={{ margin: 0, color: '#16A34A' }}>{onSchedule}</Title></Card></Col>
-        <Col xs={12} md={6}><Card style={{ borderRadius: 12 }}><Text type="secondary">Delayed Projects</Text><Title level={3} style={{ margin: 0, color: '#DC2626' }}>{delayed}</Title></Card></Col>
-        <Col xs={12} md={6}><Card style={{ borderRadius: 12 }}><Text type="secondary">Completed Projects</Text><Title level={3} style={{ margin: 0, color: THEME.navy }}>{completed}</Title></Card></Col>
-      </Row>
+      <SoftKpiCards
+        loading={loading}
+        items={[
+          { key: 'ongoing', title: 'Ongoing Projects', value: ongoing, subtitle: 'Currently active', icon: FolderKanban, colorIndex: 0 },
+          { key: 'onSchedule', title: 'On Schedule', value: onSchedule, subtitle: 'Within deadline', icon: CalendarCheck2, colorIndex: 1 },
+          { key: 'delayed', title: 'Delayed Projects', value: delayed, subtitle: 'Past target deadline', icon: AlertTriangle, colorIndex: 3 },
+          { key: 'completedProjects', title: 'Completed Projects', value: completed, subtitle: 'Delivered projects', icon: Trophy, colorIndex: 2 },
+        ]}
+      />
+
+      <SoftKpiCards
+        loading={milestoneStatsLoading}
+        items={[
+          { key: 'total', title: 'Total Milestones', value: milestoneStats ? milestoneStats.total : '-', subtitle: 'All project milestones', icon: ListChecks },
+          { key: 'notStarted', title: 'Not Started', value: milestoneStats ? milestoneStats.notStarted : '-', subtitle: 'Awaiting kickoff', icon: Clock },
+          { key: 'inProgress', title: 'In Progress', value: milestoneStats ? milestoneStats.inProgress : '-', subtitle: 'Active milestones', icon: Activity },
+          { key: 'completed', title: 'Completed', value: milestoneStats ? milestoneStats.completed : '-', subtitle: 'Finished milestones', icon: CheckCircle2 },
+        ]}
+      />
 
       <Card style={{ borderRadius: 14, border: `1px solid ${THEME.border}` }}>
         <Tabs

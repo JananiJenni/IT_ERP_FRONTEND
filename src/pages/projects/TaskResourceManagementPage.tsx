@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Alert,
+  App as AntdApp,
   Button,
   Card,
   Col,
@@ -22,7 +23,6 @@ import {
   Tag,
   Typography,
   Upload,
-  message,
 } from 'antd';
 import dayjs from 'dayjs';
 import {
@@ -106,6 +106,7 @@ const ItTaskManagementSection: React.FC<{
   dbEmployees = [],
   onReload,
 }) => {
+  const { message, modal } = AntdApp.useApp();
   const { user } = useAuth();
   const isEmployee = String(user?.role || '').toUpperCase() === 'EMPLOYEE';
   const currentUserEmail = (user?.email || '').trim().toLowerCase();
@@ -568,7 +569,7 @@ const ItTaskManagementSection: React.FC<{
                                         icon: <Trash2 size={14} />,
                                         label: <span style={{ fontWeight: 600 }}>Delete Task</span>,
                                         onClick: () => {
-                                          Modal.confirm({
+                                          modal.confirm({
                                             title: `Delete ${t.id}?`,
                                             content: `Are you sure you want to delete "${t.title}"?`,
                                             okText: 'Confirm Delete',
@@ -946,6 +947,7 @@ const ItTaskManagementSection: React.FC<{
 };
 
 export const TaskResourceManagementPage: React.FC = () => {
+  const { message } = AntdApp.useApp();
   const [searchParams] = useSearchParams();
   const highlightProjectId = searchParams.get('projectId') || '';
   const { user } = useAuth();

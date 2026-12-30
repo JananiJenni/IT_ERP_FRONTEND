@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  App as AntdApp,
   Table,
   Button,
   Modal,
@@ -7,7 +8,6 @@ import {
   Input,
   Select,
   Tag,
-  message,
   Tabs,
   Space,
   Row,
@@ -228,6 +228,7 @@ export const SalesModuleHeader: React.FC<SalesModuleHeaderProps> = ({
 // 1. QUOTATIONS & PROPOSALS
 // ============================================================================
 export const SalesQuotationsPage: React.FC = () => {
+  const { message } = AntdApp.useApp();
   const [data, setData] = useState<DetailedQuotation[]>(INITIAL_QUOTATIONS);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -696,6 +697,7 @@ export const SalesQuotationsPage: React.FC = () => {
 // 2. QUOTATION TEMPLATES
 // ============================================================================
 export const SalesQuotationTemplatesPage: React.FC = () => {
+  const { message } = AntdApp.useApp();
   const [data, setData] = useState<QuotationTemplate[]>(INITIAL_QUOTATION_TEMPLATES);
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -870,6 +872,7 @@ export const SalesQuotationTemplatesPage: React.FC = () => {
 // 3. SALES ORDERS
 // ============================================================================
 export const SalesOrdersPage: React.FC = () => {
+  const { message } = AntdApp.useApp();
   const [data, setData] = useState<DetailedSalesOrder[]>(INITIAL_DETAILED_ORDERS);
   const [search, setSearch] = useState('');
   const [paymentFilter, setPaymentFilter] = useState('ALL');
@@ -1214,6 +1217,7 @@ export const SalesOrderTrackingPage: React.FC = () => {
 // 5. PROFORMA INVOICES
 // ============================================================================
 export const SalesProformaInvoicesPage: React.FC = () => {
+  const { message } = AntdApp.useApp();
   const [data, setData] = useState<ProformaInvoice[]>(INITIAL_PROFORMA_INVOICES);
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -1542,6 +1546,7 @@ export const SalesTargetsPage: React.FC = () => {
 };
 
 export const SalesCommissionsPage: React.FC = () => {
+  const { message } = AntdApp.useApp();
   const [rules, setRules] = useState<SalesCommissionRule[]>(INITIAL_COMMISSION_RULES);
   const [modalOpen, setModalOpen] = useState(false);
   const [form] = Form.useForm();
@@ -1809,6 +1814,7 @@ export const SalesTeamPage: React.FC = () => {
 // 8. SALES RETURNS & RMA
 // ============================================================================
 export const SalesReturnsPage: React.FC = () => {
+  const { message } = AntdApp.useApp();
   const [data, setData] = useState<DetailedSalesReturn[]>(INITIAL_DETAILED_RETURNS);
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);

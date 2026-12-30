@@ -1,8 +1,9 @@
 import React from 'react';
 import { Building2, Plus, Users, ChevronLeft, ChevronRight, Eye } from 'lucide-react';
-import { message } from 'antd';
+import { App as AntdApp } from 'antd';
 
 export const DepartmentsPage: React.FC = () => {
+  const { message } = AntdApp.useApp();
   const departments = [
     { code: 'DEP-01', name: 'Service Operations', head: 'Rajesh V', staffCount: 14, budget: '₹12,50,000' },
     { code: 'DEP-02', name: 'Field Engineering', head: 'Karthik S', staffCount: 22, budget: '₹18,00,000' },

@@ -60,4 +60,20 @@ export const milestoneService = {
   async remove(id: string): Promise<void> {
     await apiClient.delete(`/milestones/${id}`);
   },
+
+  async getStats(): Promise<{
+    total: number;
+    notStarted: number;
+    inProgress: number;
+    completed: number;
+  }> {
+    const res = await apiClient.get('/milestones/stats');
+    const raw = (res.data as any)?.data ?? res.data;
+    return {
+      total: Number(raw?.total ?? 0),
+      notStarted: Number(raw?.notStarted ?? 0),
+      inProgress: Number(raw?.inProgress ?? 0),
+      completed: Number(raw?.completed ?? 0),
+    };
+  },
 };
