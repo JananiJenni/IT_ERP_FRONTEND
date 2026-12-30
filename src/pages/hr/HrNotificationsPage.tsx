@@ -184,9 +184,17 @@ export const HrNotificationsPage: React.FC = () => {
         className="reports-panel-card"
         title="Notifications"
         extra={
-          <Button size="small" onClick={handleMarkAllRead}>
-            Mark all read
-          </Button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <Button size="small" onClick={handleMarkAllRead}>
+              Mark all read
+            </Button>
+            <Button
+              size="small"
+              onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/app/dashboard'))}
+            >
+              Close
+            </Button>
+          </div>
         }
       >
         <List

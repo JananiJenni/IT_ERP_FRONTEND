@@ -480,7 +480,7 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
             : '/app/profile',
         ),
     },
-    ...(canAccessRoute('/app/settings', user?.role, allowedModules, rolePermissions)
+    ...(!['hr', 'hr manager', 'hr_manager', 'employee'].includes(String(user?.role || '').trim().toLowerCase())
       ? [
           {
             key: 'settings',

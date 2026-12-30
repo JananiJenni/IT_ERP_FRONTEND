@@ -1,3 +1,4 @@
+import * as XLSX from 'xlsx';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { attendanceService } from '../../services/attendanceService';
 import { apiClient } from '../../services/apiClient';
@@ -662,11 +663,14 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
 
       const dbRecords: AttendanceRecord[] = res.items.map((r: any) => {
         const name = `${r.employee?.firstName ?? ''} ${r.employee?.lastName ?? ''}`.trim();
-        const grossNum = r.checkOut && r.workHours ? Number(r.workHours) : 0;
+        const fmtMins = (m: number) => `${Math.floor(m / 60)}h ${m % 60}m`;
+        const grossMins = r.checkIn && r.checkOut
+          ? Math.max(0, Math.floor((new Date(r.checkOut).getTime() - new Date(r.checkIn).getTime()) / 60000))
+          : (r.checkOut && r.workHours != null ? Math.round(Number(r.workHours) * 60) : null);
         const breakMins = r.breakDuration ?? 0;
-        const netNum = r.checkOut && r.workHours ? Math.max(0, grossNum - breakMins / 60) : 0;
-        const grossHrs = r.checkOut && r.workHours ? `${grossNum.toFixed(2)} hrs` : '--';
-        const netHrs = r.checkOut && r.workHours ? `${netNum.toFixed(2)} hrs` : '--';
+        const netMins = grossMins !== null ? Math.max(0, grossMins - breakMins) : null;
+        const grossHrs = grossMins !== null ? fmtMins(grossMins) : '--';
+        const netHrs = netMins !== null ? fmtMins(netMins) : '--';
         return {
           key: r.id,
           employeeId: r.employeeId,
@@ -848,6 +852,60 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
 
   // Tab state in HR view
   const [activeTab, setActiveTab] = useState('daily');
+  const [hrRegisterDate, setHrRegisterDate] = useState<string>(dayjs().format('YYYY-MM-DD'));
+  const [hrRegisterSearch, setHrRegisterSearch] = useState<string>('');
+  const [hrRegisterDept, setHrRegisterDept] = useState<string | undefined>(undefined);
+  const [hrDepartments, setHrDepartments] = useState<Array<{ id: string; name: string }>>([]);
+  const [hrRegisterLoading, setHrRegisterLoading] = useState<boolean>(false);
+  const [exportingExcel, setExportingExcel] = useState<boolean>(false);
+  const [exportPreviewOpen, setExportPreviewOpen] = useState<boolean>(false);
+  const [exportPreviewRows, setExportPreviewRows] = useState<any[]>([]);
+  const [dailySubTab, setDailySubTab] = useState<'all' | 'punched_in' | 'not_punched_in'>('all');
+  const [hrTablePage, setHrTablePage] = useState<number>(1);
+  const [hrRegisterData, setHrRegisterData] = useState<{ daily: any[]; lateArrivals: any[]; absentees: any[] }>({
+    daily: [],
+    lateArrivals: [],
+    absentees: [],
+  });
+
+  useEffect(() => {
+    apiClient
+      .get('/employees/departments')
+      .then((res: any) => {
+        const list = Array.isArray(res?.data) ? res.data : res?.data?.data || [];
+        setHrDepartments(list);
+      })
+      .catch(() => { });
+  }, []);
+
+  useEffect(() => {
+    if (!['daily', 'late', 'absent'].includes(activeTab)) return;
+    let active = true;
+    setHrRegisterLoading(true);
+    apiClient
+      .get('/attendance/hr-register', {
+        params: {
+          date: hrRegisterDate || undefined,
+          search: hrRegisterSearch || undefined,
+          departmentId: hrRegisterDept || undefined,
+        },
+      })
+      .then((res: any) => {
+        if (!active) return;
+        setHrRegisterData({
+          daily: res?.data?.daily || [],
+          lateArrivals: res?.data?.lateArrivals || [],
+          absentees: res?.data?.absentees || [],
+        });
+      })
+      .catch(() => { })
+      .finally(() => {
+        if (active) setHrRegisterLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeTab, hrRegisterDate, hrRegisterSearch, hrRegisterDept]);
   const [hrMainTab, setHrMainTab] = useState<'my-attendance' | 'employee-attendance'>('employee-attendance');
 
   // Dedicated Punch Screen Modal State
@@ -908,7 +966,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
           setPublishedHolidays(raw.filter((h: any) => h.status === 'PUBLISHED'));
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   const getHolidayForDate = (dateStr?: string) => {
@@ -1190,8 +1248,8 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
           punchOutTimestamp: undefined,
           status: 'Present',
           isPunchedIn: true,
-          grossHours: '0.1 hrs',
-          netHours: '0.1 hrs',
+          grossHours: '--',
+          netHours: '--',
           source: 'Web Portal',
           shiftStartTime: '09:00 AM',
           shiftEndTime: '06:30 PM',
@@ -1211,10 +1269,10 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
           lunchBreakMins: 0,
           teaBreakMins: 0,
           totalBreakMins: 0,
-          grossHours: '0.1 hrs',
-          netHours: '0.1 hrs',
+          grossHours: '--',
+          netHours: '--',
           status: 'Present',
-          overtime: '0.0 hrs',
+          overtime: '0h 0m',
           source: 'Web Portal',
           isPunchedIn: true,
           isOnLunch: false,
@@ -1247,14 +1305,14 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
         if (r.empId !== currentEmpId || r.date !== todayDateStr) return r;
 
         // Calculate gross elapsed hours from checkIn if available
-        let grossHoursNum = parseFloat(r.grossHours) || 8.5;
+        let grossHoursNum = Number.isFinite(parseFloat(r.grossHours)) ? parseFloat(r.grossHours) : 0;
         if (r.checkIn && r.checkIn !== '--:--') {
           try {
             const inTime = dayjs(`${r.date} ${r.checkIn}`, 'YYYY-MM-DD hh:mm A');
             const outTime = dayjs();
             const diffHours = outTime.diff(inTime, 'minute') / 60;
-            if (diffHours > 0) {
-              grossHoursNum = Math.max(0.5, Math.round(diffHours * 10) / 10);
+            if (diffHours >= 0) {
+              grossHoursNum = Math.round(diffHours * 10) / 10;
             }
           } catch {
             // fallback
@@ -1384,14 +1442,14 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
       prev.map((r) => {
         if (r.empId !== req.empId || r.date !== req.attendanceDate) return r;
 
-        let grossHoursNum = 9.5;
+        let grossHoursNum = 0;
         try {
           const inTime = dayjs(`${r.date} ${r.checkIn}`, 'YYYY-MM-DD hh:mm A');
           const outTime = dayjs(`${r.date} ${confirmedPunchOut}`, 'YYYY-MM-DD hh:mm A');
           const diffHours = outTime.diff(inTime, 'minute') / 60;
-          if (diffHours > 0) grossHoursNum = Math.round(diffHours * 10) / 10;
+          if (diffHours >= 0) grossHoursNum = Math.round(diffHours * 10) / 10;
         } catch {
-          grossHoursNum = 9.5;
+          grossHoursNum = 0;
         }
 
         const totalBreakHours = (r.totalBreakMins || 0) / 60;
@@ -1520,7 +1578,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
           const newLunch = (r.lunchBreakMins || 0) + elapsedMins;
           const newTotalBreak = newLunch + (r.teaBreakMins || 0);
 
-          const grossNum = parseFloat(r.grossHours) || 8.0;
+          const grossNum = Number.isFinite(parseFloat(r.grossHours)) ? parseFloat(r.grossHours) : 0;
           const breakHours = newTotalBreak / 60;
           const netNum = Math.max(0, grossNum - breakHours).toFixed(1);
 
@@ -1576,7 +1634,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
           const newTea = (r.teaBreakMins || 0) + elapsedMins;
           const newTotalBreak = (r.lunchBreakMins || 0) + newTea;
 
-          const grossNum = parseFloat(r.grossHours) || 8.0;
+          const grossNum = Number.isFinite(parseFloat(r.grossHours)) ? parseFloat(r.grossHours) : 0;
           const breakHours = newTotalBreak / 60;
           const netNum = Math.max(0, grossNum - breakHours).toFixed(1);
 
@@ -1627,7 +1685,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
   // (Changes instantly sync to Employee View and HR Table)
   // --------------------------------------------------------------------------
   const handleHrManualSubmit = (values: any) => {
-    const grossNum = Number(values.grossHours) || 8.0;
+    const grossNum = values.grossHours != null && values.grossHours !== '' ? Number(values.grossHours) : 0;
     const lunchMins = Number(values.lunchBreakMins) || 45;
     const teaMins = Number(values.teaBreakMins) || 15;
     const totalBreakMins = lunchMins + teaMins;
@@ -1868,7 +1926,77 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
   // --------------------------------------------------------------------------
   // FILTERED ATTENDANCE TABLE (HR VIEW)
   // --------------------------------------------------------------------------
-  const filtered = records.filter((r) => {
+  const baseRecords =
+    activeTab === 'daily' && hrRegisterData.daily.length > 0
+      ? hrRegisterData.daily.map((d: any) => {
+        const fmtTime = (v?: string | null) => (v ? dayjs(v).format('hh:mm A') : '-');
+        const fmtMins = (m: number) => `${Math.floor(m / 60)}h ${m % 60}m`;
+        const lunchBreakMins = Number(d.lunchBreakMins ?? 0);
+        const teaBreakMins = Number(d.teaBreakMins ?? 0);
+        const breakMins = Number(d.totalBreakMins ?? (lunchBreakMins + teaBreakMins));
+        const grossMins =
+          d.checkIn && d.checkOut
+            ? Math.max(0, Math.round((new Date(d.checkOut).getTime() - new Date(d.checkIn).getTime()) / 60000))
+            : null;
+        const netMins = grossMins !== null ? Math.max(0, grossMins - breakMins) : null;
+        const otMins =
+          d.otIn && d.otOut
+            ? Math.max(0, Math.round((new Date(d.otOut).getTime() - new Date(d.otIn).getTime()) / 60000))
+            : 0;
+        const checkInFormatted = fmtTime(d.checkIn);
+        const checkOutFormatted = fmtTime(d.checkOut);
+        return {
+          ...d,
+          id: d.employeeId,
+          key: d.key,
+          empId: d.employeeCode,
+          name: d.name,
+          department: d.department,
+          departmentId: d.departmentId,
+          date: d.date || hrRegisterDate || '',
+          rawCheckIn: d.checkIn,
+          checkIn: checkInFormatted,
+          checkOut: checkOutFormatted,
+          punchIn: checkInFormatted,
+          punchOut: checkOutFormatted,
+          otIn: d.otIn ? dayjs(d.otIn).format('hh:mm A') : '—',
+          otOut: d.otOut ? dayjs(d.otOut).format('hh:mm A') : '—',
+          otCheckIn: d.otIn ? dayjs(d.otIn).format('hh:mm A') : '—',
+          otCheckOut: d.otOut ? dayjs(d.otOut).format('hh:mm A') : '—',
+          otStatus: d.otStatus || null,
+          breakMins,
+          lunchBreakMins,
+          teaBreakMins,
+          totalBreakMins: breakMins,
+          grossHours: d.grossHours ?? (grossMins !== null ? fmtMins(grossMins) : '--'),
+          netHours: d.netHours ?? (netMins !== null ? fmtMins(netMins) : '--'),
+          overallHours: d.overallHours ?? ((netMins !== null || otMins > 0) ? fmtMins((netMins ?? 0) + otMins) : '--'),
+          workingHours: d.overallHours ?? d.workingHours ?? ((netMins !== null || otMins > 0) ? fmtMins((netMins ?? 0) + otMins) : '--'),
+          overtime: d.otHours ?? (otMins > 0 ? fmtMins(otMins) : '0h 0m'),
+          source: d.source || '—',
+          isLate: Boolean(d.isLate),
+          status: d.status === 'Not Checked In' ? 'Not Marked' : d.status,
+        };
+      })
+      : records;
+
+  const filteredByControls = baseRecords.filter((r) => {
+    if (hrRegisterDate && (r as any).date && String((r as any).date).slice(0, 10) !== hrRegisterDate) {
+      return false;
+    }
+    if (hrRegisterSearch.trim()) {
+      const q = hrRegisterSearch.trim().toLowerCase();
+      const matchName = String((r as any).name || (r as any).empName || (r as any).employeeName || '').toLowerCase().includes(q);
+      const matchId = String((r as any).empId || '').toLowerCase().includes(q);
+      const matchDept = String((r as any).department || '').toLowerCase().includes(q);
+      if (!matchName && !matchId && !matchDept) return false;
+    }
+    if (hrRegisterDept) {
+      const deptName = hrDepartments.find((d) => d.id === hrRegisterDept)?.name;
+      const rDeptId = (r as any).departmentId;
+      const rDeptName = (r as any).department;
+      if (rDeptId !== hrRegisterDept && (!deptName || rDeptName !== deptName)) return false;
+    }
     if (activeTab === 'daily') return true;
     if (activeTab === 'late') {
       const dt = r.punchInTimestamp ? new Date(r.punchInTimestamp) : null;
@@ -1880,6 +2008,23 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
     if (activeTab === 'requests') return r.status === 'On Leave' || (r as any).permissionStatus === 'Pending';
     return true;
   });
+
+  const isPunchedInRow = (r: any) =>
+    Boolean(r.rawCheckIn) || (Boolean(r.punchIn) && r.punchIn !== '-' && r.punchIn !== '--:--');
+  const punchedInRows = filteredByControls.filter(isPunchedInRow);
+  const notPunchedInRows = filteredByControls.filter((r) => !isPunchedInRow(r));
+  const allRows = filteredByControls;
+
+  const filtered =
+    activeTab === 'daily'
+      ? hrRegisterDate
+        ? dailySubTab === 'punched_in'
+          ? punchedInRows
+          : dailySubTab === 'not_punched_in'
+            ? notPunchedInRows
+            : allRows
+        : punchedInRows
+      : filteredByControls;
 
   const columns: ColumnsType<AttendanceRecord> = [
     {
@@ -2066,11 +2211,6 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
             >
               {hasOt ? `+${ot}` : '0.0 hrs'}
             </Tag>
-            {hasOt && (
-              <div style={{ fontSize: 10.5, color: '#7C3AED', fontWeight: 600, marginTop: 2 }}>
-                Overtime Verified
-              </div>
-            )}
           </div>
         );
       },
@@ -2132,12 +2272,16 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
       title: 'Date',
       dataIndex: 'date',
       key: 'date',
-      width: 120,
-      render: (d: string) => (
-        <span style={{ fontWeight: 700, color: '#0F172A' }}>
-          {d} {d === todayDateStr && <Tag color="blue" style={{ marginLeft: 4, fontSize: 10 }}>Today</Tag>}
-        </span>
-      ),
+      width: 130,
+      render: (d: string) => {
+        const m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+        const formatted = m ? `${m[3]}-${m[2]}-${m[1]}` : (d || '-');
+        return (
+          <span style={{ fontWeight: 700, color: '#0F172A', whiteSpace: 'nowrap' }}>
+            {formatted} {d === todayDateStr && <Tag color="blue" style={{ marginLeft: 4, fontSize: 10 }}>Today</Tag>}
+          </span>
+        );
+      },
     },
     {
       title: 'Punch In',
@@ -2395,70 +2539,6 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
         );
       },
     },
-    {
-      title: 'Actions',
-      key: 'requestActions',
-      render: (_: any, r: AttendanceRecord) =>
-        r.status === 'On Leave' || (r as any).permissionStatus === 'Pending' || (r as any).permissionStatus === 'Approved' || (r as any).permissionStatus === 'Rejected' ? (
-          <Space size={6}>
-                <Button
-                  size="small"
-                  type="primary"
-                  onClick={() => {
-                    setRecords((prev) =>
-                      prev.map((item) =>
-                        item.key === r.key
-                          ? { ...item, permissionStatus: 'Approved', status: item.status === 'On Leave' ? 'On Leave' : 'Present' }
-                          : item,
-                      ),
-                    );
-                    message.success(`Approved request for ${(r as any).name || r.empId}`);
-                  }}
-                >
-                  Approve
-                </Button>
-                <Button
-                  size="small"
-                  danger
-                  onClick={() => {
-                    setRecords((prev) =>
-                      prev.map((item) =>
-                        item.key === r.key
-                          ? { ...item, permissionStatus: 'Rejected', status: 'Absent' }
-                          : item,
-                      ),
-                    );
-                    message.warning(`Rejected request for ${(r as any).name || r.empId}`);
-                  }}
-                >
-                  Reject
-                </Button>
-                <Button
-                  size="small"
-                  style={{
-                    background: '#6E56CF',
-                    borderColor: '#6E56CF',
-                    color: '#FFFFFF',
-                    fontWeight: 600,
-                  }}
-                  onClick={() => {
-                    setRecords((prev) =>
-                      prev.map((item) =>
-                        item.key === r.key
-                          ? { ...item, permissionStatus: 'Approved', status: item.status === 'On Leave' ? 'On Leave' : 'Present' }
-                          : item,
-                      ),
-                    );
-                    message.success(`Reviewed & approved request for ${(r as any).name || r.empId}`);
-                  }}
-                >
-                  {(r as any).permissionStatus === 'Approved' || (r as any).permissionStatus === 'Rejected' ? 'View Audit' : 'Review & Approve'}
-                </Button>
-              </Space>
-        ) : (
-          <Text type="secondary">—</Text>
-        ),
-    },
   ];
 
   return (
@@ -2587,21 +2667,42 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
           )}
 
           {viewRole === 'hr' ? (
-            <Space>
+            <Space wrap size={[8, 8]}>
               <AttendanceAlertsBell />
               <Button
-                type="primary"
-                icon={<Plus size={15} />}
-                onClick={() => setIsHrManualModal(true)}
-                style={{
-                  backgroundColor: '#6E56CF',
-                  borderColor: '#6E56CF',
-                  fontWeight: 700,
-                  fontSize: 12.5,
-                  borderRadius: 8,
+                icon={<Download size={15} />}
+                loading={exportingExcel}
+                onClick={() => {
+                  const safeCell = (v: any) => {
+                    const s = String(v ?? '');
+                    return /^[=+\-@]/.test(s) ? `'${s}` : s;
+                  };
+                  const rows = filtered.map((r: any, idx: number) => ({
+                    key: r.key || r.id || idx,
+                    'EMP ID': safeCell(r.empId || r.employeeCode || ''),
+                    Name: safeCell(r.name || ''),
+                    Email: safeCell(r.email || ''),
+                    Department: safeCell(r.department || '--'),
+                    Date: safeCell((() => {
+                      const m = String(r.date || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+                      return m ? `${m[3]}-${m[2]}-${m[1]}` : (r.date || '-');
+                    })()),
+                    'Punch In': safeCell(r.punchIn || '-'),
+                    'Punch Out': safeCell(r.punchOut || '-'),
+                    'Working Hours': safeCell(r.workingHours || '-'),
+                    'OT Punch In': safeCell(r.otCheckIn || r.otIn || '—'),
+                    'OT Punch Out': safeCell(r.otCheckOut || r.otOut || '—'),
+                    Overtime: safeCell(r.overtime || '0 hrs'),
+                    'OT Status': safeCell(r.otStatus || '—'),
+                    'Capture Mode': safeCell(r.source || '—'),
+                    Status: safeCell(r.status || 'Not Marked'),
+                  }));
+                  setExportPreviewRows(rows);
+                  setExportPreviewOpen(true);
                 }}
+                style={{ borderRadius: 8 }}
               >
-                HR Manual Attendance
+                Export
               </Button>
             </Space>
           ) : (
@@ -2828,6 +2929,132 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                 />
               </div>
             </div>
+
+            {['daily', 'late', 'absent'].includes(activeTab) && (
+              <div style={{ marginBottom: 16 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, padding: '10px 12px', background: '#F8FAFC', borderRadius: 10, border: '1px solid #E2E8F0' }}>
+                  <Space wrap size={10}>
+                    <Input
+                      type="date"
+                      value={hrRegisterDate}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setHrRegisterDate(val || (hrRegisterSearch.trim() ? '' : dayjs().format('YYYY-MM-DD')));
+                      }}
+                      style={{ width: 155, borderRadius: 8 }}
+                    />
+                    {!hrRegisterDate && (
+                      <Tag color="blue" style={{ margin: 0, borderRadius: 999 }}>Showing all dates</Tag>
+                    )}
+                    <Input
+                      placeholder="Search name or EMP ID..."
+                      value={hrRegisterSearch}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        const hadSearch = Boolean(hrRegisterSearch.trim());
+                        const hasSearch = Boolean(val.trim());
+                        setHrRegisterSearch(val);
+                        if (!hadSearch && hasSearch) {
+                          setHrRegisterDate('');
+                        } else if (hadSearch && !hasSearch) {
+                          setHrRegisterDate((prev) => prev || dayjs().format('YYYY-MM-DD'));
+                        }
+                      }}
+                      allowClear
+                      style={{ width: 220, borderRadius: 8 }}
+                    />
+                    <Select
+                      showSearch
+                      optionFilterProp="label"
+                      allowClear
+                      placeholder="All Departments"
+                      value={hrRegisterDept ?? ''}
+                      onChange={(v) => setHrRegisterDept(v || undefined)}
+                      popupMatchSelectWidth={false}
+                      style={{ width: 220 }}
+                      options={[
+                        { value: '', label: 'All Departments' },
+                        ...hrDepartments.map((d) => ({ value: d.id, label: d.name })),
+                      ]}
+                    />
+                  </Space>
+                  <Space size={10}>
+                    <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
+                      {activeTab === 'daily'
+                        ? `${hrRegisterData.daily.length} records`
+                        : activeTab === 'late'
+                          ? `${hrRegisterData.lateArrivals.length} late arrivals`
+                          : `${hrRegisterData.absentees.length} absentees`}
+                    </Text>
+                    <Modal
+                      title="Export Attendance Preview"
+                      open={exportPreviewOpen}
+                      onCancel={() => setExportPreviewOpen(false)}
+                      width={920}
+                      footer={[
+                        <Button key="cancel" onClick={() => setExportPreviewOpen(false)}>
+                          Cancel
+                        </Button>,
+                        <Button
+                          key="download"
+                          type="primary"
+                          disabled={exportPreviewRows.length === 0}
+                          loading={exportingExcel}
+                          onClick={() => {
+                            setExportingExcel(true);
+                            try {
+                              const exportData = exportPreviewRows.map(({ key, ...rest }) => rest);
+                              const ws = XLSX.utils.json_to_sheet(exportData);
+                              const wb = XLSX.utils.book_new();
+                              XLSX.utils.book_append_sheet(wb, ws, 'Attendance');
+                              const fileName = hrRegisterDate
+                                ? `attendance_${dailySubTab}_${hrRegisterDate}.xlsx`
+                                : 'attendance_all-dates.xlsx';
+                              XLSX.writeFile(wb, fileName);
+                              message.success(`Exported ${exportData.length} record(s)`);
+                              setExportPreviewOpen(false);
+                            } finally {
+                              setExportingExcel(false);
+                            }
+                          }}
+                        >
+                          Download Excel
+                        </Button>,
+                      ]}
+                    >
+                      <div style={{ marginBottom: 12, fontSize: 12.5, color: '#475569', display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+                        <span><strong>Date:</strong> {hrRegisterDate || 'All dates'}</span>
+                        <span><strong>Search:</strong> {hrRegisterSearch.trim() || 'None'}</span>
+                        <span><strong>Department:</strong> {hrRegisterDept ? (hrDepartments.find((d) => d.id === hrRegisterDept)?.name || hrRegisterDept) : 'All Departments'}</span>
+                        <span><strong>Rows:</strong> {exportPreviewRows.length}</span>
+                        <span><strong>File:</strong> {hrRegisterDate ? `attendance_${dailySubTab}_${hrRegisterDate}.xlsx` : 'attendance_all-dates.xlsx'}</span>
+                      </div>
+                      <Table
+                        size="small"
+                        rowKey="key"
+                        dataSource={exportPreviewRows}
+                        pagination={{ pageSize: 10 }}
+                        scroll={{ x: 'max-content' }}
+                        locale={{ emptyText: 'No attendance data to export' }}
+                        columns={[
+                          { title: 'EMP ID', dataIndex: 'EMP ID', key: 'empId' },
+                          { title: 'Name', dataIndex: 'Name', key: 'name' },
+                          { title: 'Email', dataIndex: 'Email', key: 'email' },
+                          { title: 'Department', dataIndex: 'Department', key: 'dept' },
+                          { title: 'Date', dataIndex: 'Date', key: 'date' },
+                          { title: 'Punch In', dataIndex: 'Punch In', key: 'in' },
+                          { title: 'Punch Out', dataIndex: 'Punch Out', key: 'out' },
+                          { title: 'Working Hours', dataIndex: 'Working Hours', key: 'hrs' },
+                          { title: 'Overtime', dataIndex: 'Overtime', key: 'ot' },
+                          { title: 'Status', dataIndex: 'Status', key: 'status' },
+                        ]}
+                      />
+                    </Modal>
+                  </Space>
+                </div>
+
+              </div>
+            )}
 
             {activeTab === 'requests' ? (
               <Table
@@ -3062,13 +3289,32 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                 />
               </div>
             ) : (
-              <Table
-                className="deep-purple-table"
-                dataSource={filtered}
-                columns={columns}
-                pagination={{ pageSize: 8 }}
-                scroll={{ x: 'max-content' }}
-              />
+              <>
+                {activeTab === 'daily' && hrRegisterDate && (
+                  <Tabs
+                    activeKey={dailySubTab}
+                    onChange={(k) => {
+                      setDailySubTab(k as 'all' | 'punched_in' | 'not_punched_in');
+                      setHrTablePage(1);
+                    }}
+                    size="small"
+                    style={{ marginBottom: 8 }}
+                    items={[
+                      { key: 'all', label: `All (${allRows.length})` },
+                      { key: 'punched_in', label: `Punched In (${punchedInRows.length})` },
+                      { key: 'not_punched_in', label: `Not Punched In (${notPunchedInRows.length})` },
+                    ]}
+                  />
+                )}
+                <Table
+                  className="deep-purple-table"
+                  dataSource={filtered}
+                  columns={columns}
+                  pagination={{ current: hrTablePage, pageSize: 8, onChange: (p) => setHrTablePage(p) }}
+                  scroll={{ x: 'max-content' }}
+                  locale={{ emptyText: 'No attendance records found' }}
+                />
+              </>
             )}
           </Card>
         </>
@@ -3232,7 +3478,7 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                       textAlign: 'center',
                       cursor:
                         myAttendance.isPunchedIn ||
-                        (myAttendance.checkIn !== '--:--' && myAttendance.checkOut !== '--:--')
+                          (myAttendance.checkIn !== '--:--' && myAttendance.checkOut !== '--:--')
                           ? 'not-allowed'
                           : 'pointer',
                       display: 'flex',

@@ -3,7 +3,6 @@ import dayjs from 'dayjs';
 import { assetService } from '../../services/assetService';
 import { taskService, type BackendTask } from '../../services/taskService';
 import { eventService } from '../../services/eventService';
-import apiClient from '../../services/apiClient';
 import {
   Alert,
   App as AntdApp,
@@ -81,6 +80,7 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
   const { user } = useAuth();
   const navigate = useNavigate();
   const [profileForm] = Form.useForm();
+  const [savingProfile, setSavingProfile] = useState(false);
 
   useEffect(() => {
     if (section !== 'profile') return;
@@ -89,12 +89,13 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
       .get('/employees/my-profile')
       .then((res: any) => {
         if (!active) return;
-        const data = res.data || {};
+        const d = res?.data || {};
         const mapped = {
-          ...data,
-          department: data.department || '-',
-          designation: data.designation || '-',
-          skills: data.skills || '',
+          ...d,
+          designation: d.designation || d.designationName || d.jobRole || '',
+          skills: Array.isArray(d.skills)
+            ? d.skills.join(', ')
+            : d.skills || (Array.isArray(d.technicalSkills) ? d.technicalSkills.join(', ') : d.technicalSkills || ''),
         };
         profileForm.setFieldsValue(mapped);
         setProfile(mapped);
@@ -189,7 +190,7 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
     setDashboardLoading(true);
     try {
       const [dashRes, tasksRes, eventsRes] = await Promise.all([
-        apiClient.get('/employee/dashboard').then((r) => r.data?.data ?? r.data).catch(() => null),
+        apiClient.get('/employees/dashboard/summary').then((r) => r.data?.data ?? r.data).catch(() => null),
         taskService.getMyTasks().catch(() => []),
         eventService.getUpcomingEvents().catch(() => []),
       ]);
@@ -426,7 +427,13 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
 
           <Row gutter={[16, 16]}>
             <Col xs={24} lg={14}>
-              <Card title="My Assigned Tasks & Deadlines" variant='borderless' className="reports-panel-card">
+              <Card
+                title="My Assigned Tasks & Deadlines"
+                variant="borderless"
+                className="reports-panel-card"
+                style={{ height: '100%', display: 'flex', flexDirection: 'column', borderRadius: 16, border: '1px solid #E2E8F0', boxShadow: '0 4px 16px rgba(15, 23, 42, 0.04)' }}
+                styles={{ body: { flex: 1 } }}
+              >
                 <Table
                   rowKey="id"
                   loading={dashboardLoading}
@@ -452,7 +459,14 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
               </Card>
             </Col>
             <Col xs={24} lg={10}>
-              <Card title="Upcoming Meetings & Announcements" variant='borderless' className="reports-panel-card" loading={dashboardLoading}>
+              <Card
+                title="Upcoming Meetings & Announcements"
+                variant="borderless"
+                className="reports-panel-card"
+                loading={dashboardLoading}
+                style={{ height: '100%', display: 'flex', flexDirection: 'column', borderRadius: 16, border: '1px solid #E2E8F0', boxShadow: '0 4px 16px rgba(15, 23, 42, 0.04)' }}
+                styles={{ body: { flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' } }}
+              >
                 {upcomingEvents.length > 0 ? (
                   <div>
                     {upcomingEvents.slice(0, 6).map((item, idx, arr) => (
@@ -493,6 +507,7 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
             form={profileForm}
             layout="vertical"
             onFinish={async (vals) => {
+              setSavingProfile(true);
               try {
                 const res = await apiClient.patch('/employees/my-profile', {
                   phone: vals.phone,
@@ -511,6 +526,8 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
                 message.success('Profile updated');
               } catch (err: any) {
                 message.error(err?.response?.data?.message || err?.message || 'Failed to update profile');
+              } finally {
+                setSavingProfile(false);
               }
             }}
           >
@@ -539,7 +556,25 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
               </Col>
               <Col xs={24}><Form.Item name="address" label="Current Address"><Input.TextArea rows={2} /></Form.Item></Col>
             </Row>
-            <Button type="primary" htmlType="submit" icon={<Save size={15} />}>Update Permitted Fields</Button>
+            <Space>
+              <Button type="primary" htmlType="submit" icon={<Save size={15} />} loading={savingProfile}>
+                Update Permitted Fields
+              </Button>
+              <Button
+                disabled={savingProfile}
+                onClick={() => {
+                  profileForm.resetFields();
+                  profileForm.setFieldsValue(profile);
+                  if (window.history.length > 1) {
+                    navigate(-1);
+                  } else {
+                    navigate('/app/dashboard');
+                  }
+                }}
+              >
+                Cancel
+              </Button>
+            </Space>
           </Form>
         </Card>
       )}

@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import * as XLSX from 'xlsx';
 import { employeeService } from '../../services/employeeService';
 import { apiClient } from '../../services/apiClient';
 import {
@@ -105,6 +106,25 @@ const STORAGE_PAYROLL_KEY = 'erp_payroll_records_master_v1';
 export const EmployeeManagementPage: React.FC = () => {
   const [jobRoles, setJobRoles] = useState<any[]>([]);
   const [teamsList, setTeamsList] = useState<any[]>([]);
+  const [companyDesignations, setCompanyDesignations] = useState<Array<{ id: string; name: string }>>([]);
+
+  useEffect(() => {
+    apiClient
+      .get('/employees/designations')
+      .then((res: any) => {
+        const list = Array.isArray(res?.data)
+          ? res.data
+          : Array.isArray(res?.data?.data)
+            ? res.data.data
+            : Array.isArray(res?.data?.items)
+              ? res.data.items
+              : [];
+        setCompanyDesignations(list);
+      })
+      .catch((err: any) => {
+        console.error('Failed to load designations:', err);
+      });
+  }, []);
 
   useEffect(() => {
     Promise.all([
@@ -522,6 +542,74 @@ export const EmployeeManagementPage: React.FC = () => {
       return matchesSearch && matchesTab && matchesDept && matchesBranch;
     });
   }, [employees, searchTerm, activeTab, selectedDept, selectedBranch]);
+
+  const [exportPreviewOpen, setExportPreviewOpen] = useState(false);
+  const [exportPreviewRows, setExportPreviewRows] = useState<Array<Record<string, string>>>([]);
+  const [exportingExcel, setExportingExcel] = useState(false);
+
+  const safeCell = (v: unknown): string => {
+    const s = String(v ?? '');
+    return /^[=+\-@]/.test(s) ? `'${s}` : s;
+  };
+
+  const exportFileName = `employees_roster_${new Date().toISOString().slice(0, 10)}.xlsx`;
+
+  const exportPreviewColumns = [
+    'EMP ID',
+    'Name',
+    'Email',
+    'Phone',
+    'Department',
+    'Designation',
+    'Role',
+    'Team',
+    'Joining Date',
+    'Employment Type',
+    'Status',
+  ].map((col) => ({
+    title: col,
+    dataIndex: col,
+    key: col,
+    ellipsis: true,
+  }));
+
+  const handleOpenExportPreview = () => {
+    const rows = filteredEmployees.map((emp) => ({
+      'EMP ID': safeCell(emp.id || '-'),
+      'Name': safeCell(emp.name || '-'),
+      'Email': safeCell(emp.email || '-'),
+      'Phone': safeCell(emp.phone || '-'),
+      'Department': safeCell(emp.department || '-'),
+      'Designation': safeCell(emp.designation || '-'),
+      'Role': safeCell((emp as any).jobRole || (emp as any).role || '-'),
+      'Team': safeCell((emp as any).teamName || (emp as any).team?.name || (emp as any).team || '-'),
+      'Joining Date': safeCell(emp.joiningDate || '-'),
+      'Employment Type': safeCell((emp as any).employmentType || '-'),
+      'Status': safeCell(emp.status || '-'),
+    }));
+    setExportPreviewRows(rows);
+    setExportPreviewOpen(true);
+  };
+
+  const handleDownloadExportExcel = () => {
+    if (exportPreviewRows.length === 0) {
+      message.warning('No employee data to export');
+      return;
+    }
+    try {
+      setExportingExcel(true);
+      const ws = XLSX.utils.json_to_sheet(exportPreviewRows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Employees');
+      XLSX.writeFile(wb, exportFileName);
+      message.success(`Exported ${exportPreviewRows.length} employees to ${exportFileName}`);
+      setExportPreviewOpen(false);
+    } catch (err: any) {
+      message.error(err?.message || 'Failed to export employee roster');
+    } finally {
+      setExportingExcel(false);
+    }
+  };
 
   // Auto-generate Employee ID when Add New Employee modal opens (not in Edit mode)
   useEffect(() => {
@@ -1181,6 +1269,9 @@ export const EmployeeManagementPage: React.FC = () => {
                     hra: dbEmp?.hra !== undefined && dbEmp?.hra !== null ? Number(dbEmp.hra) : extra.hra,
                     paymentMode: dbEmp?.paymentMode || extra.paymentMode || 'Bank Transfer',
                     teamAssignment: dbEmp?.teamAssignment || extra.teamAssignment,
+                    designationId: dbEmp?.designationId ?? (record as any).designationId,
+                    jobRole: dbEmp?.jobRole ?? (record as any).jobRole,
+                    teamId: dbEmp?.teamId ?? (record as any).teamId,
                     currentAddress: dbEmp?.address?.currentAddress || extra.currentAddress || '',
                     permanentAddress: dbEmp?.address?.permanentAddress || extra.permanentAddress || '',
                     emergencyContactName: dbEmp?.emergencyContact?.contactName || extra.emergencyContactName || '',
@@ -1315,7 +1406,7 @@ export const EmployeeManagementPage: React.FC = () => {
           <Space wrap size={[8, 8]}>
             <Button
               icon={<Download size={15} />}
-              onClick={() => message.success('Employee master roster exported successfully')}
+              onClick={handleOpenExportPreview}
               style={{ borderRadius: 8 }}
             >
               Export
@@ -1439,17 +1530,37 @@ export const EmployeeManagementPage: React.FC = () => {
           overflow: 'hidden',
         }}
       >
-        {/* Horizontal Navigation Tabs */}
-        <Tabs
-          activeKey={activeTab}
-          onChange={setActiveTab}
-          tabBarGutter={24}
-          items={[
-            { key: 'all', label: `Employee Directory (${employees.length})` },
-            { key: 'departments', label: 'Departments' },
-            { key: 'designations', label: 'Designations' },
-          ]}
-        />
+        {/* Directory Header */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            paddingBottom: 14,
+            marginBottom: 16,
+            borderBottom: '1px solid #F1F5F9',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span style={{ fontSize: 16, fontWeight: 700, color: '#0F172A', letterSpacing: '-0.01em' }}>
+              Employee Directory
+            </span>
+            <Tag
+              style={{
+                margin: 0,
+                borderRadius: 999,
+                padding: '2px 10px',
+                background: '#EFF6FF',
+                color: '#1D4ED8',
+                border: '1px solid #BFDBFE',
+                fontWeight: 700,
+                fontSize: 12,
+              }}
+            >
+              {employees.length}
+            </Tag>
+          </div>
+        </div>
 
         {activeTab === 'attendance-summary' ? (
           <Table
@@ -1477,7 +1588,11 @@ export const EmployeeManagementPage: React.FC = () => {
                 display: 'flex',
                 flexWrap: 'wrap',
                 gap: 12,
-                margin: '16px 0 20px 0',
+                margin: '0 0 18px 0',
+                padding: '12px 14px',
+                background: '#F8FAFC',
+                borderRadius: 12,
+                border: '1px solid #E2E8F0',
                 alignItems: 'center',
                 justifyContent: 'space-between',
               }}
@@ -1607,12 +1722,30 @@ export const EmployeeManagementPage: React.FC = () => {
 
       {/* Add Employee Modal */}
       <Modal
-        title="Add New Employee"
+        title={
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span style={{ fontSize: 17, fontWeight: 700, color: '#0F172A' }}>
+              {editingEmployee ? 'Edit Employee' : 'Add New Employee'}
+            </span>
+            <Tag color="blue" style={{ margin: 0, borderRadius: 999, fontWeight: 600, fontSize: 11 }}>
+              {editingEmployee ? 'Update Record' : 'Onboarding'}
+            </Tag>
+          </div>
+        }
         open={isAddModalOpen}
         forceRender
         onCancel={() => setIsAddModalOpen(false)}
         footer={null}
-        width={650}
+        width={700}
+        styles={{
+          header: {
+            padding: '18px 24px',
+            borderBottom: '1px solid #F1F5F9',
+            background: 'linear-gradient(135deg, #F8FAFC 0%, #EFF6FF 100%)',
+            margin: 0,
+          },
+          body: { padding: '20px 24px', maxHeight: '78vh', overflowY: 'auto' },
+        }}
       >
         <Form form={form} layout="vertical" onFinish={handleAddEmployee}>
           <Row gutter={16}>
@@ -1672,26 +1805,12 @@ export const EmployeeManagementPage: React.FC = () => {
           </Row>
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Item label="Designation" name="designation" rules={[{ required: true }]}>
+              <Form.Item label="Designation" name="designationId" rules={[{ required: true, message: 'Select a designation' }]}>
                 <Select
                   showSearch
+                  optionFilterProp="label"
                   placeholder="Select Designation"
-                  options={[
-                    'Software Engineer',
-                    'Senior Software Engineer',
-                    'Full Stack Developer',
-                    'Frontend Developer',
-                    'Backend Developer',
-                    'UI/UX Designer',
-                    'QA Engineer',
-                    'DevOps Engineer',
-                    'Tech Lead',
-                    'Project Manager',
-                    'Business Analyst',
-                    'HR Manager',
-                    'Finance Executive',
-                    'System Administrator',
-                  ].map((d) => ({ value: d, label: d }))}
+                  options={companyDesignations.map((d) => ({ value: d.id, label: d.name }))}
                 />
               </Form.Item>
             </Col>
@@ -3251,6 +3370,48 @@ export const EmployeeManagementPage: React.FC = () => {
             style={{ width: '100%', height: '75vh', border: 0 }}
           />
         )}
+      </Modal>
+
+      <Modal
+        title="Export Employee Roster Preview"
+        open={exportPreviewOpen}
+        onCancel={() => setExportPreviewOpen(false)}
+        width={1000}
+        footer={[
+          <Button key="cancel" onClick={() => setExportPreviewOpen(false)}>
+            Cancel
+          </Button>,
+          <Button
+            key="download"
+            type="primary"
+            icon={<Download size={15} />}
+            loading={exportingExcel}
+            disabled={exportPreviewRows.length === 0}
+            onClick={handleDownloadExportExcel}
+          >
+            Download Excel
+          </Button>,
+        ]}
+      >
+        <Space orientation="vertical" style={{ width: '100%' }} size={12}>
+          <Space wrap style={{ justifyContent: 'space-between', width: '100%' }}>
+            <Typography.Text type="secondary">
+              Total rows: <strong>{exportPreviewRows.length}</strong>
+            </Typography.Text>
+            <Typography.Text type="secondary">
+              File: <strong>{exportFileName}</strong>
+            </Typography.Text>
+          </Space>
+          <Table
+            size="small"
+            dataSource={exportPreviewRows}
+            columns={exportPreviewColumns}
+            rowKey="EMP ID"
+            pagination={{ pageSize: 10 }}
+            scroll={{ x: 'max-content' }}
+            locale={{ emptyText: 'No employees match the current filters' }}
+          />
+        </Space>
       </Modal>
     </div>
   );

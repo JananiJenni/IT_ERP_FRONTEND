@@ -600,7 +600,9 @@ export const PayrollManagementPage: React.FC = () => {
     nextLop: number = Number(editRowTarget?.lopDeduction ?? editRowTarget?.lopAmount ?? 0),
   ) => {
     const gross = Math.max(0, nextEarned + nextBonus + nextOtPay);
-    const deductions = Math.max(0, nextPf + nextEsi + nextLop + nextOtherDed + nextAdvDed);
+    const availableForAdv = Math.max(0, gross - (nextPf + nextEsi + nextLop + nextOtherDed) + nextOtherExp);
+    const effectiveAdvDed = Math.min(Math.max(0, nextAdvDed), availableForAdv);
+    const deductions = Math.max(0, nextPf + nextEsi + nextLop + nextOtherDed + effectiveAdvDed);
     const net = Math.max(0, gross - deductions + nextOtherExp);
     setEditPreview({ gross, deductions, net });
   };
@@ -846,7 +848,14 @@ export const PayrollManagementPage: React.FC = () => {
       setEditRowTarget(null);
       await loadPayroll(selectedMonth);
     } catch (err: any) {
-      if (err?.errorFields) return;
+      if (err?.errorFields?.length) {
+        const firstField = err.errorFields[0];
+        const firstMsg = firstField?.errors?.[0] || 'Please fill in all required fields';
+        setEditSaveError(firstMsg);
+        message.error(firstMsg);
+        editRowForm.scrollToField(firstField.name);
+        return;
+      }
       const msg = err?.response?.data?.message || err?.message || 'Failed to save payroll draft';
       const formatted = Array.isArray(msg) ? msg.join(', ') : msg;
       setEditSaveError(formatted);
@@ -1321,7 +1330,14 @@ export const PayrollManagementPage: React.FC = () => {
       message.success(`Marked ${markPaidTarget.name || markPaidTarget.empId} as Paid`);
       setMarkPaidTarget(null);
     } catch (err: any) {
-      if (err?.errorFields) return;
+      if (err?.errorFields?.length) {
+        const firstField = err.errorFields[0];
+        const firstMsg = firstField?.errors?.[0] || 'Please fill in all required fields';
+        setEditSaveError(firstMsg);
+        message.error(firstMsg);
+        editRowForm.scrollToField(firstField.name);
+        return;
+      }
       message.error(err?.response?.data?.message || 'Failed to mark payroll as Paid');
     } finally {
       setMarkingPaid(false);
@@ -2119,6 +2135,29 @@ export const PayrollManagementPage: React.FC = () => {
           >
             Mark All Paid ({payrollList.filter((p) => p.status === 'Disbursed' || (p.status as string) === 'Paid').length} Paid)
           </Button>
+          <Button
+            icon={<RefreshCw size={15} />}
+            disabled={selectedMonth === 'all' || loading}
+            onClick={() => {
+              Modal.confirm({
+                title: `Recalculate Drafts (${selectedMonth})`,
+                content: `Recalculate and save all Draft payroll rows for ${selectedMonth} using current attendance?`,
+                okText: 'Recalculate Drafts',
+                onOk: async () => {
+                  try {
+                    const res = await apiClient.post('/payroll/recalculate-drafts', { month: selectedMonth });
+                    const count = res?.data?.updatedCount ?? res?.data?.recalculatedCount ?? res?.data?.count ?? 0;
+                    message.success(`Recalculated ${count} draft row(s) for ${selectedMonth}`);
+                    await loadPayroll(selectedMonth);
+                  } catch (err: any) {
+                    message.error(err?.response?.data?.message || err?.message || 'Failed to recalculate drafts');
+                  }
+                },
+              });
+            }}
+          >
+            Recalculate Drafts
+          </Button>
         </div>
       </div>
 
@@ -2750,7 +2789,7 @@ export const PayrollManagementPage: React.FC = () => {
                 setViewRecord(null);
                 setOverrideEditMode(false);
               }}
-              width="min(740px, 95vw)"
+              size="min(740px, 95vw)"
               styles={{
                 body: { background: '#F8FAFC', padding: 20 },
                 header: { background: '#FFFFFF', borderBottom: '1px solid #E2E8F0' },
@@ -2842,7 +2881,7 @@ export const PayrollManagementPage: React.FC = () => {
                       </div>
                     </div>
                   </div>
-                <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+                <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
                   <Descriptions title="Employee & Payroll Summary" bordered size="small" column={2}>
                     <Descriptions.Item label="Employee">{viewRecord.name || viewRecord.employeeName || '-'}</Descriptions.Item>
                     <Descriptions.Item label="Employee ID">{viewRecord.empId || viewRecord.employeeId || '-'}</Descriptions.Item>
@@ -2914,7 +2953,7 @@ export const PayrollManagementPage: React.FC = () => {
               width={560}
             >
               {breakupRecord && (
-                <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+                <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
                   {breakupRecord.ctcMismatch && (
                     <Alert
                       type="warning"
@@ -2977,7 +3016,7 @@ export const PayrollManagementPage: React.FC = () => {
               }
               open={!!editRowTarget}
               onClose={handleCloseEditRow}
-              width="min(840px, 96vw)"
+              size="min(840px, 96vw)"
               styles={{
                 header: {
                   background: 'linear-gradient(135deg, #0B2F6B 0%, #1E3A8A 100%)',
@@ -3114,6 +3153,27 @@ export const PayrollManagementPage: React.FC = () => {
                         </div>
                       ))}
                     </div>
+                    {advHistory.length > 0 && (
+                      <Table
+                        size="small"
+                        pagination={false}
+                        style={{ marginTop: 10 }}
+                        rowKey={(r: any, idx?: number) => r.id || `${r.month}-${idx}`}
+                        dataSource={(() => {
+                          let runningPaid = 0;
+                          return advHistory.map((h: any) => {
+                            runningPaid += Number(h.amountDeducted || 0);
+                            return { ...h, runningTotalPaid: runningPaid };
+                          });
+                        })()}
+                        columns={[
+                          { title: 'Month', dataIndex: 'month', key: 'month' },
+                          { title: 'Deducted', dataIndex: 'amountDeducted', key: 'amountDeducted', align: 'right' as const, render: (v: number) => formatInr(v) },
+                          { title: 'Total Paid', dataIndex: 'runningTotalPaid', key: 'runningTotalPaid', align: 'right' as const, render: (v: number) => formatInr(v) },
+                          { title: 'Balance After', dataIndex: 'balanceAfter', key: 'balanceAfter', align: 'right' as const, render: (v: number) => formatInr(v) },
+                        ]}
+                      />
+                    )}
                   </div>
 
                   <div
@@ -3287,7 +3347,7 @@ export const PayrollManagementPage: React.FC = () => {
                             style={{ width: '100%' }}
                             min={0}
                             prefix="₹"
-                            disabled={!canInlineEditCard}
+                            disabled={!canInlineEditCard || hasSavedActiveAdvance}
                             value={advAmount}
                             onChange={(v) => {
                               const num = Math.max(0, Number(v ?? 0));
@@ -3414,6 +3474,27 @@ export const PayrollManagementPage: React.FC = () => {
                         </div>
                       ))}
                     </div>
+                    {advHistory.length > 0 && (
+                      <Table
+                        size="small"
+                        pagination={false}
+                        style={{ marginTop: 10 }}
+                        rowKey={(r: any, idx?: number) => r.id || `${r.month}-${idx}`}
+                        dataSource={(() => {
+                          let runningPaid = 0;
+                          return advHistory.map((h: any) => {
+                            runningPaid += Number(h.amountDeducted || 0);
+                            return { ...h, runningTotalPaid: runningPaid };
+                          });
+                        })()}
+                        columns={[
+                          { title: 'Month', dataIndex: 'month', key: 'month' },
+                          { title: 'Deducted', dataIndex: 'amountDeducted', key: 'amountDeducted', align: 'right' as const, render: (v: number) => formatInr(v) },
+                          { title: 'Total Paid', dataIndex: 'runningTotalPaid', key: 'runningTotalPaid', align: 'right' as const, render: (v: number) => formatInr(v) },
+                          { title: 'Balance After', dataIndex: 'balanceAfter', key: 'balanceAfter', align: 'right' as const, render: (v: number) => formatInr(v) },
+                        ]}
+                      />
+                    )}
                   </div>
 
                   <div
@@ -3731,7 +3812,7 @@ export const PayrollManagementPage: React.FC = () => {
               okText="Confirm"
               cancelText="Cancel"
               confirmLoading={markingPaid}
-              destroyOnClose
+              destroyOnHidden
             >
               {markPaidTarget && (
                 <Form form={markPaidForm} layout="vertical">

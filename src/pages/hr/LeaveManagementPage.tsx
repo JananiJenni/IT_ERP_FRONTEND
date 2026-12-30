@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import * as XLSX from 'xlsx';
 import { App, Card, Table, Button, Tag, Space, Typography, Modal, Form, Input, InputNumber, Select, Tabs, Row, Col, Statistic, DatePicker, Tooltip, Dropdown, Drawer } from 'antd';
 import { Calendar, CheckCircle, Clock, AlertTriangle, Download, Plus, FileText, UserCheck, ChevronRight, MoreVertical } from 'lucide-react';
 import dayjs from 'dayjs';
@@ -47,6 +48,77 @@ export const LeaveManagementPage: React.FC = () => {
   const [requests, setRequests] = useState<LeaveRequestItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('requests');
+  const [exportPreviewOpen, setExportPreviewOpen] = useState(false);
+  const [exportPreviewRows, setExportPreviewRows] = useState<Array<Record<string, string>>>([]);
+  const [exportingExcel, setExportingExcel] = useState(false);
+
+  const safeCell = (v: unknown): string => {
+    const s = String(v ?? '');
+    return /^[=+\-@]/.test(s) ? `'${s}` : s;
+  };
+
+  const exportFileName = `leave_records_${new Date().toISOString().slice(0, 10)}.xlsx`;
+
+  const exportPreviewColumns = [
+    'EMP ID',
+    'Name',
+    'Department',
+    'Leave Type',
+    'From Date',
+    'To Date',
+    'Days',
+    'Reason',
+    'Status',
+    'Approved By',
+    'Applied On',
+  ].map((col) => ({
+    title: col,
+    dataIndex: col,
+    key: col,
+    ellipsis: true,
+  }));
+
+  const handleOpenExportPreview = () => {
+    if (requests.length === 0) {
+      message.warning('No leave records to export');
+      return;
+    }
+    const rows = requests.map((r: any) => ({
+      'EMP ID': safeCell(r.empId || r.employeeCode || r.id || '-'),
+      'Name': safeCell(r.empName || r.employeeName || '-'),
+      'Department': safeCell(r.department || '-'),
+      'Leave Type': safeCell(r.leaveType || '-'),
+      'From Date': safeCell(r.startDate || '-'),
+      'To Date': safeCell(r.endDate || '-'),
+      'Days': safeCell(r.days ?? '-'),
+      'Reason': safeCell(r.reason || '-'),
+      'Status': safeCell(r.status || '-'),
+      'Approved By': safeCell(r.approvedBy || '-'),
+      'Applied On': safeCell(r.appliedOn || '-'),
+    }));
+    setExportPreviewRows(rows);
+    setExportPreviewOpen(true);
+  };
+
+  const handleDownloadExportExcel = () => {
+    if (exportPreviewRows.length === 0) {
+      message.warning('No leave records to export');
+      return;
+    }
+    try {
+      setExportingExcel(true);
+      const ws = XLSX.utils.json_to_sheet(exportPreviewRows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Leave Records');
+      XLSX.writeFile(wb, exportFileName);
+      message.success(`Exported ${exportPreviewRows.length} leave records to ${exportFileName}`);
+      setExportPreviewOpen(false);
+    } catch (err: any) {
+      message.error(err?.message || 'Failed to export leave records');
+    } finally {
+      setExportingExcel(false);
+    }
+  };
   const [isApplyModal, setIsApplyModal] = useState(false);
   const [rejectTarget, setRejectTarget] = useState<LeaveRequestItem | null>(null);
   const [rejectReason, setRejectReason] = useState('');
@@ -327,9 +399,13 @@ export const LeaveManagementPage: React.FC = () => {
         title="Leave Management"
         subtitle="Employee leave requests, approvals workflow, vacation balances, and company holiday calendar."
         extra={
-          <Space>
-            <Button icon={<Download size={15} />} onClick={() => message.success('Leave ledger exported')}>
-              Export Report
+          <Space wrap size={[8, 8]}>
+            <Button
+              icon={<Download size={15} />}
+              onClick={handleOpenExportPreview}
+              style={{ borderRadius: 8 }}
+            >
+              Export
             </Button>
           </Space>
         }
@@ -1252,6 +1328,48 @@ export const LeaveManagementPage: React.FC = () => {
             <Button type="primary" htmlType="submit" style={{ backgroundColor: '#4C1D95', borderColor: '#4C1D95' }}>Submit Application</Button>
           </div>
         </Form>
+      </Modal>
+
+      <Modal
+        title="Export Leave Records Preview"
+        open={exportPreviewOpen}
+        onCancel={() => setExportPreviewOpen(false)}
+        width={1000}
+        footer={[
+          <Button key="cancel" onClick={() => setExportPreviewOpen(false)}>
+            Cancel
+          </Button>,
+          <Button
+            key="download"
+            type="primary"
+            icon={<Download size={15} />}
+            loading={exportingExcel}
+            disabled={exportPreviewRows.length === 0}
+            onClick={handleDownloadExportExcel}
+          >
+            Download Excel
+          </Button>,
+        ]}
+      >
+        <Space orientation="vertical" style={{ width: '100%' }} size={12}>
+          <Space wrap style={{ justifyContent: 'space-between', width: '100%' }}>
+            <Text type="secondary">
+              Total rows: <strong>{exportPreviewRows.length}</strong>
+            </Text>
+            <Text type="secondary">
+              File: <strong>{exportFileName}</strong>
+            </Text>
+          </Space>
+          <Table
+            size="small"
+            dataSource={exportPreviewRows}
+            columns={exportPreviewColumns}
+            rowKey="EMP ID"
+            pagination={{ pageSize: 10 }}
+            scroll={{ x: 'max-content' }}
+            locale={{ emptyText: 'No leave records to export' }}
+          />
+        </Space>
       </Modal>
     </div>
   );
