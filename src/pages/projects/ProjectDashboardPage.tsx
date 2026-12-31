@@ -257,6 +257,7 @@ export const ProjectDashboardPage: React.FC = () => {
           <Col xs={24} lg={14}>
             <Card title="Team Performance" style={{ borderRadius: 12 }}>
               <Table
+                className="deep-purple-table"
                 dataSource={teamPerf}
                 rowKey="teamId"
                 pagination={{ pageSize: 5 }}
@@ -301,6 +302,7 @@ export const ProjectDashboardPage: React.FC = () => {
 
         <Card title="Project Progress" style={{ borderRadius: 12 }}>
           <Table
+            className="deep-purple-table"
             dataSource={progressItems}
             rowKey="id"
             pagination={{ pageSize: 8 }}

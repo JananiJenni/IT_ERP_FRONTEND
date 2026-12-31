@@ -518,6 +518,7 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
         </Row>
 
         <Table
+          className="deep-purple-table"
           dataSource={filtered}
           rowKey="clientId"
           scroll={{ x: 1850 }}
@@ -636,15 +637,22 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
         />
       </Card>
 
-      <Modal
+      <Drawer
         forceRender
         title={editingClient ? 'Edit Client' : 'Register Client'}
         open={modalOpen}
-        confirmLoading={saving}
-        onCancel={() => setModalOpen(false)}
-        onOk={() => form.submit()}
-        okText={editingClient ? 'Update' : 'Save'}
-        width={760}
+        placement="right"
+        size="large"
+        styles={{ wrapper: { width: 'min(760px, 100vw)', maxWidth: '100vw' } }}
+        onClose={() => setModalOpen(false)}
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button onClick={() => setModalOpen(false)} disabled={saving}>Cancel</Button>
+            <Button type="primary" loading={saving} onClick={() => form.submit()}>
+              {editingClient ? 'Update' : 'Save'}
+            </Button>
+          </div>
+        }
       >
         <Form form={form} layout="vertical" onFinish={handleSave}>
           {!editingClient && pendingCreatedClient && (
@@ -846,7 +854,7 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
           </Row>
           ) : null}
         </Form>
-      </Modal>
+      </Drawer>
 
       <Drawer
         title={viewingClient ? `Client Profile – ${viewingClient.clientName}` : 'Client Profile'}
@@ -888,6 +896,7 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
                       Add Enquiry
                     </Button>
                     <Table
+                      className="deep-purple-table"
                       size="small"
                       rowKey="id"
                       loading={loadingClientEnquiries}
@@ -945,6 +954,7 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
                       Add Requirement
                     </Button>
                     <Table
+                      className="deep-purple-table"
                       size="small"
                       loading={reqLoading}
                       rowKey="id"
@@ -1023,6 +1033,7 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
                 label: 'Associated Projects',
                 children: (
                   <Table
+                    className="deep-purple-table"
                     size="small"
                     rowKey="projectId"
                     dataSource={projects.filter((p) => p.clientId === viewingClient.clientId)}
@@ -1039,6 +1050,7 @@ export const ClientsMasterPage: React.FC<{ defaultTab?: 'clients' | 'enquiries' 
                 label: 'Payment History',
                 children: (
                   <Table
+                    className="deep-purple-table"
                     size="small"
                     rowKey="paymentId"
                     dataSource={payments.filter((p) => p.clientId === viewingClient.clientId)}

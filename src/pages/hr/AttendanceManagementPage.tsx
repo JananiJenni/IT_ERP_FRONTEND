@@ -2687,9 +2687,9 @@ export const AttendanceManagementPage: React.FC<{ defaultViewRole?: 'hr' | 'empl
                       const m = String(r.date || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
                       return m ? `${m[3]}-${m[2]}-${m[1]}` : (r.date || '-');
                     })()),
-                    'Punch In': safeCell(r.punchIn || '-'),
-                    'Punch Out': safeCell(r.punchOut || '-'),
-                    'Working Hours': safeCell(r.workingHours || '-'),
+                    'Punch In': safeCell(r.punchIn && r.punchIn !== '-' ? r.punchIn : '—'),
+                    'Punch Out': safeCell(r.punchOut && r.punchOut !== '-' ? r.punchOut : '—'),
+                    'Working Hours': safeCell(r.workingHours && r.workingHours !== '-' ? r.workingHours : '—'),
                     'OT Punch In': safeCell(r.otCheckIn || r.otIn || '—'),
                     'OT Punch Out': safeCell(r.otCheckOut || r.otOut || '—'),
                     Overtime: safeCell(r.overtime || '0 hrs'),

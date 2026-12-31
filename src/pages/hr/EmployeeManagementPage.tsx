@@ -157,15 +157,8 @@ export const EmployeeManagementPage: React.FC = () => {
     }
     let active = true;
     const loadEmployees = async () => {
-      const res = await employeeService.getAll({ limit: 100 });
+      const res = await employeeService.getAll({ limit: 1000 });
       if (active && Array.isArray(res?.items)) {
-        const deletedIds: string[] = (() => {
-          try {
-            return JSON.parse(localStorage.getItem('erp_deleted_employee_ids_v1') || '[]');
-          } catch {
-            return [];
-          }
-        })();
         const extraMap: Record<string, any> = (() => {
           try {
             return JSON.parse(localStorage.getItem('erp_employee_extra_fields_v1') || '{}');
@@ -175,7 +168,6 @@ export const EmployeeManagementPage: React.FC = () => {
         })();
         setEmployees(
           res.items
-            .filter((e: any) => !deletedIds.includes(String(e.id || e.key)) && !deletedIds.includes(String(e.empId || e.id)))
             .map((e: any) => ({
               ...(extraMap[e.email] || {}),
               key: e.id || e.key,
@@ -575,17 +567,17 @@ export const EmployeeManagementPage: React.FC = () => {
 
   const handleOpenExportPreview = () => {
     const rows = filteredEmployees.map((emp) => ({
-      'EMP ID': safeCell(emp.id || '-'),
-      'Name': safeCell(emp.name || '-'),
-      'Email': safeCell(emp.email || '-'),
-      'Phone': safeCell(emp.phone || '-'),
-      'Department': safeCell(emp.department || '-'),
-      'Designation': safeCell(emp.designation || '-'),
-      'Role': safeCell((emp as any).jobRole || (emp as any).role || '-'),
-      'Team': safeCell((emp as any).teamName || (emp as any).team?.name || (emp as any).team || '-'),
-      'Joining Date': safeCell(emp.joiningDate || '-'),
-      'Employment Type': safeCell((emp as any).employmentType || '-'),
-      'Status': safeCell(emp.status || '-'),
+      'EMP ID': safeCell(emp.id || '—'),
+      'Name': safeCell(emp.name || '—'),
+      'Email': safeCell(emp.email || '—'),
+      'Phone': safeCell(emp.phone || '—'),
+      'Department': safeCell(emp.department || '—'),
+      'Designation': safeCell(emp.designation || '—'),
+      'Role': safeCell((emp as any).jobRole || (emp as any).role || '—'),
+      'Team': safeCell((emp as any).teamName || (emp as any).team?.name || (emp as any).team || '—'),
+      'Joining Date': safeCell(emp.joiningDate || '—'),
+      'Employment Type': safeCell((emp as any).employmentType || '—'),
+      'Status': safeCell(emp.status || '—'),
     }));
     setExportPreviewRows(rows);
     setExportPreviewOpen(true);
@@ -3373,12 +3365,22 @@ export const EmployeeManagementPage: React.FC = () => {
       </Modal>
 
       <Modal
-        title="Export Employee Roster Preview"
+        title={
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span style={{ fontWeight: 700, fontSize: 16, color: '#0F172A' }}>
+              Export Employee Roster Preview
+            </span>
+            <Tag color="blue" style={{ margin: 0, borderRadius: 999, fontWeight: 600 }}>
+              {exportPreviewRows.length} rows
+            </Tag>
+          </div>
+        }
         open={exportPreviewOpen}
         onCancel={() => setExportPreviewOpen(false)}
-        width={1000}
+        width={1040}
+        styles={{ body: { paddingTop: 12 } }}
         footer={[
-          <Button key="cancel" onClick={() => setExportPreviewOpen(false)}>
+          <Button key="cancel" onClick={() => setExportPreviewOpen(false)} style={{ borderRadius: 8 }}>
             Cancel
           </Button>,
           <Button
@@ -3388,21 +3390,35 @@ export const EmployeeManagementPage: React.FC = () => {
             loading={exportingExcel}
             disabled={exportPreviewRows.length === 0}
             onClick={handleDownloadExportExcel}
+            style={{ borderRadius: 8, fontWeight: 600 }}
           >
             Download Excel
           </Button>,
         ]}
       >
         <Space orientation="vertical" style={{ width: '100%' }} size={12}>
-          <Space wrap style={{ justifyContent: 'space-between', width: '100%' }}>
-            <Typography.Text type="secondary">
-              Total rows: <strong>{exportPreviewRows.length}</strong>
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 8,
+              padding: '10px 14px',
+              background: '#F8FAFC',
+              border: '1px solid #E2E8F0',
+              borderRadius: 10,
+            }}
+          >
+            <Typography.Text type="secondary" style={{ fontSize: 12.5 }}>
+              Total records: <strong style={{ color: '#0F172A' }}>{exportPreviewRows.length}</strong>
             </Typography.Text>
-            <Typography.Text type="secondary">
-              File: <strong>{exportFileName}</strong>
+            <Typography.Text type="secondary" style={{ fontSize: 12.5 }}>
+              File: <Tag color="purple" style={{ margin: 0, borderRadius: 6 }}>{exportFileName}</Tag>
             </Typography.Text>
-          </Space>
+          </div>
           <Table
+            className="deep-purple-table"
             size="small"
             dataSource={exportPreviewRows}
             columns={exportPreviewColumns}

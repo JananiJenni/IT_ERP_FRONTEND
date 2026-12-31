@@ -203,6 +203,7 @@ export const ProjectTrackingPage: React.FC = () => {
               label: 'Project Progress',
               children: (
                 <Table
+                  className="deep-purple-table"
                   loading={loading}
                   dataSource={progressRows}
                   rowKey="id"
@@ -261,6 +262,7 @@ export const ProjectTrackingPage: React.FC = () => {
               label: `Project Milestones (${milestones.length})`,
               children: (
                 <Table
+                  className="deep-purple-table"
                   loading={loading}
                   dataSource={milestones}
                   rowKey="id"
@@ -308,6 +310,7 @@ export const ProjectTrackingPage: React.FC = () => {
               label: `Tasks (${tasks.length})`,
               children: (
                 <Table
+                  className="deep-purple-table"
                   loading={loading}
                   dataSource={tasks}
                   rowKey="id"

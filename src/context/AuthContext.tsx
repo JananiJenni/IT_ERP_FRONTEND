@@ -273,6 +273,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.removeItem('universal_erp_token');
     localStorage.removeItem('refresh_token');
     localStorage.removeItem('erp_it_active_role');
+    sessionStorage.removeItem('universal_erp_user_v2');
+    sessionStorage.removeItem('universal_erp_company_id_v2');
+    sessionStorage.removeItem('access_token');
+    sessionStorage.removeItem('universal_erp_token');
+    sessionStorage.removeItem('refresh_token');
+    sessionStorage.removeItem('erp_it_active_role');
   };
 
   const updateCompanyPackage = (companyId: string, newPackage: ErpPackageId) => {

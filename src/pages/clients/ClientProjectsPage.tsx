@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { App as AntdApp, Card, Table, Button, Input, Select, Form, DatePicker, InputNumber, Tag, Space, Typography, Row, Col, Drawer, Popconfirm } from 'antd';
+import { App as AntdApp, Card, Table, Tabs, Button, Input, Select, Form, DatePicker, InputNumber, Tag, Space, Typography, Row, Col, Drawer, Popconfirm } from 'antd';
 import { Plus, Search, Eye, Edit, Trash2, FolderKanban, Activity, CheckCircle2, IndianRupee } from 'lucide-react';
 import dayjs from 'dayjs';
 import { clientStore, THEME, type ClientItem, type PaymentStatus, type ProjectItem, type ProjectStatus } from './clientStore';
@@ -43,6 +43,7 @@ export const ClientProjectsPage: React.FC = () => {
   const [managers, setManagers] = useState<Array<{ userId: string; name: string }>>([]);
   const [searchText, setSearchText] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [sourceTab, setSourceTab] = useState<'all' | 'enquiry' | 'direct'>('all');
   const [paymentFilter, setPaymentFilter] = useState<string>('ALL');
   const [formDrawerOpen, setFormDrawerOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<ProjectItem | null>(null);
@@ -393,24 +394,86 @@ export const ClientProjectsPage: React.FC = () => {
           </Col>
         </Row>
 
+        <Tabs
+          activeKey={sourceTab}
+          onChange={(k: string) => setSourceTab(k as 'all' | 'enquiry' | 'direct')}
+          style={{ marginBottom: 12 }}
+          items={[
+            { key: 'all', label: `All Projects (${filteredProjects.length})` },
+            {
+              key: 'enquiry',
+              label: `From Enquiry (${filteredProjects.filter((p: any) => p.source === 'ENQUIRY' || Boolean((p.enquiryCode && p.enquiryCode !== '-' && p.enquiryCode !== '—') || p.enquiryId)).length})`,
+            },
+            {
+              key: 'direct',
+              label: `Direct Registered (${filteredProjects.filter((p: any) => !(p.source === 'ENQUIRY' || Boolean((p.enquiryCode && p.enquiryCode !== '-' && p.enquiryCode !== '—') || p.enquiryId))).length})`,
+            },
+          ]}
+        />
+
         <Table
-          dataSource={filteredProjects}
+          className="deep-purple-table"
+          dataSource={
+            sourceTab === 'enquiry'
+              ? filteredProjects.filter((p: any) => p.source === 'ENQUIRY' || Boolean((p.enquiryCode && p.enquiryCode !== '-' && p.enquiryCode !== '—') || p.enquiryId))
+              : sourceTab === 'direct'
+                ? filteredProjects.filter((p: any) => !(p.source === 'ENQUIRY' || Boolean((p.enquiryCode && p.enquiryCode !== '-' && p.enquiryCode !== '—') || p.enquiryId)))
+                : filteredProjects
+          }
           rowKey="projectId"
-          scroll={{ x: 1020 }}
+          scroll={{ x: 'max-content' }}
           pagination={{ pageSize: 10, showSizeChanger: true }}
           columns={[
-            { title: 'Project ID', dataIndex: 'projectId', key: 'projectId' },
-            { title: 'Enquiry No', dataIndex: 'enquiryCode', key: 'enquiryCode', render: (v: string) => <Tag color="purple">{v || '—'}</Tag> },
+            {
+              title: 'Project ID',
+              dataIndex: 'projectId',
+              key: 'projectId',
+              width: 120,
+              render: (v: string) => <span style={{ whiteSpace: 'nowrap' }}>{v}</span>,
+            },
+            ...(sourceTab !== 'direct'
+              ? [
+                  {
+                    title: 'Enquiry No',
+                    dataIndex: 'enquiryCode',
+                    key: 'enquiryCode',
+                    width: 125,
+                    render: (v: string) =>
+                      v && v !== '-' && v !== '—' ? (
+                        <Tag color="purple">{v}</Tag>
+                      ) : (
+                        <Tag color="blue">Direct</Tag>
+                      ),
+                  },
+                ]
+              : []),
             { title: 'Project Name', dataIndex: 'projectName', key: 'projectName' },
             { title: 'Client Name', dataIndex: 'clientName', key: 'clientName' },
             {
               title: 'Project Value (₹)',
               dataIndex: 'projectValue',
               key: 'projectValue',
-              render: (val: number) => (val ? `₹${val.toLocaleString('en-IN')}` : '—'),
+              width: 145,
+              render: (val: number) => (
+                <span style={{ whiteSpace: 'nowrap' }}>
+                  {val ? `₹${val.toLocaleString('en-IN')}` : '—'}
+                </span>
+              ),
             },
-            { title: 'Start Date', dataIndex: 'startDate', key: 'startDate', render: (v: string) => v || '—' },
-            { title: 'End Date', dataIndex: 'endDate', key: 'endDate', render: (v: string) => v || '—' },
+            {
+              title: 'Start Date',
+              dataIndex: 'startDate',
+              key: 'startDate',
+              width: 115,
+              render: (v: string) => <span style={{ whiteSpace: 'nowrap' }}>{v || '—'}</span>,
+            },
+            {
+              title: 'End Date',
+              dataIndex: 'endDate',
+              key: 'endDate',
+              width: 115,
+              render: (v: string) => <span style={{ whiteSpace: 'nowrap' }}>{v || '—'}</span>,
+            },
             { title: 'Project Manager', dataIndex: 'projectManager', key: 'projectManager' },
             {
               title: 'Project Status',
@@ -467,8 +530,8 @@ export const ClientProjectsPage: React.FC = () => {
       <Drawer
         open={formDrawerOpen}
         placement="right"
-        size="100%"
-        styles={{ wrapper: { width: '100%', maxWidth: '100vw' } }}
+        size="large"
+        styles={{ wrapper: { width: 'min(720px, 100vw)', maxWidth: '100vw' } }}
         title={editingProject ? `Edit Project - ${editingProject.projectId}` : 'Register Client Project'}
         onClose={closeFormDrawer}
         destroyOnHidden
