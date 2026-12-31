@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import './ProjectDashboardPage.css';
 import {
   Alert,
   Button,
@@ -244,7 +245,7 @@ export const ProjectDashboardPage: React.FC = () => {
                     <XAxis dataKey="name" />
                     <YAxis domain={[0, 100]} />
                     <RechartsTooltip />
-                    <Bar dataKey="progress" fill="#6D28D9" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="progress" fill="#0b1b3f" radius={[6, 6, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               )}
@@ -276,21 +277,23 @@ export const ProjectDashboardPage: React.FC = () => {
               {activities.length === 0 ? (
                 <Empty description="No recent activities" />
               ) : (
-                <Timeline
-                  items={activities.map((a) => ({
-                    content: (
-                      <div>
-                        <Text strong>{a.who}: </Text>
-                        <Text>{a.what}</Text>
-                        <div>
-                          <Text type="secondary" style={{ fontSize: 12 }}>
-                            {dayjs(a.when).format('DD-MM-YYYY HH:mm')}
-                          </Text>
+                <div className="recent-activities-scroll">
+                  <Timeline
+                    items={activities.map((a) => ({
+                      content: (
+                        <div style={{ wordBreak: 'break-word', overflowWrap: 'anywhere', whiteSpace: 'normal' }}>
+                          <Text strong>{a.who}: </Text>
+                          <Text>{a.what}</Text>
+                          <div>
+                            <Text type="secondary" style={{ fontSize: 12 }}>
+                              {dayjs(a.when).format('DD-MM-YYYY HH:mm')}
+                            </Text>
+                          </div>
                         </div>
-                      </div>
-                    ),
-                  }))}
-                />
+                      ),
+                    }))}
+                  />
+                </div>
               )}
             </Card>
           </Col>
