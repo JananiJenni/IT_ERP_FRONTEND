@@ -1,0 +1,26 @@
+.recent-activities-scroll {
+  max-height: 360px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-top: 6px;
+  padding-right: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.55) transparent;
+}
+
+.recent-activities-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.recent-activities-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.recent-activities-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
+}
+
+.recent-activities-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.7);
+}

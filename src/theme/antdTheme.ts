@@ -49,8 +49,11 @@ export const antdTheme: ThemeConfig = {
       fontSize: 14,
     },
     Table: {
-      headerBg: '#F5F9FF',
-      headerColor: '#0B1F4B',
+      headerBg: '#0b1b3f',
+      headerColor: '#FFFFFF',
+      headerSortActiveBg: '#102a63',
+      headerSortHoverBg: '#102a63',
+      headerFilterHoverBg: '#102a63',
       rowHoverBg: '#EAF2FF',
       borderRadius: 12,
       fontSize: 13.5,

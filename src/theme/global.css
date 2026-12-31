@@ -184,6 +184,29 @@ body,
   vertical-align: middle !important;
 }
 
+.ant-table-thead > tr > th {
+  background: linear-gradient(90deg, #0b1b3f 0%, #102a63 50%, #0b1b3f 100%) !important;
+  background-color: #0b1b3f !important;
+  color: #FFFFFF !important;
+  border-bottom: none !important;
+}
+
+.ant-table-thead > tr > th.ant-table-column-has-sorters:hover,
+.ant-table-thead > tr > th.ant-table-column-sort {
+  background: #102a63 !important;
+}
+
+.ant-table-thead > tr > th .ant-table-column-sorter,
+.ant-table-thead > tr > th .ant-table-filter-trigger {
+  color: rgba(255, 255, 255, 0.72) !important;
+}
+
+.ant-table-thead > tr > th .ant-table-column-sorter-up.active,
+.ant-table-thead > tr > th .ant-table-column-sorter-down.active,
+.ant-table-thead > tr > th .ant-table-filter-trigger.active {
+  color: #60a5fa !important;
+}
+
 .ant-table-cell {
   vertical-align: middle !important;
 }
@@ -203,12 +226,13 @@ body,
 
 /* Product Master & ERP Table Cell Vertical Alignment & Spacing */
 .product-master-table .ant-table-thead > tr > th {
-  background: #F8FAFC !important;
-  color: #475569 !important;
+  background: linear-gradient(90deg, #0b1b3f 0%, #102a63 50%, #0b1b3f 100%) !important;
+  background-color: #0b1b3f !important;
+  color: #FFFFFF !important;
   font-weight: 700 !important;
   font-size: 12px !important;
   padding: 12px 14px !important;
-  border-bottom: 1px solid #E2E8F0 !important;
+  border-bottom: none !important;
   white-space: nowrap !important;
 }
 
@@ -224,12 +248,13 @@ body,
 
 /* Tax Configuration Table Alignment */
 .tax-config-table .ant-table-thead > tr > th {
-  background: #F8FAFC !important;
-  color: #475569 !important;
+  background: linear-gradient(90deg, #0b1b3f 0%, #102a63 50%, #0b1b3f 100%) !important;
+  background-color: #0b1b3f !important;
+  color: #FFFFFF !important;
   font-weight: 700 !important;
   font-size: 12.5px !important;
   padding: 12px 14px !important;
-  border-bottom: 1px solid #E2E8F0 !important;
+  border-bottom: none !important;
 }
 
 .tax-config-table .ant-table-tbody > tr > td {
