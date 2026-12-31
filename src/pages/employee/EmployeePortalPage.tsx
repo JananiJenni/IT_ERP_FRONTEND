@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import dayjs from 'dayjs';
+import apiClient from '../../services/apiClient';
 import { assetService } from '../../services/assetService';
 import { taskService, type BackendTask } from '../../services/taskService';
 import { eventService } from '../../services/eventService';
@@ -92,6 +93,8 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
         const d = res?.data || {};
         const mapped = {
           ...d,
+          fullName: d.fullName || d.name || user?.name || '',
+          email: d.email || user?.email || '',
           designation: d.designation || d.designationName || d.jobRole || '',
           skills: Array.isArray(d.skills)
             ? d.skills.join(', ')
@@ -102,7 +105,13 @@ export const EmployeePortalPage: React.FC<{ section: EmployeePortalSection }> = 
       })
       .catch((err: any) => {
         if (!active) return;
-        message.error(err?.response?.data?.message || err?.message || 'Employee profile not found');
+        const fallback = {
+          fullName: user?.name || '',
+          email: user?.email || '',
+        };
+        profileForm.setFieldsValue(fallback);
+        setProfile((prev) => ({ ...prev, ...fallback }));
+        message.warning(err?.response?.data?.message || 'Employee record not linked');
       });
     return () => {
       active = false;

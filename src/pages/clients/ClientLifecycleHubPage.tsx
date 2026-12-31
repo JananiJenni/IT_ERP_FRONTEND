@@ -1025,6 +1025,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
       {section === 'enquiries' && (
         <Card variant='borderless' className="reports-panel-card">
           <Table
+            className="deep-purple-table"
             rowKey="id"
             dataSource={enquiries.filter((e) => (statusFilter === 'all' || e.status === statusFilter) && (!search || e.title.toLowerCase().includes(search.toLowerCase()) || e.clientName.toLowerCase().includes(search.toLowerCase())))}
             pagination={{ pageSize: 8 }}
@@ -1143,6 +1144,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
         <Card variant='borderless' className="reports-panel-card">
           {followUps.length ? (
             <Table
+              className="deep-purple-table"
               rowKey="id"
               dataSource={(() => {
                 const filtered = followUps.filter((f) => {
@@ -1420,7 +1422,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
                     }
 
                     return (
-                      <Dropdown trigger={['click']} menu={{ items }}>
+                      <Dropdown trigger={['click']} placement="bottomRight" getPopupContainer={() => document.body} menu={{ items }}>
                         <Button type="text" size="small" icon={<MoreVertical size={16} />} />
                       </Dropdown>
                     );
@@ -1437,6 +1439,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
       {section === 'invoices' && (
         <Card variant='borderless' className="reports-panel-card">
           <Table
+            className="deep-purple-table"
             rowKey="invoiceId"
             dataSource={invoices}
             pagination={{ pageSize: 8 }}
@@ -1459,6 +1462,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
         <Card variant='borderless' className="reports-panel-card">
           {dbArchivedProjects.length ? (
             <Table
+              className="deep-purple-table"
               loading={hubLoading}
               rowKey="id"
               dataSource={dbArchivedProjects.filter((p) => {
@@ -1517,6 +1521,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
           </Row>
           <Card title="Client-wise Revenue & Project Summary" variant='borderless' className="reports-panel-card">
             <Table
+              className="deep-purple-table"
               loading={hubLoading}
               rowKey="clientId"
               dataSource={(dbReport?.rows ?? []).filter((r) => {
@@ -2195,6 +2200,7 @@ export const ClientLifecycleHubPage: React.FC<{ section: ClientHubSection }> = (
                 Tasks ({viewingProjectTasks.length})
               </Text>
               <Table
+                className="deep-purple-table"
                 loading={viewingProjectLoading}
                 size="small"
                 rowKey="id"

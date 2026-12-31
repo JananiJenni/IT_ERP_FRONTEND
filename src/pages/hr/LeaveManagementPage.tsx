@@ -84,17 +84,17 @@ export const LeaveManagementPage: React.FC = () => {
       return;
     }
     const rows = requests.map((r: any) => ({
-      'EMP ID': safeCell(r.empId || r.employeeCode || r.id || '-'),
-      'Name': safeCell(r.empName || r.employeeName || '-'),
-      'Department': safeCell(r.department || '-'),
-      'Leave Type': safeCell(r.leaveType || '-'),
-      'From Date': safeCell(r.startDate || '-'),
-      'To Date': safeCell(r.endDate || '-'),
-      'Days': safeCell(r.days ?? '-'),
-      'Reason': safeCell(r.reason || '-'),
-      'Status': safeCell(r.status || '-'),
-      'Approved By': safeCell(r.approvedBy || '-'),
-      'Applied On': safeCell(r.appliedOn || '-'),
+      'EMP ID': safeCell(r.empId || r.employeeCode || r.id || '—'),
+      'Name': safeCell(r.empName || r.employeeName || '—'),
+      'Department': safeCell(r.department || '—'),
+      'Leave Type': safeCell(r.leaveType || '—'),
+      'From Date': safeCell(r.startDate || '—'),
+      'To Date': safeCell(r.endDate || '—'),
+      'Days': safeCell(r.days ?? '—'),
+      'Reason': safeCell(r.reason || '—'),
+      'Status': safeCell(r.status || '—'),
+      'Approved By': safeCell(r.approvedBy || '—'),
+      'Applied On': safeCell(r.appliedOn || '—'),
     }));
     setExportPreviewRows(rows);
     setExportPreviewOpen(true);

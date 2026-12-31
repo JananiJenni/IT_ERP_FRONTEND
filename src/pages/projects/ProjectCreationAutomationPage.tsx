@@ -4,6 +4,7 @@ import {
   App as AntdApp,
   Button,
   Card,
+  Col,
   DatePicker,
   Descriptions,
   Drawer,
@@ -12,6 +13,7 @@ import {
   Input,
   InputNumber,
   Modal,
+  Row,
   Select,
   Space,
   Table,
@@ -702,7 +704,7 @@ export const ProjectCreationAutomationPage: React.FC = () => {
   );
 
   return (
-    <div style={{ padding: 24 }}>
+    <div style={{ padding: 'clamp(12px, 3vw, 24px)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
         <div>
           <Title level={3} style={{ margin: 0 }}>Create Project & Team Setup</Title>
@@ -713,8 +715,62 @@ export const ProjectCreationAutomationPage: React.FC = () => {
         </Button>
       </div>
 
+      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+        <Col xs={24} sm={12} lg={6}>
+          <Card
+            loading={loading}
+            variant="borderless"
+            style={{ borderRadius: 14, background: 'linear-gradient(135deg, #EFF6FF 0%, #DBEAFE 100%)', border: '1px solid #BFDBFE' }}
+          >
+            <Text style={{ fontSize: 12, fontWeight: 700, color: '#1E40AF' }}>TOTAL PROJECTS</Text>
+            <div style={{ fontSize: 24, fontWeight: 800, color: '#1D4ED8', marginTop: 4 }}>
+              {projects.length}
+            </div>
+          </Card>
+        </Col>
+        <Col xs={24} sm={12} lg={6}>
+          <Card
+            loading={loading}
+            variant="borderless"
+            style={{ borderRadius: 14, background: 'linear-gradient(135deg, #ECFDF5 0%, #D1FAE5 100%)', border: '1px solid #A7F3D0' }}
+          >
+            <Text style={{ fontSize: 12, fontWeight: 700, color: '#065F46' }}>TOTAL PROJECT VALUE</Text>
+            <div style={{ fontSize: 24, fontWeight: 800, color: '#047857', marginTop: 4 }}>
+              {`₹${projects
+                .reduce((sum, p: any) => sum + Number(p.budget ?? p.projectValue ?? p.value ?? 0), 0)
+                .toLocaleString('en-IN')}`}
+            </div>
+          </Card>
+        </Col>
+        <Col xs={24} sm={12} lg={6}>
+          <Card
+            loading={loading}
+            variant="borderless"
+            style={{ borderRadius: 14, background: 'linear-gradient(135deg, #F5F3FF 0%, #EDE9FE 100%)', border: '1px solid #DDD6FE' }}
+          >
+            <Text style={{ fontSize: 12, fontWeight: 700, color: '#5B21B6' }}>TEAM ASSIGNED</Text>
+            <div style={{ fontSize: 24, fontWeight: 800, color: '#6D28D9', marginTop: 4 }}>
+              {projects.filter((p: any) => Boolean(p.teamId || p.departmentId || p.team?.id)).length}
+            </div>
+          </Card>
+        </Col>
+        <Col xs={24} sm={12} lg={6}>
+          <Card
+            loading={loading}
+            variant="borderless"
+            style={{ borderRadius: 14, background: 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)', border: '1px solid #FDE68A' }}
+          >
+            <Text style={{ fontSize: 12, fontWeight: 700, color: '#92400E' }}>TEAM PENDING</Text>
+            <div style={{ fontSize: 24, fontWeight: 800, color: '#B45309', marginTop: 4 }}>
+              {projects.length - projects.filter((p: any) => Boolean(p.teamId || p.departmentId || p.team?.id)).length}
+            </div>
+          </Card>
+        </Col>
+      </Row>
+
       <Card title={`Created Projects (${projects.length})`} style={{ borderRadius: 14 }}>
         <Table
+          className="deep-purple-table"
           loading={loading}
           dataSource={projects}
           rowKey="id"
@@ -789,8 +845,8 @@ export const ProjectCreationAutomationPage: React.FC = () => {
       <Drawer
         open={formDrawerOpen}
         placement="right"
-        size="100%"
-        styles={{ wrapper: { width: '100%', maxWidth: '100vw' } }}
+        size="large"
+        styles={{ wrapper: { width: 'min(720px, 100vw)', maxWidth: '100vw' } }}
         title={
           editingProject
             ? `Edit Project - ${editingProject.code || editingProject.id.slice(0, 8)}`
@@ -799,8 +855,8 @@ export const ProjectCreationAutomationPage: React.FC = () => {
         onClose={closeFormDrawer}
         destroyOnHidden
         footer={
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <Button onClick={closeFormDrawer} disabled={saving}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+            <Button onClick={closeFormDrawer} disabled={saving} style={{ minHeight: 44 }}>
               Cancel
             </Button>
             <Button
@@ -808,6 +864,7 @@ export const ProjectCreationAutomationPage: React.FC = () => {
               loading={saving}
               disabled={!editingProject && !selectedClientId}
               onClick={() => form.submit()}
+              style={{ minHeight: 44 }}
             >
               {editingProject ? 'Save Changes' : 'Create Project'}
             </Button>

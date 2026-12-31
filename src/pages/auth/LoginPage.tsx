@@ -77,6 +77,7 @@ export const LoginPage: React.FC = () => {
 
   return (
     <div
+      className="erp-login-page"
       style={{
         minHeight: '100vh',
         display: 'flex',
@@ -87,6 +88,7 @@ export const LoginPage: React.FC = () => {
       }}
     >
       <Card
+        className="erp-login-card"
         style={{
           width: '100%',
           maxWidth: 420,

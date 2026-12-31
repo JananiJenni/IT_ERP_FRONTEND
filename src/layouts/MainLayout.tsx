@@ -78,22 +78,27 @@ export const MainLayout: React.FC = () => {
           placement="left"
           open={mobileDrawerOpen}
           onClose={() => setMobileDrawerOpen(false)}
-          closable
+          maskClosable
+          closable={false}
           styles={{
-            body: { padding: 0, height: '100%', overflow: 'hidden', backgroundColor: '#0b1b3f' },
+            body: {
+              padding: 0,
+              height: '100%',
+              overflow: 'hidden',
+              backgroundColor: '#0b1b3f',
+            },
             header: { display: 'none' },
           }}
           size={260}
           style={{ padding: 0 }}
         >
-          <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-            <Sidebar
-              collapsed={false}
-              packageType={packageType}
-              companyName={selectedCompany?.name || 'Company ERP'}
-              companyCode={selectedCompany?.code || 'ERP'}
-            />
-          </div>
+          <Sidebar
+            collapsed={false}
+            packageType={packageType}
+            companyName={selectedCompany?.name || 'Company ERP'}
+            companyCode={selectedCompany?.code || 'ERP'}
+            onMobileClose={() => setMobileDrawerOpen(false)}
+          />
         </Drawer>
       )}
 

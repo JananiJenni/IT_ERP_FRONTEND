@@ -51,6 +51,7 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
   const navigate = useNavigate();
   const [searchText, setSearchText] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [activeSearchIndex, setActiveSearchIndex] = useState(0);
   const [navVersion, setNavVersion] = useState(0);
   const searchContainerRef = useRef<HTMLDivElement | null>(null);
@@ -284,6 +285,7 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
             </span>
           )}
         </div>
+        {/* Notification List Items */}
         {unreadCount > 0 && (
           <button
             onClick={markAllRead}
@@ -467,20 +469,23 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
     {
       key: 'profile',
       icon: <UserOutlined />,
-      label:
-        isEmployeeLevel(user?.role) ||
-        ['hr', 'hr manager', 'hr_manager'].includes(String(user?.role || '').trim().toLowerCase())
-          ? 'My Profile'
-          : 'Admin Profile',
+      label: ['admin', 'super_admin', 'super admin', 'company_admin', 'company admin'].includes(
+        String(user?.role || '').trim().toLowerCase(),
+      )
+        ? 'Admin Profile'
+        : 'My Profile',
       onClick: () =>
         navigate(
-          isEmployeeLevel(user?.role) ||
-            ['hr', 'hr manager', 'hr_manager'].includes(String(user?.role || '').trim().toLowerCase())
-            ? '/app/employee/profile'
-            : '/app/profile',
+          ['admin', 'super_admin', 'super admin', 'company_admin', 'company admin'].includes(
+            String(user?.role || '').trim().toLowerCase(),
+          )
+            ? '/app/profile'
+            : '/app/employee/profile',
         ),
     },
-    ...(!['hr', 'hr manager', 'hr_manager', 'employee'].includes(String(user?.role || '').trim().toLowerCase())
+    ...(['admin', 'super_admin', 'super admin', 'company_admin', 'company admin'].includes(
+      String(user?.role || '').trim().toLowerCase(),
+    )
       ? [
           {
             key: 'settings',
@@ -572,6 +577,7 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
 
         <div style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
           <h1
+            className="erp-navbar-welcome"
             style={{
               margin: 0,
               fontSize: 18,
@@ -601,7 +607,23 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
       {/* 2. Right Interactive Controls: Premium Rounded Pill Theme */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0 }}>
         {/* Search Bar: Clean Rounded Pill */}
-        <div ref={searchContainerRef} style={{ position: 'relative', width: 320 }}>
+        <div ref={searchContainerRef} className="erp-navbar-search-wrap" style={{ position: 'relative', width: 320 }}>
+          <button
+            type="button"
+            className="erp-navbar-search-icon-btn"
+            onClick={() => setMobileSearchOpen((v) => !v)}
+            aria-label="Open search"
+            style={{
+              background: 'transparent',
+              border: 'none',
+              cursor: 'pointer',
+              padding: 6,
+              borderRadius: 8,
+            }}
+          >
+            <SearchOutlined style={{ color: '#2f5bea', fontSize: 18 }} />
+          </button>
+          <div className={mobileSearchOpen ? 'erp-navbar-search-box erp-navbar-search-box--open' : 'erp-navbar-search-box'}>
           <Input
             prefix={<SearchOutlined style={{ color: '#2f5bea', fontSize: 14, marginRight: 6 }} />}
             placeholder="Search features, modules..."
@@ -723,14 +745,16 @@ export const Navbar: React.FC<NavbarProps> = ({ collapsed, onToggleCollapse }) =
               )}
             </div>
           )}
+          </div>
         </div>
+        {/* Notification List Items */}
 
         {/* Business Type & ERP Mode Switcher (Retail, Wholesale, IT Sales, Manufacturing, Complete) */}
 
         {/* Company Switcher Pill */}
 
         {/* Logged-in Role Pill */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, height: 36, borderRadius: 20, background: 'linear-gradient(135deg, #F8F5FF 0%, #F1ECFA 100%)', border: '1px solid #DDD1F5', padding: '0 14px', boxShadow: '0 2px 8px rgba(109, 40, 217, 0.08)' }}>
+        <div className="erp-navbar-role-pill" style={{ display: 'flex', alignItems: 'center', gap: 6, height: 36, borderRadius: 20, background: 'linear-gradient(135deg, #F8F5FF 0%, #F1ECFA 100%)', border: '1px solid #DDD1F5', padding: '0 14px', boxShadow: '0 2px 8px rgba(109, 40, 217, 0.08)' }}>
           <span style={{ fontSize: 12, fontWeight: 600, color: '#64748B' }}>Role:</span>
           <span style={{ fontWeight: 700, fontSize: 13, color: '#0b1b3f' }}>
             {String(user?.role || 'Employee').replace(/_/g, ' ')}

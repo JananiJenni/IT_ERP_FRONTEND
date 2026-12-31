@@ -122,11 +122,12 @@ const renderIcon = (name?: string) => {
   }
 };
 
-export const Sidebar: React.FC<SidebarProps> = ({
+export const Sidebar: React.FC<SidebarProps & { onMobileClose?: () => void }> = ({
   collapsed,
   packageType: propPackageType,
   companyName,
   companyCode,
+  onMobileClose,
 }) => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -223,36 +224,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
     setOpenKeys(keys);
   };
 
-  return (
-    <Sider
-      trigger={null}
-      collapsible
-      collapsed={collapsed}
-      width={250}
-      className="erp-dark-sidebar"
-      style={{
-        backgroundColor: '#0b1b3f',
-        background: 'linear-gradient(180deg, #0b1b3f 0%, #102a63 50%, #0b1b3f 100%)',
-        height: '100vh',
-        maxHeight: '100vh',
-        zIndex: 100,
-        position: 'sticky',
-        top: 0,
-        left: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-        boxShadow: '4px 0 24px rgba(11, 27, 63, 0.32)',
-      }}
-    >
+  const sidebarContent = (
       <div
+        className={onMobileClose ? 'erp-dark-sidebar' : undefined}
         style={{
           display: 'flex',
           flexDirection: 'column',
           height: '100%',
-          maxHeight: '100vh',
           overflow: 'hidden',
           position: 'relative',
+          ...(onMobileClose
+            ? {
+                width: '100%',
+                backgroundColor: '#0b1b3f',
+                background: 'linear-gradient(180deg, #0b1b3f 0%, #102a63 50%, #0b1b3f 100%)',
+              }
+            : {}),
         }}
       >
         {/* Soft Blue Glow Atmosphere */}
@@ -360,7 +347,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* Navigation Menu List */}
         <div
           style={{
-            flex: 1,
+            flex: '1 1 0',
             minHeight: 0,
             overflowY: 'auto',
             overflowX: 'hidden',
@@ -379,6 +366,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onClick={({ key }) => {
               if (key && key.startsWith('/')) {
                 navigate(key);
+                onMobileClose?.();
               }
             }}
             style={{
@@ -434,7 +422,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             onClick={() => {
               logout();
-              navigate('/login');
+              navigate('/login', { replace: true });
             }}
             title="Log Out"
             style={{
@@ -462,6 +450,35 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
         </div>
       </div>
+  );
+
+  if (onMobileClose) {
+    return sidebarContent;
+  }
+
+  return (
+    <Sider
+      trigger={null}
+      collapsible
+      collapsed={collapsed}
+      width={250}
+      className="erp-dark-sidebar"
+      style={{
+        backgroundColor: '#0b1b3f',
+        background: 'linear-gradient(180deg, #0b1b3f 0%, #102a63 50%, #0b1b3f 100%)',
+        height: '100vh',
+        maxHeight: '100vh',
+        zIndex: 100,
+        position: 'sticky',
+        top: 0,
+        left: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+        boxShadow: '4px 0 24px rgba(11, 27, 63, 0.32)',
+      }}
+    >
+      {sidebarContent}
     </Sider>
   );
 };

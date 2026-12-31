@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { App, Card, Table, Button, Input, Select, Modal, Form, DatePicker, Tag, Progress, Space, Typography, Alert, Row, Col, Popconfirm, Tooltip } from 'antd';
+import { App, Card, Table, Button, Input, Select, Modal, Drawer, Form, DatePicker, Tag, Progress, Space, Typography, Alert, Row, Col, Popconfirm, Tooltip } from 'antd';
 import { Plus, Search, Eye, Edit, Trash2, Target, Activity, CheckCircle2, AlertTriangle } from 'lucide-react';
 import dayjs from 'dayjs';
 import { colors } from '../../theme/colors';
@@ -197,6 +197,7 @@ export const ProjectMilestonesPage: React.FC = () => {
         </Row>
 
         <Table
+          className="deep-purple-table"
           loading={loading}
           dataSource={filtered}
           rowKey="id"
@@ -249,12 +250,19 @@ export const ProjectMilestonesPage: React.FC = () => {
         />
       </Card>
 
-      <Modal
+      <Drawer
         title={editing ? 'Edit Milestone' : 'Add Milestone'}
         open={modalOpen}
-        confirmLoading={saving}
-        onCancel={() => setModalOpen(false)}
-        onOk={() => form.submit()}
+        placement="right"
+        size="large"
+        styles={{ wrapper: { width: 'min(520px, 100vw)', maxWidth: '100vw' } }}
+        onClose={() => setModalOpen(false)}
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button onClick={() => setModalOpen(false)} disabled={saving}>Cancel</Button>
+            <Button type="primary" loading={saving} onClick={() => form.submit()}>Save</Button>
+          </div>
+        }
       >
         <Form form={form} layout="vertical" onFinish={handleSave}>
           <Form.Item name="projectId" label="Project" rules={[{ required: true }]}>
@@ -282,7 +290,7 @@ export const ProjectMilestonesPage: React.FC = () => {
             <Input.TextArea rows={2} />
           </Form.Item>
         </Form>
-      </Modal>
+      </Drawer>
 
       <Modal
         title={viewing ? `Milestone – ${viewing.name}` : 'Milestone Details'}

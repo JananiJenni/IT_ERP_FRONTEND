@@ -631,7 +631,7 @@ export const ProjectOperationsHubPage: React.FC = () => {
             label: 'Task Page & Work Tracking',
             children: (
               <Card variant='borderless' className="reports-panel-card">
-                <Table rowKey="id" columns={taskCols} dataSource={visibleTasks} pagination={{ pageSize: 8 }} scroll={{ x: 950 }} />
+                <Table className="deep-purple-table" rowKey="id" columns={taskCols} dataSource={visibleTasks} pagination={{ pageSize: 8 }} scroll={{ x: 950 }} />
               </Card>
             ),
           },
@@ -686,6 +686,7 @@ export const ProjectOperationsHubPage: React.FC = () => {
 
                 <Card variant='borderless' className="reports-panel-card">
                   <Table
+                    className="deep-purple-table"
                     rowKey="empId"
                     dataSource={employeeDirectoryRows}
                     pagination={{ pageSize: 8 }}
@@ -734,6 +735,7 @@ export const ProjectOperationsHubPage: React.FC = () => {
                 extra={!isEmployee && <Button type="primary" size="small" icon={<Plus size={13} />} onClick={() => setProjModalOpen(true)}>Add Project</Button>}
               >
                 <Table
+                  className="deep-purple-table"
                   rowKey="id"
                   dataSource={store.projects}
                   pagination={false}
@@ -765,6 +767,7 @@ export const ProjectOperationsHubPage: React.FC = () => {
             children: (
               <Card variant='borderless' className="reports-panel-card">
                 <Table
+                  className="deep-purple-table"
                   rowKey="id"
                   dataSource={store.sessions.filter((s) => s.endMs)}
                   pagination={{ pageSize: 8 }}
@@ -822,6 +825,7 @@ export const ProjectOperationsHubPage: React.FC = () => {
                 extra={<Button type="primary" size="small" icon={<Plus size={13} />} onClick={() => setDocModalOpen(true)}>Upload Document</Button>}
               >
                 <Table
+                  className="deep-purple-table"
                   rowKey="id"
                   dataSource={store.documents}
                   pagination={false}
